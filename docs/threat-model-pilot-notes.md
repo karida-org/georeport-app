@@ -150,7 +150,10 @@ Confirmed by reading the code:
     `remove()` deletes the secret before it updates the state the check
     reads, and a refresh can check before the deletion and write after it.
     Serialize token writes and `remove()` for the same connection (one lock),
-    so no token write persists after `remove()` completes. (Model:
+    so no token write persists after `remove()` completes. The same
+    window affects the re-authentication paths: `remove()` keeps the
+    connection in its state until cleanup has finished, so their existence
+    check passes during the cleanup. (Model:
     `forget-connection-clears-local-data` routes `VALID`; Q14.)
 
 15. **A draft can reach another instance after a switch mid-pass.**
@@ -185,6 +188,11 @@ Confirmed by reading the code:
 20. **Removal goes on when deleting the issues cache fails.** The error is
     logged and the connection is removed anyway, leaving the cache file.
     Retry, or keep a list of caches still to delete.
+21. **An attachment URL with an unusual scheme can send credentials to
+    another origin.** `fetchBytes` keeps the path of any URL with a scheme;
+    for `x:https://other.example/a.jpg` that path is itself an absolute URL,
+    and dio sends it there with the connection's credentials. Accept only
+    `http` and `https` URLs on the connection's origin, and relative paths.
 
 Checked and not an issue:
 
@@ -522,4 +530,12 @@ for dio had already been fixed in the next commit):
   run other programs;
 - `SECURITY.md` says that some disclaimed reports are escalated rather
   than closed.
+
+Copilot's review of the CodeRabbit fixes raised four more points, all
+confirmed in the code and recorded: the five-minute OAuth bound covers only
+the callback wait, not the token exchange; an unusual-scheme attachment URL
+can reach another origin without a redirect (candidate issue 21); the
+re-authentication guard has the same removal window as the refresh path
+(issue 14); and the YAML side-effect record for the system log still said
+"no credential", which now matches §1.5.
 

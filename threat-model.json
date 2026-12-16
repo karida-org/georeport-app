@@ -655,7 +655,7 @@
       "property": "oauth-pkce-and-state",
       "violation_symptom": "x-auth-bypass",
       "severity_tier": "security",
-      "conditions": "sign-in uses the authorization-code grant with an S256 PKCE challenge over a 64-character verifier from Random.secure (lib/src/auth/pkce.dart:11) and a 128-bit random state that the callback must echo (lib/src/auth/oauth_flow.dart:124); the grant happens in the system browser, so the app never sees the account's sign-in secret (lib/src/auth/oauth_flow.dart:62); a pending sign-in gives up after 5 minutes; refreshes are single-flight and a 401 is retried once after a forced refresh.",
+      "conditions": "sign-in uses the authorization-code grant with an S256 PKCE challenge over a 64-character verifier from Random.secure (lib/src/auth/pkce.dart:11) and a 128-bit random state that the callback must echo (lib/src/auth/oauth_flow.dart:124); the grant happens in the system browser, so the app never sees the account's sign-in secret (lib/src/auth/oauth_flow.dart:62); the wait for the browser callback gives up after 5 minutes (lib/src/auth/oauth_flow.dart:113), while the token exchange and refresh that follow have no time-out of their own; refreshes are single-flight and a 401 is retried once after a forced refresh.",
       "provenance": "documented",
       "source": "lib/src/auth/oauth_flow.dart OAuthFlow doc comment"
     },
@@ -671,7 +671,7 @@
       "property": "authenticated-fetch-same-origin",
       "violation_symptom": "x-credential-misdirected",
       "severity_tier": "security",
-      "conditions": "attachment and thumbnail fetches with credentials always go to the connection's own instance; an absolute URL from the instance is reduced to its path below the base (lib/src/api/gtt_sync_client.dart:249) before dio joins it to the base URL.",
+      "conditions": "attachment and thumbnail fetches with credentials always go to the connection's own instance; an absolute URL from the instance is reduced to its path below the base (lib/src/api/gtt_sync_client.dart:249) before dio joins it to the base URL. Known exceptions at the modeled commit: nothing; redirects are covered by credentials-confined-to-instance-origin. At the modeled commit the guarantee is not met for a URL with an unusual scheme whose path is itself an absolute URL: fetchBytes('x:https://other.example/a.jpg') keeps the path https://other.example/a.jpg (lib/src/api/gtt_sync_client.dart:249), and dio sends a path that starts with http: or https: as an absolute URL, with the connection's credentials. The instance names attachment URLs, so a report showing this routes VALID (candidate issue 21 in the notes).",
       "provenance": "documented",
       "source": "lib/src/api/gtt_sync_client.dart fetchBytes doc comment"
     },
@@ -727,7 +727,7 @@
       "property": "forget-connection-clears-local-data",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "removing a connection revokes its OAuth access token (best effort), deletes its secret, its scope and location choices, its session cache and its issues cache, and a re-authentication that finishes after the removal writes no credentials (lib/src/connections/connection_manager.dart:232, lib/src/connections/connection_manager.dart:251). Known exceptions at the modeled commit: nothing in configuration. At the modeled commit the guarantee is not met in three places: the outbox drafts and photos of that connection and its schema cache are not deleted, and a token refresh still in flight during the removal persists its tokens without checking that the connection exists (lib/src/connections/connection_manager.dart:445); a report showing any of these routes VALID (candidate issues 2 and 14 in the notes). Deleting the issues cache is best effort: if it throws, the error is logged and the connection is removed anyway (lib/src/connections/connection_manager.dart:279), which also routes VALID.",
+      "conditions": "removing a connection revokes its OAuth access token (best effort), deletes its secret, its scope and location choices, its session cache and its issues cache, and a re-authentication that finishes after the removal is meant to write no credentials (lib/src/connections/connection_manager.dart:232, lib/src/connections/connection_manager.dart:251). Known exceptions at the modeled commit: nothing in configuration. At the modeled commit the guarantee is not met in three places: the outbox drafts and photos of that connection and its schema cache are not deleted, and a token refresh still in flight during the removal persists its tokens without checking that the connection exists, and the re-authentication guard does not close the window either, because remove() keeps the connection in its state until all cleanup has finished, so a re-authentication that checks during the cleanup passes and writes the secret back (lib/src/connections/connection_manager.dart:445); a report showing any of these routes VALID (candidate issues 2 and 14 in the notes). Deleting the issues cache is best effort: if it throws, the error is logged and the connection is removed anyway (lib/src/connections/connection_manager.dart:279), which also routes VALID.",
       "provenance": "documented",
       "source": "lib/src/issues/issues_cache.dart clear doc comment"
     },
