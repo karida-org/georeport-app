@@ -144,6 +144,17 @@ Confirmed by reading the code:
     before writing, as those paths do. (Model:
     `forget-connection-clears-local-data` routes `VALID`; Q14.)
 
+15. **A draft can reach another instance after a switch mid-pass.**
+    `UploadQueue.process` filters drafts by the connection active when the
+    pass started, but `_processOne` sends each one with the client active
+    now. Check the draft's connection against the client it is about to
+    use. (Model: `drafts-bound-to-connection` routes `VALID`.)
+16. **A crash after claiming the new issue id can duplicate it.** If the
+    app dies between `claimIssue` and removing the draft, the next pass sees
+    the draft in `creating`, skips its own issue because the id is claimed,
+    and creates it again. Treat a claimed id that matches the draft as the
+    draft's own result. (Model: `issue-create-at-most-once`.)
+
 Checked and not an issue:
 
 - PKCE and `state` use `Random.secure()`.
@@ -152,6 +163,33 @@ Checked and not an issue:
 - Advertised OAuth endpoints on another origin are replaced by the derived
   ones.
 - The signing secrets are not available to pull-request CI.
+
+## Answers
+
+Wave 1 (Q1 to Q6) was answered on 2026-12-16 with the proposed answers.
+For Q4 the maintainer added the detail that e-mail is the alternative
+channel next to GitHub private vulnerability reporting; `SECURITY.md`
+follows that. Tags citing Q1 to Q6 are now *(maintainer, 2026-12)*.
+
+## Copilot review
+
+Copilot reviewed the first commit and raised seven points. All were right
+and are fixed in the model or the generators:
+
+- two claimed properties (`drafts-bound-to-connection`,
+  `issue-create-at-most-once`) had gaps in the code, now recorded as not
+  met and as candidate issues 15 and 16;
+- location sharing also publishes, outside the rate limit, each time a
+  connection becomes active; the threshold now says so;
+- a worked example named root access as what the attacker needs, which
+  §1.10 excludes; the example now shows the property breach itself;
+- size limits: issue text and geometry come from state authors, not only
+  from the trusted instance, so Q11 and §1.12 now separate
+  `response-size-limit` (correctness-only) from
+  `author-content-size-limit` (security-critical);
+- the YAML generator kept only the first line of multi-line §1.4 bullets,
+  and the JSON exporter put positive §1.5 statements under `does_not`;
+  both are fixed in the scripts.
 
 ## Backtest
 
