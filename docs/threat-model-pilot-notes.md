@@ -193,12 +193,14 @@ Confirmed by reading the code:
     for `x:https://other.example/a.jpg` that path is itself an absolute URL,
     and dio sends it there with the connection's credentials. Accept only
     `http` and `https` URLs on the connection's origin, and relative paths.
+22. **A refresh whose save fails keeps the new tokens only in memory.**
+    `TokenManager._refresh()` sets the new tokens before it awaits the save,
+    so when the save fails, memory and storage disagree and the next start
+    uses the stored, older refresh token. Save first, then update memory.
 
 Checked and not an issue:
 
 - PKCE and `state` use `Random.secure()`.
-- Authenticated attachment fetches cannot be pointed at another origin by
-  the URL the server names: `fetchBytes` keeps only the path.
 - Advertised OAuth endpoints on another origin are replaced by the derived
   ones.
 - The signing secrets are not available to pull-request CI.
@@ -538,4 +540,14 @@ can reach another origin without a redirect (candidate issue 21); the
 re-authentication guard has the same removal window as the refresh path
 (issue 14); and the YAML side-effect record for the system log still said
 "no credential", which now matches §1.5.
+
+The next Copilot round raised four more points, all confirmed: a stale
+"not an issue" entry contradicted candidate issue 21 and is removed; the
+identity check before saving applies to API keys only, since OAuth tokens
+are saved before the optional current-user lookup; a refresh whose save
+fails keeps the new tokens in memory (candidate issue 22); and the §1.8
+summary of structural invariants now carries the §1.11 exceptions. A
+sweep afterwards qualified seven contract-matrix rows and the credential
+output record in the same way, so no statement outside §1.11 presents a
+property with a recorded exception as unconditional.
 

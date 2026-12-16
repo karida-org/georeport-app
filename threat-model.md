@@ -242,9 +242,12 @@ Trust transitions:
   are same-origin with the address, and its redirect URI only when it uses
   the app's own scheme *(documented, `lib/src/auth/oauth_config.dart`
   `oauthConfigFor` doc comment)*.
-- **A credential** becomes "saved" only after the instance accepts it on an
+- **An API key** becomes "saved" only after the instance accepts it on an
   authenticated call that asks who the user is *(documented,
-  `lib/src/api/gtt_sync_client.dart` `validateAuth` doc comment)*.
+  `lib/src/api/gtt_sync_client.dart` `validateAuth` doc comment)*. OAuth
+  tokens are saved right after a successful token exchange, before the
+  optional current-user lookup, whose failure does not reject the session
+  (`lib/src/connections/connection_manager.dart:142`).
 - **Responses** from the instance are trusted for meaning once the request
   went to the configured origin; content inside them that other accounts
   wrote stays untrusted text *(maintainer, 2026-12)*.
@@ -441,7 +444,7 @@ in-scope component family):
 | connection-onboarding | concurrency/reentrancy | N/A | one onboarding at a time from the connect screen | §1.7 | *(maintainer, 2026-12)* |
 | connection-onboarding | resource complexity | disclaimed | probe responses are read whole | §1.12 response-size-limit | *(maintainer, 2026-12)* |
 | oauth-signin | numeric domain | claimed | 64-character verifier, 32 hex digits of state, both from `Random.secure` | §1.11 oauth-pkce-and-state | *(documented, `lib/src/auth/pkce.dart` `PkcePair` doc comment)* |
-| oauth-signin | failure atomicity | claimed | tokens are saved only after a successful exchange; a refresh that fails leaves the old tokens | §1.11 oauth-pkce-and-state | *(documented, `lib/src/auth/token_manager.dart` `forceRefresh` doc comment)* |
+| oauth-signin | failure atomicity | claimed | tokens are saved only after a successful exchange; a refresh whose exchange fails leaves the old tokens, but if saving the new tokens fails they are already in memory (`lib/src/auth/token_manager.dart:90`) and storage keeps the old ones | §1.11 oauth-pkce-and-state | *(documented, `lib/src/auth/token_manager.dart` `forceRefresh` doc comment)* |
 | oauth-signin | recursive/cyclic topology | N/A | flat token JSON | §1.7 | *(maintainer, 2026-12)* |
 | oauth-signin | callback execution | disclaimed | any app can open a `georeport://` link; the flow takes the first matching one | §1.12 oauth-callback-authenticity | *(documented, `lib/src/auth/oauth_flow.dart` `authorize` comments)* |
 | oauth-signin | serialization/reconstruction | claimed | advertised endpoints accepted only same-origin; redirect only on the app scheme | §1.11 oauth-endpoints-same-origin | *(documented, `lib/src/auth/oauth_config.dart` `oauthConfigFor` doc comment)* |
@@ -449,20 +452,20 @@ in-scope component family):
 | oauth-signin | concurrency/reentrancy | claimed | refresh is single-flight; the callback listener is cancelled after every attempt | §1.11 oauth-pkce-and-state | *(documented, `lib/src/auth/token_manager.dart` `TokenManager` doc comment)* |
 | oauth-signin | resource complexity | claimed | the browser callback wait is bounded at 5 minutes; the token exchange and refresh have no time-out (candidate issue 11) | §1.11 oauth-pkce-and-state | *(documented, `lib/src/auth/oauth_flow.dart` `browserTimeout` doc comment)* |
 | credential-storage | numeric domain | N/A | no numeric input | §1.7 | *(documented, `lib/src/connections/connection.dart` `Connection` doc comment)* |
-| credential-storage | failure atomicity | claimed | a re-authentication that finishes after removal writes no credentials; the refresh path is not guarded (see the property) | §1.11 forget-connection-clears-local-data | *(documented, `lib/src/connections/connection_manager.dart` `reauthenticateOAuth` comment)* |
+| credential-storage | failure atomicity | claimed | a re-authentication that finishes after removal is meant to write no credentials; not met at the modeled commit, for re-authentication during the removal's cleanup and for the refresh path (see the property) | §1.11 forget-connection-clears-local-data | *(documented, `lib/src/connections/connection_manager.dart` `reauthenticateOAuth` comment)* |
 | credential-storage | recursive/cyclic topology | N/A | flat JSON records | §1.7 | *(documented, `lib/src/connections/connection_store.dart` `ConnectionStore` doc comment)* |
 | credential-storage | callback execution | N/A | no callbacks | §1.7 | *(maintainer, 2026-12)* |
 | credential-storage | serialization/reconstruction | claimed | secrets stay in platform secure storage, never in the connection list or a file; not met at the modeled commit (see the property) | §1.11 credentials-in-secure-storage-only | *(documented, `lib/src/connections/connection.dart` `Connection` doc comment)* |
 | credential-storage | reference lifecycle | claimed | forgetting a connection deletes its secret and its local data; not met for the outbox and schema cache at the modeled commit | §1.11 forget-connection-clears-local-data | *(documented, `lib/src/connections/connection_manager.dart` `remove` comment)* |
-| credential-storage | concurrency/reentrancy | claimed | activation commits only if the connection still exists | §1.11 forget-connection-clears-local-data | *(documented, `lib/src/connections/connection_manager.dart` `activate` comment)* |
+| credential-storage | concurrency/reentrancy | claimed | activation commits only if the connection still exists; token writes are not serialized with removal (see the property) | §1.11 forget-connection-clears-local-data | *(documented, `lib/src/connections/connection_manager.dart` `activate` comment)* |
 | credential-storage | resource complexity | N/A | a handful of records per connection | §1.7 | *(maintainer, 2026-12)* |
 | gtt-sync-client | numeric domain | N/A | ids and coordinates are parsed as numbers and passed on | §1.7 | *(documented, `lib/src/api/gtt_sync_client.dart` `GttSyncClient` doc comment)* |
 | gtt-sync-client | failure atomicity | N/A | an unreachable instance resumes read-only from cached metadata; a server that answered is never bridged | §1.7 | *(documented, `lib/src/connections/connection_manager.dart` `_activate` comment)* |
 | gtt-sync-client | recursive/cyclic topology | N/A | JSON from the instance is acyclic; GeoJSON depth is fixed by its types | §1.7 | *(maintainer, 2026-12)* |
 | gtt-sync-client | callback execution | N/A | no server-supplied code runs | §1.7 | *(maintainer, 2026-12)* |
-| gtt-sync-client | serialization/reconstruction | claimed | authenticated asset fetches stay on the connection's origin by URL construction | §1.11 authenticated-fetch-same-origin | *(documented, `lib/src/api/gtt_sync_client.dart` `fetchBytes` doc comment)* |
-| gtt-sync-client | reference lifecycle | claimed | credentials are sent only to the connection's origin, redirects included; not met for the API-key header at the modeled commit | §1.11 credentials-confined-to-instance-origin | *(maintainer, 2026-12)* |
-| gtt-sync-client | concurrency/reentrancy | claimed | a location fix is re-checked against the active connection and the opt-in before it is sent | §1.11 location-sharing-opt-in-per-connection | *(documented, `lib/src/features/location/location_sharing.dart` publish comment)* |
+| gtt-sync-client | serialization/reconstruction | claimed | authenticated asset fetches stay on the connection's origin by URL construction; not met for an unusual-scheme URL whose path is an absolute URL (see the property) | §1.11 authenticated-fetch-same-origin | *(documented, `lib/src/api/gtt_sync_client.dart` `fetchBytes` doc comment)* |
+| gtt-sync-client | reference lifecycle | claimed | credentials are sent only to the connection's origin, redirects included; not met at the modeled commit for the API-key header on any redirect and for the bearer token on a same-scheme, same-port subdomain redirect | §1.11 credentials-confined-to-instance-origin | *(maintainer, 2026-12)* |
+| gtt-sync-client | concurrency/reentrancy | claimed | a location fix is re-checked against the active connection and the opt-in before it is sent; not met for a fix that arrives after leaving the foreground or a switch away and back during the publish (see the property) | §1.11 location-sharing-opt-in-per-connection | *(documented, `lib/src/features/location/location_sharing.dart` publish comment)* |
 | gtt-sync-client | resource complexity | disclaimed | responses are read whole; time-outs bound waiting, not size | §1.12 response-size-limit | *(maintainer, 2026-12)* |
 | content-rendering | numeric domain | N/A | coordinates are passed to MapLibre and to the maps hand-off unchanged | §1.7 | *(documented, `lib/src/nav/maps_handoff.dart` `representativePoint` doc comment)* |
 | content-rendering | failure atomicity | N/A | rendering mutates no state; icon failures fall back to circles | §1.7 | *(documented, `lib/src/map/tracker_icons.dart` `addTrackerIconLayer` doc comment)* |
@@ -473,11 +476,11 @@ in-scope component family):
 | content-rendering | concurrency/reentrancy | N/A | rendering is on the UI isolate | §1.7 | *(maintainer, 2026-12)* |
 | content-rendering | resource complexity | disclaimed | no limit on the size of author-written Markdown or geometry beyond the instance's own | §1.12 author-content-size-limit | *(maintainer, 2026-12)* |
 | capture-outbox | numeric domain | N/A | EXIF coordinates outside the valid range or with a zero denominator are ignored; they only suggest a location | §1.7 | *(documented, `lib/src/capture/exif_location.dart` `_coordinate` doc comment)* |
-| capture-outbox | failure atomicity | claimed | records are written atomically; an interrupted create is checked on the server before any retry | §1.11 issue-create-at-most-once | *(documented, `lib/src/capture/queue/queued_draft.dart` `QueuedDraftState` doc comment)* |
+| capture-outbox | failure atomicity | claimed | records are written atomically; an interrupted create is checked on the server before any retry; not met for a crash between the create and saving its id (see the property) | §1.11 issue-create-at-most-once | *(documented, `lib/src/capture/queue/queued_draft.dart` `QueuedDraftState` doc comment)* |
 | capture-outbox | recursive/cyclic topology | N/A | flat records | §1.7 | *(documented, `lib/src/capture/queue/queued_draft.dart` `QueuedDraft` doc comment)* |
 | capture-outbox | callback execution | N/A | no callbacks | §1.7 | *(maintainer, 2026-12)* |
 | capture-outbox | serialization/reconstruction | disclaimed | photos keep EXIF, including GPS, on upload | §1.12 exif-stripping | *(documented, `lib/src/capture/image_shrink.dart` `shrinkForUpload` doc comment)* |
-| capture-outbox | reference lifecycle | claimed | a draft is submitted only to the connection it was captured for | §1.11 drafts-bound-to-connection | *(documented, `lib/src/capture/queue/upload_queue.dart` `retry` comment)* |
+| capture-outbox | reference lifecycle | claimed | a draft is submitted only to the connection it was captured for; not met on a connection switch during a queue pass (see the property) | §1.11 drafts-bound-to-connection | *(documented, `lib/src/capture/queue/upload_queue.dart` `retry` comment)* |
 | capture-outbox | concurrency/reentrancy | claimed | one processing pass at a time; a draft discarded before its turn is skipped, but a discard does not cancel a submission already in flight | §1.11 issue-create-at-most-once | *(documented, `lib/src/capture/queue/upload_queue.dart` `process` comment)* |
 | capture-outbox | resource complexity | N/A | no cap on queued drafts or photo size on disk; both come from the user's own captures | §1.7 | *(maintainer, 2026-12)* |
 | share-intake | numeric domain | N/A | no numeric input | §1.7 | *(documented, `android/app/src/main/kotlin/org/georeport/MainActivity.kt` class comment)* |
@@ -514,7 +517,7 @@ encoding is performed.*
 
 | Output channel | Component | Taint | Downstream must not assume | Provenance |
 | --- | --- | --- | --- | --- |
-| credential headers on requests to the instance | `gtt-sync-client` | `X-Redmine-API-Key` on every request of an API-key session, `Authorization: Bearer` on every request of an OAuth session | that the API-key header is withheld from a cross-origin redirect: claimed, but not met at the modeled commit (§1.11) | *(maintainer, 2026-12)* |
+| credential headers on requests to the instance | `gtt-sync-client` | `X-Redmine-API-Key` on every request of an API-key session, `Authorization: Bearer` on every request of an OAuth session | that credentials never leave the instance origin: the API-key header follows any redirect, the bearer token follows a same-scheme, same-port subdomain redirect at the pinned SDK, and an unusual-scheme attachment URL is fetched from another origin (§1.11, not met at the modeled commit) | *(maintainer, 2026-12)* |
 | `POST /issues.json` and `/uploads.json` | `capture-outbox` | subject, description, tracker, custom field values and location as the user entered them; photo bytes with EXIF intact; the original file name | that photos carry no location, camera or time metadata | *(documented, `lib/src/capture/image_shrink.dart` `shrinkForUpload` doc comment)* |
 | `PUT /issues/{id}.json`, time entries | `gtt-sync-client` | user edits with `lock_version` for optimistic locking | that the app re-validates the instance's workflow rules; the server decides | *(documented, `lib/src/api/gtt_sync_client.dart` `updateIssue` doc comment)* |
 | `POST /gtt_sync/users/me/location` | `gtt-sync-client` | the device position, at most every 2 minutes and 50 m, only while opted in and in the foreground, with the exceptions §1.11 `location-sharing-opt-in-per-connection` records (forced sends, a fix that arrives after leaving the foreground, a connection switch during a publish) | that sharing continues in the background or ever starts without the toggle | *(documented, `lib/src/features/location/location_sharing.dart` `locationSharingProvider` doc comment)* |
@@ -529,12 +532,14 @@ encoding is performed.*
 | directions hand-off | `content-rendering` | one coordinate of the issue to Apple Maps or Google Maps | that the maps provider does not see it | *(documented, `lib/src/nav/maps_handoff.dart` `directionsUrl` doc comment)* |
 | style, tile and Markdown image requests | `content-rendering` | the viewed map area and zoom to the basemap provider; the device address to any host named in Markdown images | that browsing issues is invisible to third parties | *(documented, `lib/src/map/map_style.dart` `mapStyleUrl` doc comment)* |
 
-Structural invariants that are guaranteed and promoted to §1.11: an
-authenticated asset fetch never names another origin
-(`authenticated-fetch-same-origin`); a draft never goes to another
-connection (`drafts-bound-to-connection`); a position is never published
-without the opt-in for that connection
-(`location-sharing-opt-in-per-connection`).
+Structural invariants that are claimed and promoted to §1.11, each with
+the exceptions §1.11 records at the modeled commit: an authenticated asset
+fetch names only the connection's origin (`authenticated-fetch-same-origin`;
+not met for an unusual-scheme URL whose path is an absolute URL); a draft
+goes only to its own connection (`drafts-bound-to-connection`; not met on a
+switch during a queue pass); a position is published only with the opt-in
+for that connection (`location-sharing-opt-in-per-connection`; not met in
+the windows listed there).
 
 ## 1.9 Assumptions about dependencies
 
