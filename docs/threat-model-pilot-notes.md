@@ -110,8 +110,11 @@ Confirmed by reading the code:
 3. **The API-key header follows cross-origin redirects.** dio follows
    redirects by default, and Dart's HTTP client drops only standard
    credential headers on a redirect to another origin, so
-   `X-Redmine-API-Key` is sent on. Refuse cross-origin redirects or strip
-   the header. (Model: `credentials-confined-to-instance-origin` routes
+   `X-Redmine-API-Key` is sent on. With the Dart SDK of the pinned Flutter
+   3.44.7 the `Authorization` header is also kept on a redirect to a
+   same-scheme, same-port subdomain of the instance host (newer SDKs keep it
+   only for the same origin). Refuse cross-origin redirects, or strip both
+   headers when the origin changes. (Model: `credentials-confined-to-instance-origin` routes
    `VALID`; Q13.)
 4. **Markdown images load from any host.** The default image builder of the
    Markdown package fetches `http(s)` images and reads other schemes as
@@ -157,6 +160,13 @@ Confirmed by reading the code:
     the draft in `creating`, skips its own issue because the id is claimed,
     and creates it again. Treat a claimed id that matches the draft as the
     draft's own result. (Model: `issue-create-at-most-once`.)
+
+17. **A position can be sent after the app leaves the foreground.**
+    `publish` checks the app lifecycle before asking for a fix but not again
+    before sending it, so a fix that arrives after the app went to the
+    background is still published. Re-check the lifecycle after the await,
+    next to the connection and opt-in checks.
+    (Model: `location-sharing-opt-in-per-connection` routes `VALID`.)
 
 Checked and not an issue:
 
@@ -438,4 +448,26 @@ items; the `dio` row in §1.9 could have routed the API-key redirect gap to
 a dependency instead of `VALID`; and `issue-create-at-most-once` cited the
 wrong line and overstated "never" (the claimed-id list keeps 200 ids).
 `SECURITY.md` now asks reporters not to include credentials.
+
+## Copilot review of the accepted model
+
+Copilot reviewed the accepted head and raised four points, all checked
+against the code, the SDK and the docs:
+
+- the JSON export bound the model to the commit it was generated at instead
+  of the modeled commit `bb26bc2`; the export script now passes the modeled
+  commit;
+- **a correction to the premise of the Q2 answer**: App Transport Security
+  does not apply to the Dart sockets the app uses through dio, so `http`
+  instances work on iOS too and nothing on iOS stops cleartext. The answer's
+  substance stands (`http` is supported only on a network the user
+  controls); §1.5 and `transport-security-enforced` now say iOS as well;
+- at the pinned Flutter 3.44.7, Dart keeps `Authorization` on a redirect to
+  a same-scheme, same-port subdomain, so the bearer token is also not fully
+  confined; a different port drops it (this part of the comment did not
+  hold for the pinned SDK). Recorded under
+  `credentials-confined-to-instance-origin` and candidate issue 3; the §1.9
+  `dio` row now states the contract as documented;
+- the foreground-only condition of location sharing is not re-checked
+  before the send; recorded as not met and as candidate issue 17.
 

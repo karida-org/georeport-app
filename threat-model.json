@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "repository": "https://github.com/karida-org/georeport-app",
-  "commit": "d0336def57f50e45206565d7bcc8d6f874e0f5b1",
+  "commit": "bb26bc2659124b5573e6b3e3a3fb712a54eafaec",
   "date": "2026-12-16",
   "scope_subpath": null,
   "description": "Georeport is a Flutter mobile app (Android and iOS) for field work on a GTT-Redmine instance. It is a client of the redmine_gtt_sync contract: the user enters an instance address, signs in with an API key or OAuth (PKCE, system browser), captures issues from photos with a location into an offline outbox, works on issues on a map, logs time and can opt in to sharing their position. Credentials are kept in platform secure storage; caches and drafts are plain files in the app sandbox.",
@@ -528,7 +528,7 @@
       "**Notifications**: one ongoing notification while a time tracker runs.",
       "**Runtime**: Flutter 3.44 on the stable channel, pinned to 3.44.7 in CI. Android `compileSdk` 37 with Flutter's default `minSdk` and `targetSdk`. Dart code runs on one isolate; concurrency is asynchronous, not parallel.",
       "**Backup**: on Android, cloud backup and device transfer exclude the root, file, database, shared-preference and external domains, and `android:allowBackup` is false at `android/app/src/main/AndroidManifest.xml:14`. On iOS no file is excluded from device backup.",
-      "**Network**: Android permits cleartext HTTP and trusts user-installed certificate authorities in release builds. iOS ships no App Transport Security exception in `ios/Runner/Info.plist`, so the platform default applies and `http` instances do not work there, as intended.",
+      "**Network**: Android permits cleartext HTTP and trusts user-installed certificate authorities in release builds. iOS ships no App Transport Security exception in `ios/Runner/Info.plist`, but App Transport Security does not govern the Dart-owned sockets the app uses through dio's default adapter, so `http` instances work on iOS as well and nothing on iOS stops cleartext.",
       "**System log**: `debugPrint` lines in release builds carry instance addresses, connection labels and error texts; no credential is printed.",
       "**Process-wide state**: Riverpod providers hold the active session, the OAuth token in memory and fetched attachment bytes for two minutes after the fetch starts, and then until no widget watches them (`lib/src/widgets/authed_image.dart:18`)."
     ],
@@ -711,7 +711,7 @@
       "property": "location-sharing-opt-in-per-connection",
       "violation_symptom": "x-location-disclosure",
       "severity_tier": "security",
-      "conditions": "the position is published only when the user turned sharing on for the active connection (off by default, lib/src/location/location_sharing_preference.dart:21), only while the app is in the foreground, at most every 2 minutes and only after 50 m of movement (lib/src/features/location/location_sharing.dart:65); after a fix the connection and the opt-in are checked again, so no position goes out after opt-out or to another connection (lib/src/features/location/location_sharing.dart:120). Threshold: one publish per 2 minutes per connection, except the one sent right after turning sharing on and the one sent each time a connection becomes active, which ignore the interval and the distance (lib/src/features/location/location_sharing.dart:188).",
+      "conditions": "the position is published only when the user turned sharing on for the active connection (off by default, lib/src/location/location_sharing_preference.dart:21), only while the app is in the foreground, at most every 2 minutes and only after 50 m of movement (lib/src/features/location/location_sharing.dart:65); after a fix the connection and the opt-in are checked again, so no position goes out after opt-out or to another connection (lib/src/features/location/location_sharing.dart:120). Threshold: one publish per 2 minutes per connection, except the one sent right after turning sharing on and the one sent each time a connection becomes active, which ignore the interval and the distance (lib/src/features/location/location_sharing.dart:188). The foreground condition is checked only before the fix is requested (lib/src/features/location/location_sharing.dart:83), not again before the send, so a fix that arrives after the app left the foreground is still sent; at the modeled commit the property is not met for that window, and a report showing it routes VALID (candidate issue 17 in the notes).",
       "provenance": "documented",
       "source": "lib/src/features/location/location_sharing.dart locationSharingProvider doc comment"
     },
@@ -759,7 +759,7 @@
   "properties_not_provided": [
     {
       "property": "transport-security-enforced",
-      "reason": "Refusal of http instance addresses, or any upgrade of them. Credentials and data go in clear text to an http instance. Boundary: connection-onboarding, oauth-signin, gtt-sync-client; stated limit: http is accepted on purpose for LAN instances and Android allows cleartext",
+      "reason": "Refusal of http instance addresses, or any upgrade of them, on Android or iOS. Credentials and data go in clear text to an http instance. Boundary: connection-onboarding, oauth-signin, gtt-sync-client; stated limit: http is accepted on purpose for LAN instances and Android allows cleartext",
       "false_friend": false,
       "provenance": "documented",
       "source": "android/app/src/main/res/xml/network_security_config.xml header comment"
