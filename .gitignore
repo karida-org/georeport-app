@@ -46,3 +46,6 @@ app.*.map.json
 
 # Generated localizations (created by flutter pub get)
 lib/l10n/generated/
+
+# Threat-model producer-side scratch (backtest routing table)
+.threat-model/
