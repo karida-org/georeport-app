@@ -49,7 +49,10 @@ the model gives the order in which they are checked.
   app does not protect against (section 1.12), such as `http` instance
   addresses, certificate pinning, or the location data kept in photo EXIF.
   The reply cites the model, and section 1.13 says who is responsible
-  instead.
+  instead. A few disclaimers rest on nothing being promised rather
+  than on a stated limit (for example very large issue text written by
+  another account); a serious report against one of those is passed to the
+  maintainers instead of being closed.
 - **Outside the project.** The report concerns code or services the model
   places out of scope (section 1.3): the server, the basemap provider, the
   platform, the web build used for development, or development tooling. It

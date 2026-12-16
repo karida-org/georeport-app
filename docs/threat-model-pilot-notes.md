@@ -146,8 +146,11 @@ Confirmed by reading the code:
 
 14. **A token refresh can write back a removed connection's secret.** The
     refresh callback persists new tokens without checking that the
-    connection still exists, unlike the re-authentication paths. Check
-    before writing, as those paths do. (Model:
+    connection still exists. A check before the write would not be enough:
+    `remove()` deletes the secret before it updates the state the check
+    reads, and a refresh can check before the deletion and write after it.
+    Serialize token writes and `remove()` for the same connection (one lock),
+    so no token write persists after `remove()` completes. (Model:
     `forget-connection-clears-local-data` routes `VALID`; Q14.)
 
 15. **A draft can reach another instance after a switch mid-pass.**
@@ -165,8 +168,23 @@ Confirmed by reading the code:
     `publish` checks the app lifecycle before asking for a fix but not again
     before sending it, so a fix that arrives after the app went to the
     background is still published. Re-check the lifecycle after the await,
-    next to the connection and opt-in checks.
+    next to the connection and opt-in checks. In the same function the
+    client is read after an await that follows the connection check, so a
+    switch away and back during that await can send the position through
+    the other connection's client; read the client together with the
+    connection id after the last await.
     (Model: `location-sharing-opt-in-per-connection` routes `VALID`.)
+18. **Release logs print a user name and password typed into the address.**
+    The address check accepts `https://user:secret@host`, and the reconnect
+    `debugPrint` prints the saved address in full. Reject user-info in the
+    address, or strip it before logging.
+19. **Discarding a draft does not cancel a submission in flight.** A draft
+    discarded while its photos are uploading can still be created on the
+    server from the submitter's in-memory copy. Check for the record again
+    before creating the issue, or tell the user the discard came too late.
+20. **Removal goes on when deleting the issues cache fails.** The error is
+    logged and the connection is removed anyway, leaving the cache file.
+    Retry, or keep a list of caches still to delete.
 
 Checked and not an issue:
 
@@ -477,4 +495,31 @@ signed with a keystore generated on the machine that built it (the point is
 that it carries no trusted release identity); and the YAML dependency entry
 for dio still claimed blanket `Authorization` stripping, because the
 generator had it hard-coded. It now states the same contract as §1.9.
+
+## CodeRabbit review
+
+CodeRabbit reviewed the accepted model and raised 17 points. All were
+checked against the code; all but one led to a change (the dependency entry
+for dio had already been fixed in the next commit):
+
+- new gaps in claimed properties, recorded as not met and as candidate
+  issues: the refresh/removal race needs serialization, not a check
+  (issue 14); a connection switch during a location publish (issue 17);
+  user-info in an address reaches the release log (issue 18); a discard
+  does not cancel an in-flight submission (issue 19); removal goes on when
+  the issues cache cannot be deleted (issue 20);
+- the YAML and JSON now carry the "not met" exceptions in the conditions of
+  the claimed properties, and the output records and §1.4, §1.5, §1.7,
+  §1.8 and §1.13 statements no longer read as unconditional;
+- §1.17 now states that a disclaimer never covers what §1.11 claims, so a
+  credential in a plain cache cannot be closed through `on-device-encryption`;
+- matrix rows that pointed at properties not about that behaviour are now
+  "not applicable" or point at a disclaimer that names it;
+- the user duties in §1.13 no longer claim to enforce controls they do not
+  enforce, and the hand-over duty now says to discard each connection's
+  drafts while it is active, before removing it;
+- the host side effects no longer list the release pipeline, which does
+  run other programs;
+- `SECURITY.md` says that some disclaimed reports are escalated rather
+  than closed.
 

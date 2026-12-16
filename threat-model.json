@@ -4,7 +4,7 @@
   "commit": "bb26bc2659124b5573e6b3e3a3fb712a54eafaec",
   "date": "2026-12-16",
   "scope_subpath": null,
-  "description": "Georeport is a Flutter mobile app (Android and iOS) for field work on a GTT-Redmine instance. It is a client of the redmine_gtt_sync contract: the user enters an instance address, signs in with an API key or OAuth (PKCE, system browser), captures issues from photos with a location into an offline outbox, works on issues on a map, logs time and can opt in to sharing their position. Credentials are kept in platform secure storage; caches and drafts are plain files in the app sandbox.",
+  "description": "Georeport is a Flutter mobile app (Android and iOS) for field work on a GTT-Redmine instance. It is a client of the redmine_gtt_sync contract: the user enters an instance address, signs in with an API key or OAuth (PKCE, system browser), captures issues from photos with a location into an offline outbox, works on issues on a map, logs time and can opt in to sharing their position. Credentials are meant to stay in platform secure storage and on the instance's origin; section 1.11 of the prose records where the modeled commit does not meet that yet. Caches and drafts are plain files in the app sandbox.",
   "confidence": {
     "documented": 258,
     "inferred": 0
@@ -524,12 +524,12 @@
       "**Network destinations**: the configured instance; its token and revoke endpoints; the basemap style and tile hosts; any `http(s)` image URL that appears in Markdown issue text; the platform maps apps through a directions URL.",
       "**Filesystem writes**: the outbox under the documents directory, the issues, session and schema caches there, MapLibre's offline region store, and copies of shared images under the cache directory's `shared/` folder.",
       "**Secure storage**: the connection list, the active connection id and one secret record per connection.",
-      "**Location**: read only when the user captures a photo or has turned on location sharing for the active connection, and only in the foreground.",
+      "**Location**: read only when the user captures a photo or has turned on location sharing for the active connection, and only in the foreground, with the exceptions §1.11 `location-sharing-opt-in-per-connection` records.",
       "**Notifications**: one ongoing notification while a time tracker runs.",
       "**Runtime**: Flutter 3.44 on the stable channel, pinned to 3.44.7 in CI. Android `compileSdk` 37 with Flutter's default `minSdk` and `targetSdk`. Dart code runs on one isolate; concurrency is asynchronous, not parallel.",
       "**Backup**: on Android, cloud backup and device transfer exclude the root, file, database, shared-preference and external domains, and `android:allowBackup` is false at `android/app/src/main/AndroidManifest.xml:14`. On iOS no file is excluded from device backup.",
       "**Network**: Android permits cleartext HTTP and trusts user-installed certificate authorities in release builds. iOS ships no App Transport Security exception in `ios/Runner/Info.plist`, but App Transport Security does not govern the Dart-owned sockets the app uses through dio's default adapter, so `http` instances work on iOS as well and nothing on iOS stops cleartext.",
-      "**System log**: `debugPrint` lines in release builds carry instance addresses, connection labels and error texts; no credential is printed.",
+      "**System log**: `debugPrint` lines in release builds carry instance addresses, connection labels and error texts; no API key or token is printed. An address the user typed with a user name and password in it (`https://user:secret@host`) is accepted and printed as typed (`lib/src/connections/connection_manager.dart:92`).",
       "**Process-wide state**: Riverpod providers hold the active session, the OAuth token in memory and fetched attachment bytes for two minutes after the fetch starts, and then until no widget watches them (`lib/src/widgets/authed_image.dart:18`)."
     ],
     "does_not": [
@@ -639,7 +639,7 @@
       "property": "credentials-in-secure-storage-only",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "the API key and the OAuth tokens of a connection are kept only in the platform secure storage (lib/src/connections/connection_store.dart:17), under one key per connection; the connection list and every cache file hold no credential.",
+      "conditions": "the API key and the OAuth tokens of a connection are kept only in the platform secure storage (lib/src/connections/connection_store.dart:17), under one key per connection; the connection list and every cache file hold no credential. Known exceptions at the modeled commit: nothing in configuration. At the modeled commit the guarantee is not met: the offline session cache writes the /users/current.json payload verbatim (lib/src/connections/connection_meta_cache.dart:54), and stock Redmine (app/views/users/show.api.rsb on its master branch, read 2026-12-16) puts the caller's api_key in that payload for an API-key session, and for an administrator even under OAuth. A report that shows the key in connection-meta-<id>.json routes VALID (candidate issue 1 in docs/threat-model-pilot-notes.md).",
       "provenance": "documented",
       "source": "lib/src/connections/connection.dart Connection doc comment"
     },
@@ -679,7 +679,7 @@
       "property": "credentials-confined-to-instance-origin",
       "violation_symptom": "x-credential-misdirected",
       "severity_tier": "security",
-      "conditions": "every request that carries the connection's API key or bearer token goes to the connection's own origin, and a redirect to another origin never carries either.",
+      "conditions": "every request that carries the connection's API key or bearer token goes to the connection's own origin, and a redirect to another origin never carries either. Known exceptions at the modeled commit: nothing in configuration. At the modeled commit the guarantee is not met for API-key sessions: dio follows redirects by default, and Dart's HTTP client drops only standard credential headers such as Authorization on a cross-origin redirect, so the custom X-Redmine-API-Key header (lib/src/api/client_auth.dart:20) is sent on; a report showing this routes VALID (candidate issue 3 in the notes). The bearer token is not fully confined either: with the Dart SDK of the pinned Flutter 3.44.7 the Authorization header is kept on a redirect to a subdomain of the instance host with the same scheme and port, which is another origin; a report showing this routes VALID (candidate issue 3). A redirect to another host or port drops it.",
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
     },
@@ -687,7 +687,7 @@
       "property": "drafts-bound-to-connection",
       "violation_symptom": "x-cross-instance-disclosure",
       "severity_tier": "security",
-      "conditions": "every queued draft records the connection it was captured for; the queue processes, retries and shows only the drafts of the active connection (lib/src/capture/queue/upload_queue.dart:44, lib/src/capture/queue/upload_queue.dart:184).",
+      "conditions": "every queued draft records the connection it was captured for; the queue processes, retries and shows only the drafts of the active connection (lib/src/capture/queue/upload_queue.dart:44, lib/src/capture/queue/upload_queue.dart:184). Known exceptions at the modeled commit: nothing in configuration. At the modeled commit the guarantee is not met when the user switches connection during a queue pass: process checks each draft against the connection that was active when the pass started, while _processOne sends it with the client that is active now (lib/src/capture/queue/upload_queue.dart:213), so a draft of one instance can reach another; a report showing this routes VALID (candidate issue 15 in the notes).",
       "provenance": "documented",
       "source": "lib/src/capture/queue/upload_queue.dart retry comment"
     },
@@ -695,7 +695,7 @@
       "property": "issue-create-at-most-once",
       "violation_symptom": "wrong-output",
       "severity_tier": "correctness",
-      "conditions": "a draft whose create request may have reached the server is checked against the server's list of the user's recent issues before any retry, and an issue id this device already claimed is not adopted again while it is among the last 200 claimed ids (lib/src/capture/queue/draft_submitter.dart:128, lib/src/capture/queue/draft_store.dart:151).",
+      "conditions": "a draft whose create request may have reached the server is checked against the server's list of the user's recent issues before any retry, and an issue id this device already claimed is not adopted again while it is among the last 200 claimed ids (lib/src/capture/queue/draft_submitter.dart:128, lib/src/capture/queue/draft_store.dart:151). Known exceptions at the modeled commit: nothing in configuration. At the modeled commit the guarantee is not met for one crash window: if the app is killed after the new issue id is claimed and before the draft is removed, the next pass finds the draft in creating, skips the issue it created because that id is claimed, and creates it again (lib/src/capture/queue/draft_submitter.dart:103); a report showing this routes VALID (candidate issue 16 in the notes).",
       "provenance": "documented",
       "source": "lib/src/capture/queue/queued_draft.dart QueuedDraftState doc comment"
     },
@@ -711,7 +711,7 @@
       "property": "location-sharing-opt-in-per-connection",
       "violation_symptom": "x-location-disclosure",
       "severity_tier": "security",
-      "conditions": "the position is published only when the user turned sharing on for the active connection (off by default, lib/src/location/location_sharing_preference.dart:21), only while the app is in the foreground, at most every 2 minutes and only after 50 m of movement (lib/src/features/location/location_sharing.dart:65); after a fix the connection and the opt-in are checked again, so no position goes out after opt-out or to another connection (lib/src/features/location/location_sharing.dart:120). Threshold: one publish per 2 minutes per connection, except the one sent right after turning sharing on and the one sent each time a connection becomes active, which ignore the interval and the distance (lib/src/features/location/location_sharing.dart:188). The foreground condition is checked only before the fix is requested (lib/src/features/location/location_sharing.dart:83), not again before the send, so a fix that arrives after the app left the foreground is still sent; at the modeled commit the property is not met for that window, and a report showing it routes VALID (candidate issue 17 in the notes).",
+      "conditions": "the position is published only when the user turned sharing on for the active connection (off by default, lib/src/location/location_sharing_preference.dart:21), only while the app is in the foreground, at most every 2 minutes and only after 50 m of movement (lib/src/features/location/location_sharing.dart:65); after a fix the connection and the opt-in are checked again, so no position goes out after opt-out or to another connection (lib/src/features/location/location_sharing.dart:120). Threshold: one publish per 2 minutes per connection, except the one sent right after turning sharing on and the one sent each time a connection becomes active, which ignore the interval and the distance (lib/src/features/location/location_sharing.dart:188). The foreground condition is checked only before the fix is requested (lib/src/features/location/location_sharing.dart:83), not again before the send, so a fix that arrives after the app left the foreground is still sent; at the modeled commit the property is not met for that window, and a report showing it routes VALID (candidate issue 17 in the notes). A second window has the same cause: the client is read after an await that follows the connection check, so if the user switches away and back during that await, the final check passes and the position can go out through the other connection's client (lib/src/features/location/location_sharing.dart:97); this also routes VALID (candidate issue 17).",
       "provenance": "documented",
       "source": "lib/src/features/location/location_sharing.dart locationSharingProvider doc comment"
     },
@@ -727,7 +727,7 @@
       "property": "forget-connection-clears-local-data",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "removing a connection revokes its OAuth access token (best effort), deletes its secret, its scope and location choices, its session cache and its issues cache, and a re-authentication that finishes after the removal writes no credentials (lib/src/connections/connection_manager.dart:232, lib/src/connections/connection_manager.dart:251).",
+      "conditions": "removing a connection revokes its OAuth access token (best effort), deletes its secret, its scope and location choices, its session cache and its issues cache, and a re-authentication that finishes after the removal writes no credentials (lib/src/connections/connection_manager.dart:232, lib/src/connections/connection_manager.dart:251). Known exceptions at the modeled commit: nothing in configuration. At the modeled commit the guarantee is not met in three places: the outbox drafts and photos of that connection and its schema cache are not deleted, and a token refresh still in flight during the removal persists its tokens without checking that the connection exists (lib/src/connections/connection_manager.dart:445); a report showing any of these routes VALID (candidate issues 2 and 14 in the notes). Deleting the issues cache is best effort: if it throws, the error is logged and the connection is removed anyway (lib/src/connections/connection_manager.dart:279), which also routes VALID.",
       "provenance": "documented",
       "source": "lib/src/issues/issues_cache.dart clear doc comment"
     },
@@ -815,14 +815,14 @@
     },
     {
       "property": "share-source-restricted",
-      "reason": "A check of where shared images come from. Any app can share; the URI scheme is not checked, so a file:// URI is read with the app's own permissions; copies under cache/shared/ are not deleted by the app. Boundary: share-intake; stated by the maintainer (2026-12)",
+      "reason": "A check of where shared images come from. Any app can share; the URI scheme is not checked, so a file:// URI is read with the app's own permissions; copies under cache/shared/ are not deleted by the app, and nothing limits the number or size of shared files. Boundary: share-intake; stated by the maintainer (2026-12)",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "on-device-encryption",
-      "reason": "Encryption of caches, outbox files and preferences beyond the platform's own file protection. Boundary: on-device-data, capture-outbox; stated for the session cache (\"None of it is secret\"), stated by the maintainer (2026-12) for the rest",
+      "reason": "Encryption of caches, outbox files and preferences beyond the platform's own file protection. It does not cover credentials: a credential in any of these files breaks §1.11 credentials-in-secure-storage-only and routes VALID. Boundary: on-device-data, capture-outbox; stated for the session cache (\"None of it is secret\"), stated by the maintainer (2026-12) for the rest",
       "false_friend": false,
       "provenance": "documented",
       "source": "lib/src/connections/connection_meta_cache.dart ConnectionMetaCache doc comment"
@@ -850,7 +850,7 @@
     },
     {
       "property": "log-confidentiality",
-      "reason": "Silence of release builds in the system log. Error texts and instance addresses are printed. Boundary: gtt-sync-client, credential-storage; stated by the maintainer (2026-12)",
+      "reason": "Silence of release builds in the system log. Error texts and instance addresses are printed, including a user name and password the user typed into the address. Boundary: gtt-sync-client, credential-storage; stated by the maintainer (2026-12)",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
@@ -890,7 +890,7 @@
     "Check the location and photos before submitting",
     "Share into Georeport only images you meant to report",
     "Turn location sharing on only for an instance that should see your position",
-    "Remove connections and discard outbox drafts before handing the device on",
+    "Before handing the device on, make each connection active, discard its outbox drafts, then remove it",
     "Serve the instance over https and make it answer API requests without cross-origin redirects",
     "Treat instance text as untrusted where you copy it out of the app",
     "Treat photo attachments and shared positions as location data",
