@@ -13,7 +13,8 @@ with "Security".
 Please include the app version (or the commit you built), the platform and
 its version (Android or iOS), the kind of instance you tested against
 (Redmine and redmine_gtt_sync versions), whether you signed in with an API
-key or OAuth, and the steps to reproduce.
+key or OAuth, and the steps to reproduce. Never include an API key, token
+or other credential in the report.
 
 The app is a client of the redmine_gtt_sync server plugin. What a server
 accepts, stores or authorizes belongs to that project and its own threat
@@ -65,5 +66,5 @@ the model gives the order in which they are checked.
 - **Not covered yet.** The report fits none of the above. The model is
   revised first (section 1.16), and then the report is answered.
 
-The model's header records how far it has been confirmed by the
-maintainers.
+The model's header records that the maintainers have accepted it and the
+commit it is bound to.

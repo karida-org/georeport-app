@@ -12,7 +12,7 @@
 - **Date**: 2026-12-16.
 - **Authors**: first draft produced for the maintainers with AI assistance,
   from the repository alone (draft-first mode). The maintainer answered
-  wave 1 (Q1 to Q6) on 2026-12-16; waves 2 to 4 are open.
+  all 24 questions of the draft on 2026-12-16 and accepted the result.
 - **Generation metadata**:
   - Model/agent: Claude Opus 5.5 (`claude-opus-5-5`), run inside Claude Code.
   - Effort level: session default (not pinned by the run).
@@ -32,7 +32,8 @@
   privately, as `SECURITY.md` says: GitHub private vulnerability reporting
   on this repository, or e-mail as the alternative. §1.3 / §1.12 findings are closed by citing this
   document.
-- **Status**: draft, wave 1 ratified; 18 open questions in §1.18. Any
+- **Status**: accepted, ratified by the maintainer on 2026-12-16; no open
+  questions. Any
   disposition that closes a report against the reporter must be licensed by
   a **documented** or **maintainer** claim; an **inferred** claim may
   escalate a report but never close it, and an **assumption** closes only
@@ -44,13 +45,13 @@
   in the source, a comment in a shipped configuration file or workflow);
   *(maintainer, YYYY-MM)* = confirmed by a maintainer in answer to a
   question from this process; *(assumption, QN)* = a conservative default
-  the author applied, pending ratification through question `QN` in §1.18;
-  *(inferred, QN)* = reasoned from code or the absence of a feature, left
-  open as question `QN`.
+  awaiting a maintainer answer; *(inferred, QN)* = reasoned from code or the
+  absence of a feature and awaiting a maintainer answer. At acceptance no
+  claim in this model carries either of the last two tags.
 - **Glossary**: a short plain-language key is at the end of this document
   (see "Glossary" after §1.19).
-- **Confidence**: 170 documented / 42 maintainer / 18 inferred / 28 assumption. Counting rule: one tag per parenthesized provenance marker in the body (§1.2 onward, header excluded), table cells and bullets alike; the plugin validator counts the same way.
-- **Backtest note**: routed a 22-item corpus (4 items with a real historical outcome from this repository's fix commits and closed issues, 18 synthesized) in 11 clusters across 6 of the 8 contract dimensions (no item for recursive topology or resource complexity). Dispositions: 7 `VALID`, 1 `VALID-HARDENING`, 8 `BY-DESIGN: property-disclaimed`, 4 `KNOWN-NON-FINDING`, 1 `OUT-OF-MODEL: adversary-not-in-scope`, 1 `OUT-OF-MODEL: unsupported-component`, 0 `OUT-OF-MODEL: non-default-build`, 0 `OUT-OF-MODEL: dependency-contract`, 0 `MODEL-GAP`. Fail-safe figure: 0 of the 4 historically-fixed items routed to a closing disposition (3 `VALID`, 1 `VALID-HARDENING`). 7 of 22 close outright; 7 escalate, because their licensing claim is an **assumption** under `strict` or an absence-based disclaimer that the silence floor stops from closing a security-critical report. Two synthesized items route `VALID` against claimed properties that the code does not meet at the modeled commit (`credentials-in-secure-storage-only` and `forget-connection-clears-local-data`); the Copilot review later found two more gaps of this kind (`drafts-bound-to-connection`, `issue-create-at-most-once`), see §1.11. The routing table stays producer-side in an ignored file; only these aggregate figures are published.
+- **Confidence**: 170 documented / 88 maintainer / 0 inferred / 0 assumption. Counting rule: one tag per parenthesized provenance marker in the body (§1.2 onward, header excluded), table cells and bullets alike; the plugin validator counts the same way.
+- **Backtest note**: routed a 26-item corpus (4 items with a real historical outcome from this repository's fix commits and closed issues, 22 synthesized) in 13 clusters across 7 of the 8 contract dimensions (no item for recursive topology), first against the draft and again after ratification for the areas the answers changed. Dispositions: 10 `VALID`, 1 `VALID-HARDENING`, 9 `BY-DESIGN: property-disclaimed`, 4 `KNOWN-NON-FINDING`, 1 `OUT-OF-MODEL: adversary-not-in-scope`, 1 `OUT-OF-MODEL: unsupported-component`, 0 `OUT-OF-MODEL: non-default-build`, 0 `OUT-OF-MODEL: dependency-contract`, 0 `MODEL-GAP`. Fail-safe figure: 0 of the 4 historically-fixed items routed to a closing disposition (3 `VALID`, 1 `VALID-HARDENING`). 14 of 26 close outright; 1 escalates, because its licensing disclaimer (`author-content-size-limit`) is absence-based and security-critical, so the silence floor stops it from closing. Seven synthesized items route `VALID`; five of them show claimed properties that the code does not meet at the modeled commit (`credentials-in-secure-storage-only`, `credentials-confined-to-instance-origin`, `forget-connection-clears-local-data`, `drafts-bound-to-connection`, `issue-create-at-most-once`, see §1.11). The routing table stays producer-side in an ignored file; only these aggregate figures are published.
 
 Georeport is a cross-platform mobile app, written in Flutter, for people who
 work on issues of a GTT-Redmine instance in the field. The user enters the
@@ -127,7 +128,7 @@ Roles, as the client of a hosted service needs them:
 - **Other apps on the device (untrusted)**: they can send images to the
   share target and open `georeport://` links *(maintainer, 2026-12)*.
 - **Release maintainer (trusted)**: whoever can push to the repository, push
-  a `v*.*.*` tag or run the release workflow by hand *(assumption, Q19)*.
+  a `v*.*.*` tag or run the release workflow by hand *(maintainer, 2026-12)*.
 
 | Component family | Representative entry point | Touches outside the process? | In model? | Provenance |
 | --- | --- | --- | --- | --- |
@@ -168,14 +169,14 @@ Roles, as the client of a hosted service needs them:
 - **The web target** exists for development; stock Redmine sends no CORS
   headers, so it does not reach a real instance without changes on the
   server *(documented, README.md section Development)*. Findings that need the web
-  build are `OUT-OF-MODEL: unsupported-component` *(assumption, Q23)*.
+  build are `OUT-OF-MODEL: unsupported-component` *(maintainer, 2026-12)*.
 - **Development tooling.** `tool/live_check.dart` takes an API key on the
   command line to check a server; it and `test/` are not shipped in the app
-  *(assumption, Q23)*.
+  *(maintainer, 2026-12)*.
 - **The iOS archive** is built without signing and cannot be installed as
   published; it is proof that the iOS build compiles *(documented,
   `.github/workflows/release.yml` iOS build comment)*. iOS distribution is
-  out of scope until it exists *(assumption, Q20)*.
+  out of scope until it exists *(maintainer, 2026-12)*.
 - **Threats not defended against**, each with a reason: a person who holds
   the unlocked device (they hold the session); malware with root or
   accessibility control of the device (it can read any app); a malicious or
@@ -280,12 +281,12 @@ Reachability precondition per component:
   isolate; concurrency is asynchronous, not parallel *(maintainer, 2026-12)*.
 - **Sandbox**: on-device data lives in the app's private documents and cache
   directories and in the platform secure storage; the model relies on the
-  operating system to keep other apps out *(assumption, Q16)*.
+  operating system to keep other apps out *(maintainer, 2026-12)*.
 - **Backup**: on Android, cloud backup and device transfer exclude the
   root, file, database, shared-preference and external domains, and `android:allowBackup` is false at
   `android/app/src/main/AndroidManifest.xml:14` *(documented, `android/app/src/main/res/xml/data_extraction_rules.xml`
   header comment)*. On iOS no file is excluded from device backup
-  *(inferred, Q15)*.
+  *(maintainer, 2026-12)*.
 - **Network**: Android permits cleartext HTTP and trusts user-installed
   certificate authorities in release builds *(documented,
   `android/app/src/main/res/xml/network_security_config.xml` header
@@ -318,7 +319,7 @@ app's behalf.
   comment)*.
 - **System log**: `debugPrint` lines in release builds carry instance
   addresses, connection labels and error texts; no credential is printed
-  *(assumption, Q17)*.
+  *(maintainer, 2026-12)*.
 - **Location**: read only when the user captures a photo or has turned on
   location sharing for the active connection, and only in the foreground
   *(documented, `lib/src/features/location/location_sharing.dart`
@@ -378,7 +379,7 @@ untabled.
 | 401 on any OAuth request (`oauth-signin`) | triggers one forced refresh and one retry of the same request (`lib/src/api/client_auth.dart:62`) | yes | rate | none: oauth-pkce-and-state | *(documented, `lib/src/api/client_auth.dart` `_BearerInterceptor` doc comment)* |
 | secure storage records (`credential-storage`) | connection list, active id, per-connection secret JSON; corrupt records are skipped (`lib/src/connections/connection_store.dart:53`) | no | serialized-state | keep the device locked and encrypted | *(documented, `lib/src/connections/connection_store.dart` `ConnectionStore` doc comment)* |
 | stored `token_url` (`credential-storage`) | used for refresh and, with `/token` replaced by `/revoke`, for revocation (`lib/src/connections/connection_manager.dart:501`) | no | resource-name | keep the device locked and encrypted | *(documented, `lib/src/connections/connection_manager.dart` `_revokeBestEffort` doc comment)* |
-| any response (`gtt-sync-client`) | HTTP status and redirects; dio follows redirects by default and the API-key header is a custom header | yes (by the configured instance, or on-path over http) | collaborator-implementation, resource-name | make the instance answer API requests without cross-origin redirects | *(inferred, Q13)* |
+| any response (`gtt-sync-client`) | HTTP status and redirects; dio follows redirects by default and the API-key header is a custom header | yes (by the configured instance, or on-path over http) | collaborator-implementation, resource-name | make the instance answer API requests without cross-origin redirects | *(maintainer, 2026-12)* |
 | `GET /gtt_sync/bundle`, `/projects/{id}/bundle`, `/changes` | issue summaries, GeoJSON geometry, project list, `next_since` cursor; parsed for shape, stored verbatim | yes (subjects and names by state authors) | data, size, serialized-state | treat instance text as untrusted where you copy it out of the app | *(documented, `lib/src/issues/issues_cache.dart` `IssuesCache` doc comment)* |
 | `GET /gtt_sync/issues/{id}` | the JSON-LD issue document: description, journals, custom fields, attachment metadata and URLs | yes (state authors) | data, size | treat instance text as untrusted where you copy it out of the app | *(maintainer, 2026-12)* |
 | `GET /gtt_sync/projects/{id}/schema` | the editing schema: trackers, statuses, custom fields, allowed values | yes (by the configured instance) | data, serialized-state | none: drafts-bound-to-connection | *(documented, `lib/src/features/capture/schema_cache.dart` `SchemaCache` doc comment)* |
@@ -388,13 +389,13 @@ untabled.
 | responses to writes | issue id, upload token, 422 validation messages, time entry | yes (by the configured instance) | data | none: issue-create-at-most-once | *(documented, `lib/src/capture/queue/queued_draft.dart` `QueuedDraftState` doc comment)* |
 | device position (`gtt-sync-client`) | published to `/gtt_sync/users/me/location` only while opted in, foreground, after a re-check of the connection (`lib/src/features/location/location_sharing.dart:120`) | no | data | turn location sharing on only for an instance that should see your position | *(documented, `lib/src/features/location/location_sharing.dart` `locationSharingProvider` doc comment)* |
 | issue text (`content-rendering`) | subject, description, journal notes; rendered as Markdown only when the instance formats in CommonMark, else as plain text (`lib/src/widgets/rich_text_body.dart:18`) | yes (state authors) | data | treat instance text as untrusted where you copy it out of the app | *(documented, `lib/src/widgets/rich_text_body.dart` `RichTextBody` doc comment)* |
-| Markdown image references | loaded by the Markdown package's default image builder: `http(s)` from the network, other schemes as local files | yes (state authors) | resource-name | treat instance text as untrusted where you copy it out of the app | *(inferred, Q7)* |
+| Markdown image references | loaded by the Markdown package's default image builder: `http(s)` from the network, other schemes as local files | yes (state authors) | resource-name | treat instance text as untrusted where you copy it out of the app | *(maintainer, 2026-12)* |
 | tracker icon SVG (`content-rendering`) | rasterized by `flutter_svg` (`lib/src/map/svg_raster.dart:16`); failures leave plain circles | yes (by the configured instance) | data, size | enter only an instance address you trust, over https | *(documented, `lib/src/map/tracker_icons.dart` `addTrackerIconLayer` doc comment)* |
 | issue geometry on maps | GeoJSON passed to MapLibre sources unchanged (`lib/src/map/bundle_sources.dart:33`) | yes (state authors) | data, size | treat instance text as untrusted where you copy it out of the app | *(documented, `lib/src/map/bundle_sources.dart` `bundleToSources` doc comment)* |
 | camera and photo library (`capture-outbox`) | image bytes and EXIF; GPS read for a location suggestion, malformed EXIF ignored (`lib/src/capture/exif_location.dart:31`) | no (the user's own photos) | data, size | check the location and photos before submitting | *(documented, `lib/src/capture/exif_location.dart` `exifLocationOf` doc comment)* |
 | capture form | subject, description, tracker, custom field values, picked location | no | data | check the location and photos before submitting | *(maintainer, 2026-12)* |
 | outbox files (`capture-outbox`) | `<id>.json` records and photo files; unreadable records are skipped (`lib/src/capture/queue/draft_store.dart:46`) | no | serialized-state | keep the device locked and encrypted | *(documented, `lib/src/capture/queue/draft_store.dart` `list` doc comment)* |
-| share intent (`share-intake`) | `EXTRA_STREAM` URIs of any scheme the content resolver opens, the sender-chosen `image/*` type (`android/app/src/main/kotlin/org/georeport/MainActivity.kt:60`) | yes (any app) | data, size, resource-name | share into Georeport only images you meant to report | *(inferred, Q8)* |
+| share intent (`share-intake`) | `EXTRA_STREAM` URIs of any scheme the content resolver opens, the sender-chosen `image/*` type (`android/app/src/main/kotlin/org/georeport/MainActivity.kt:60`) | yes (any app) | data, size, resource-name | share into Georeport only images you meant to report | *(maintainer, 2026-12)* |
 | share intent | the provider's `DISPLAY_NAME`, reduced to a basename (`android/app/src/main/kotlin/org/georeport/MainActivity.kt:84`) | yes (any app) | resource-name | none: share-name-basename-only | *(documented, `android/app/src/main/kotlin/org/georeport/MainActivity.kt` `copyToCache` comment)* |
 | cache files (`on-device-data`) | issues, session and schema caches; corrupt files are ignored and rebuilt (`lib/src/issues/issues_cache.dart:77`) | no | serialized-state | keep the device locked and encrypted | *(documented, `lib/src/issues/issues_cache.dart` `load` comment)* |
 | pull request (`release-pipeline`) | code that CI runs with a read-only token and no secrets (`.github/workflows/ci.yml:9`) | yes (anyone who opens a pull request) | data, callback-code | none: signing-secrets-only-in-release-job | *(documented, `.github/workflows/ci.yml` `permissions`)* |
@@ -403,7 +404,7 @@ untabled.
 Size, shape and rate: response bodies are read whole into memory with no
 size limit of the app's own; the contract client times out after 15 s
 connecting and 30 s receiving (`lib/src/api/gtt_sync_client.dart:30`)
-*(inferred, Q11)*. Photos above 1.5 MB are recompressed before upload, and
+*(maintainer, 2026-12)*. Photos above 1.5 MB are recompressed before upload, and
 smaller ones and non-JPEG files are sent as they are *(documented,
 `lib/src/capture/image_shrink.dart` `shrinkForUpload` doc comment)*. The
 queue retries with backoff and never more than one pass at a time
@@ -431,7 +432,7 @@ in-scope component family):
 | connection-onboarding | serialization/reconstruction | disclaimed | an `http` address is accepted; nothing upgrades or pins the transport | §1.12 transport-security-enforced | *(documented, `lib/src/api/base_url.dart` `isUsableBaseUrl` doc comment)* |
 | connection-onboarding | reference lifecycle | N/A | a probe creates no state | §1.7 | *(documented, `lib/src/connections/connection_manager.dart` `probe` doc comment)* |
 | connection-onboarding | concurrency/reentrancy | N/A | one onboarding at a time from the connect screen | §1.7 | *(maintainer, 2026-12)* |
-| connection-onboarding | resource complexity | disclaimed | probe responses are read whole | §1.12 response-size-limit | *(inferred, Q11)* |
+| connection-onboarding | resource complexity | disclaimed | probe responses are read whole | §1.12 response-size-limit | *(maintainer, 2026-12)* |
 | oauth-signin | numeric domain | claimed | 64-character verifier, 32 hex digits of state, both from `Random.secure` | §1.11 oauth-pkce-and-state | *(documented, `lib/src/auth/pkce.dart` `PkcePair` doc comment)* |
 | oauth-signin | failure atomicity | claimed | tokens are saved only after a successful exchange; a refresh that fails leaves the old tokens | §1.11 oauth-pkce-and-state | *(documented, `lib/src/auth/token_manager.dart` `forceRefresh` doc comment)* |
 | oauth-signin | recursive/cyclic topology | N/A | flat token JSON | §1.7 | *(maintainer, 2026-12)* |
@@ -453,17 +454,17 @@ in-scope component family):
 | gtt-sync-client | recursive/cyclic topology | N/A | JSON from the instance is acyclic; GeoJSON depth is fixed by its types | §1.7 | *(maintainer, 2026-12)* |
 | gtt-sync-client | callback execution | N/A | no server-supplied code runs | §1.7 | *(maintainer, 2026-12)* |
 | gtt-sync-client | serialization/reconstruction | claimed | authenticated asset fetches stay on the connection's origin by URL construction | §1.11 authenticated-fetch-same-origin | *(documented, `lib/src/api/gtt_sync_client.dart` `fetchBytes` doc comment)* |
-| gtt-sync-client | reference lifecycle | unresolved | whether the API-key header may follow a redirect to another origin | §1.18 Q13 | *(inferred, Q13)* |
+| gtt-sync-client | reference lifecycle | claimed | credentials are sent only to the connection's origin, redirects included; not met for the API-key header at the modeled commit | §1.11 credentials-confined-to-instance-origin | *(maintainer, 2026-12)* |
 | gtt-sync-client | concurrency/reentrancy | claimed | a location fix is re-checked against the active connection and the opt-in before it is sent | §1.11 location-sharing-opt-in-per-connection | *(documented, `lib/src/features/location/location_sharing.dart` publish comment)* |
-| gtt-sync-client | resource complexity | disclaimed | responses are read whole; time-outs bound waiting, not size | §1.12 response-size-limit | *(inferred, Q11)* |
+| gtt-sync-client | resource complexity | disclaimed | responses are read whole; time-outs bound waiting, not size | §1.12 response-size-limit | *(maintainer, 2026-12)* |
 | content-rendering | numeric domain | N/A | coordinates are passed to MapLibre and to the maps hand-off unchanged | §1.7 | *(documented, `lib/src/nav/maps_handoff.dart` `representativePoint` doc comment)* |
 | content-rendering | failure atomicity | N/A | rendering mutates no state; icon failures fall back to circles | §1.7 | *(documented, `lib/src/map/tracker_icons.dart` `addTrackerIconLayer` doc comment)* |
-| content-rendering | recursive/cyclic topology | N/A | Markdown and SVG nesting is handled by the packages in §1.9 | §1.9 | *(assumption, Q11)* |
+| content-rendering | recursive/cyclic topology | N/A | Markdown and SVG nesting is handled by the packages in §1.9 | §1.9 | *(maintainer, 2026-12)* |
 | content-rendering | callback execution | N/A | no HTML, no script, Markdown links are not opened | §1.7 | *(documented, `lib/src/widgets/rich_text_body.dart` `RichTextBody` doc comment)* |
-| content-rendering | serialization/reconstruction | disclaimed | Markdown images load from any host the text names | §1.12 remote-markdown-images-blocked | *(inferred, Q7)* |
+| content-rendering | serialization/reconstruction | disclaimed | Markdown images load from any host the text names | §1.12 remote-markdown-images-blocked | *(maintainer, 2026-12)* |
 | content-rendering | reference lifecycle | N/A | attachment bytes are held for two minutes after the fetch starts, then until unwatched | §1.7 | *(documented, `lib/src/widgets/authed_image.dart` `authedImageProvider` doc comment)* |
 | content-rendering | concurrency/reentrancy | N/A | rendering is on the UI isolate | §1.7 | *(maintainer, 2026-12)* |
-| content-rendering | resource complexity | disclaimed | no limit on the size of author-written Markdown or geometry beyond the instance's own | §1.12 author-content-size-limit | *(assumption, Q11)* |
+| content-rendering | resource complexity | disclaimed | no limit on the size of author-written Markdown or geometry beyond the instance's own | §1.12 author-content-size-limit | *(maintainer, 2026-12)* |
 | capture-outbox | numeric domain | claimed | EXIF coordinates outside the valid range or with a zero denominator are ignored | §1.11 issue-create-at-most-once | *(documented, `lib/src/capture/exif_location.dart` `_coordinate` doc comment)* |
 | capture-outbox | failure atomicity | claimed | records are written atomically; an interrupted create is checked on the server before any retry | §1.11 issue-create-at-most-once | *(documented, `lib/src/capture/queue/queued_draft.dart` `QueuedDraftState` doc comment)* |
 | capture-outbox | recursive/cyclic topology | N/A | flat records | §1.7 | *(documented, `lib/src/capture/queue/queued_draft.dart` `QueuedDraft` doc comment)* |
@@ -471,16 +472,16 @@ in-scope component family):
 | capture-outbox | serialization/reconstruction | disclaimed | photos keep EXIF, including GPS, on upload | §1.12 exif-stripping | *(documented, `lib/src/capture/image_shrink.dart` `shrinkForUpload` doc comment)* |
 | capture-outbox | reference lifecycle | claimed | a draft is submitted only to the connection it was captured for | §1.11 drafts-bound-to-connection | *(documented, `lib/src/capture/queue/upload_queue.dart` `retry` comment)* |
 | capture-outbox | concurrency/reentrancy | claimed | one processing pass at a time; a discard during a pass is honored | §1.11 issue-create-at-most-once | *(documented, `lib/src/capture/queue/upload_queue.dart` `process` comment)* |
-| capture-outbox | resource complexity | disclaimed | no cap on queued drafts or photo size on disk | §1.12 on-device-encryption | *(assumption, Q16)* |
+| capture-outbox | resource complexity | disclaimed | no cap on queued drafts or photo size on disk | §1.12 on-device-encryption | *(maintainer, 2026-12)* |
 | share-intake | numeric domain | N/A | no numeric input | §1.7 | *(documented, `android/app/src/main/kotlin/org/georeport/MainActivity.kt` class comment)* |
 | share-intake | failure atomicity | N/A | a URI that cannot be read is skipped | §1.7 | *(documented, `android/app/src/main/kotlin/org/georeport/MainActivity.kt` `copyToCache` comment)* |
 | share-intake | recursive/cyclic topology | N/A | a list of URIs | §1.7 | *(documented, `android/app/src/main/kotlin/org/georeport/MainActivity.kt` class comment)* |
-| share-intake | callback execution | N/A | no sender code runs in the app | §1.7 | *(assumption, Q8)* |
+| share-intake | callback execution | N/A | no sender code runs in the app | §1.7 | *(maintainer, 2026-12)* |
 | share-intake | serialization/reconstruction | claimed | the copy's file name is the provider's name reduced to a basename | §1.11 share-name-basename-only | *(documented, `android/app/src/main/kotlin/org/georeport/MainActivity.kt` `copyToCache` comment)* |
-| share-intake | reference lifecycle | disclaimed | the URI scheme is not checked; copies are never deleted by the app | §1.12 share-source-restricted | *(inferred, Q8)* |
+| share-intake | reference lifecycle | disclaimed | the URI scheme is not checked; copies are never deleted by the app | §1.12 share-source-restricted | *(maintainer, 2026-12)* |
 | share-intake | concurrency/reentrancy | N/A | shares that arrive before a session wait in memory | §1.7 | *(documented, `lib/src/share/share_intake.dart` `ShareIntake` doc comment)* |
-| share-intake | resource complexity | disclaimed | no limit on the number or size of shared files | §1.12 share-source-restricted | *(inferred, Q8)* |
-| on-device-data | numeric domain | N/A | no numeric input of its own | §1.7 | *(assumption, Q16)* |
+| share-intake | resource complexity | disclaimed | no limit on the number or size of shared files | §1.12 share-source-restricted | *(maintainer, 2026-12)* |
+| on-device-data | numeric domain | N/A | no numeric input of its own | §1.7 | *(maintainer, 2026-12)* |
 | on-device-data | failure atomicity | claimed | cache and outbox writes go through a sidecar file and a rename | §1.11 outbox-writes-atomic | *(documented, `lib/src/capture/queue/draft_store.dart` `save` doc comment)* |
 | on-device-data | recursive/cyclic topology | N/A | JSON written by the app itself | §1.7 | *(documented, `lib/src/issues/issues_cache.dart` `IssuesCache` doc comment)* |
 | on-device-data | callback execution | N/A | no callbacks | §1.7 | *(maintainer, 2026-12)* |
@@ -490,12 +491,12 @@ in-scope component family):
 | on-device-data | resource complexity | disclaimed | no cap on cached issues; offline regions are capped at zoom 8 to 14 around the camera | §1.12 on-device-encryption | *(documented, `lib/src/map/offline_regions.dart` `downloadCurrentRegion` doc comment)* |
 | release-pipeline | numeric domain | claimed | the version must be one to three dot-separated numbers or the job stops | §1.11 release-signer-checked | *(documented, `.github/workflows/release.yml` version step comment)* |
 | release-pipeline | failure atomicity | claimed | the release is published only after the Android and iOS jobs succeed, and never from a manual run | §1.11 release-signer-checked | *(documented, `.github/workflows/release.yml` release job comment)* |
-| release-pipeline | recursive/cyclic topology | N/A | no data structures | §1.7 | *(assumption, Q19)* |
+| release-pipeline | recursive/cyclic topology | N/A | no data structures | §1.7 | *(maintainer, 2026-12)* |
 | release-pipeline | callback execution | claimed | pull-request code runs without secrets; the dispatch input never becomes script text | §1.11 signing-secrets-only-in-release-job | *(documented, `.github/workflows/release.yml` version step comment)* |
 | release-pipeline | serialization/reconstruction | disclaimed | `SHA256SUMS` comes from the same job as the files; no attestation | §1.12 release-authenticity | *(documented, README.md section Releases)* |
-| release-pipeline | reference lifecycle | disclaimed | no branch or tag rule protects `main` or `v*.*.*` tags | §1.12 release-authenticity | *(assumption, Q19)* |
+| release-pipeline | reference lifecycle | disclaimed | no branch or tag rule protects `main` or `v*.*.*` tags | §1.12 release-authenticity | *(maintainer, 2026-12)* |
 | release-pipeline | concurrency/reentrancy | N/A | CI cancels superseded runs; release runs are per tag | §1.7 | *(documented, `.github/workflows/ci.yml` `concurrency`)* |
-| release-pipeline | resource complexity | N/A | not an attack surface | §1.7 | *(assumption, Q19)* |
+| release-pipeline | resource complexity | N/A | not an attack surface | §1.7 | *(maintainer, 2026-12)* |
 
 ## 1.8 Assumptions and guarantees about outputs
 
@@ -506,16 +507,16 @@ encoding is performed.*
 
 | Output channel | Component | Taint | Downstream must not assume | Provenance |
 | --- | --- | --- | --- | --- |
-| credential headers on requests to the instance | `gtt-sync-client` | `X-Redmine-API-Key` on every request of an API-key session, `Authorization: Bearer` on every request of an OAuth session | that the API-key header is withheld from a cross-origin redirect (open question) | *(inferred, Q13)* |
+| credential headers on requests to the instance | `gtt-sync-client` | `X-Redmine-API-Key` on every request of an API-key session, `Authorization: Bearer` on every request of an OAuth session | that the API-key header is withheld from a cross-origin redirect: claimed, but not met at the modeled commit (§1.11) | *(maintainer, 2026-12)* |
 | `POST /issues.json` and `/uploads.json` | `capture-outbox` | subject, description, tracker, custom field values and location as the user entered them; photo bytes with EXIF intact; the original file name | that photos carry no location, camera or time metadata | *(documented, `lib/src/capture/image_shrink.dart` `shrinkForUpload` doc comment)* |
 | `PUT /issues/{id}.json`, time entries | `gtt-sync-client` | user edits with `lock_version` for optimistic locking | that the app re-validates the instance's workflow rules; the server decides | *(documented, `lib/src/api/gtt_sync_client.dart` `updateIssue` doc comment)* |
 | `POST /gtt_sync/users/me/location` | `gtt-sync-client` | the device position, at most every 2 minutes and 50 m, only while opted in and in the foreground | that sharing continues in the background or ever starts without the toggle | *(documented, `lib/src/features/location/location_sharing.dart` `locationSharingProvider` doc comment)* |
 | OAuth authorize URL in the system browser | `oauth-signin` | client id, redirect URI, scopes, state, PKCE challenge; extra query parameters of the advertised URL are kept | that the authorize page is the instance's own unless the address is https | *(documented, `lib/src/auth/oauth_flow.dart` `authorize` comments)* |
 | token, refresh and revoke requests | `oauth-signin` | code with verifier, refresh token, access token, client id; form-encoded | that the revoke call happened (it is best effort) | *(documented, `lib/src/connections/connection_manager.dart` `_revokeBestEffort` doc comment)* |
-| secure storage records | `credential-storage` | API key or OAuth tokens with the token URL and client id, per connection | that they survive an uninstall on Android, or are removed by one on iOS | *(assumption, Q16)* |
+| secure storage records | `credential-storage` | API key or OAuth tokens with the token URL and client id, per connection | that they survive an uninstall on Android, or are removed by one on iOS | *(maintainer, 2026-12)* |
 | cache, outbox and preference files | `on-device-data` | server JSON verbatim (issues, capabilities, styling, the current-user record), drafts with photos and positions, scope and location choices | that they are encrypted beyond the platform's file protection, or free of credentials (see §1.11) | *(documented, `lib/src/connections/connection_meta_cache.dart` `ConnectionMetaCache` doc comment)* |
-| copies of shared images | `share-intake` | raw bytes, EXIF kept, under the cache directory | that they are deleted after capture | *(inferred, Q8)* |
-| system log (`debugPrint`) | `gtt-sync-client`, `credential-storage` | instance addresses, connection labels, error texts | that release builds print nothing | *(assumption, Q17)* |
+| copies of shared images | `share-intake` | raw bytes, EXIF kept, under the cache directory | that they are deleted after capture | *(maintainer, 2026-12)* |
+| system log (`debugPrint`) | `gtt-sync-client`, `credential-storage` | instance addresses, connection labels, error texts | that release builds print nothing | *(maintainer, 2026-12)* |
 | ongoing timer notification | `content-rendering` | `#id subject` of the running issue | that it is hidden on the lock screen; that follows the device setting | *(documented, `lib/src/time/timer_notification.dart` `showRunning` notification title)* |
 | share-out text | `content-rendering` | `#id subject` and the issue IRI, sent to the app the user picks | that the receiving app keeps it private | *(documented, `lib/src/features/issues/issue_detail_screen.dart` share button text)* |
 | directions hand-off | `content-rendering` | one coordinate of the issue to Apple Maps or Google Maps | that the maps provider does not see it | *(documented, `lib/src/nav/maps_handoff.dart` `directionsUrl` doc comment)* |
@@ -536,7 +537,7 @@ the platform pieces it relies on, with the property each is trusted for
 
 | Dependency | Relied on for | Violation triaged |
 | --- | --- | --- |
-| `dio` and Dart's `dart:io` HTTP client | TLS verification against the platform trust store; the 15 s and 30 s time-outs; dropping `Authorization` on cross-origin redirects (the SDK does this for that header, not for custom ones) | upstream (`OUT-OF-MODEL: dependency-contract`) |
+| `dio` and Dart's `dart:io` HTTP client | TLS verification against the platform trust store; the 15 s and 30 s time-outs; dropping `Authorization` on cross-origin redirects; the contract covers standard credential headers only, so a custom header such as `X-Redmine-API-Key` following a redirect is the app's own gap (`credentials-confined-to-instance-origin`), not a dependency failure | upstream (`OUT-OF-MODEL: dependency-contract`) |
 | `flutter_secure_storage` | keeping secrets in the Android Keystore-backed store and the iOS Keychain, readable only by this app | upstream |
 | `app_links` and `url_launcher` | delivering `georeport://` links; opening the authorize page in the external browser, not an in-app web view | upstream |
 | `flutter_markdown_plus` | rendering Markdown without HTML or script; its default image builder loads remote and local images | upstream |
@@ -572,7 +573,7 @@ the app from a GitHub Release or a store and connect to that instance
 | Pull-request author | **yes** | run code in CI with a read-only token | no secrets; cannot push tags, run the release workflow or change workflow files that already run | read the signing secrets; publish a release | *(documented, `.github/workflows/ci.yml` `permissions`)* |
 | Person holding the unlocked device | no | everything the user can do | (holds the session) | (has already won) | *(maintainer, 2026-12)* |
 | Configured instance as a content source | no | serve any issue, schema, styling or account data | (trusted for content) | (trusted) | *(maintainer, 2026-12)* |
-| Release maintainer and repository writers | no | push to `main`, push tags, run the release workflow, read the signing secrets in a release job | (trusted) | (trusted) | *(assumption, Q19)* |
+| Release maintainer and repository writers | no | push to `main`, push tags, run the release workflow, read the signing secrets in a release job | (trusted) | (trusted) | *(maintainer, 2026-12)* |
 
 This project is not distributed or replicated, so there is no Byzantine
 participant and no honest-fraction threshold.
@@ -586,15 +587,16 @@ and provenance. Resource properties state a threshold.
 - **`oauth-endpoints-same-origin`** (`oauth-signin`): the authorize and token endpoints the probe advertises are used only when they are `http` or `https` and have the same scheme, host and port as the instance address; otherwise `/oauth/authorize` and `/oauth/token` on that origin are used (`lib/src/auth/oauth_config.dart:65`); the redirect URI must use the `georeport` scheme or the built-in default is used (`lib/src/auth/oauth_config.dart:45`). *Violation symptom*: `x-credential-misdirected` (a code, token or refresh token sent to another origin). *Tier*: security-critical. *Voided by*: nothing; the address itself is the user's choice, and an `http` address makes the origin only as trustworthy as the network (§1.12). *(documented, `lib/src/auth/oauth_config.dart` `oauthConfigFor` doc comment)*
 - **`oauth-pkce-and-state`** (`oauth-signin`): sign-in uses the authorization-code grant with an S256 PKCE challenge over a 64-character verifier from `Random.secure` (`lib/src/auth/pkce.dart:11`) and a 128-bit random `state` that the callback must echo (`lib/src/auth/oauth_flow.dart:124`); the grant happens in the system browser, so the app never sees the account's sign-in secret (`lib/src/auth/oauth_flow.dart:62`); a pending sign-in gives up after 5 minutes; refreshes are single-flight and a 401 is retried once after a forced refresh. *Violation symptom*: `x-auth-bypass` (tokens issued for a code the app did not request, or a code usable without the verifier). *Tier*: security-critical. *Voided by*: nothing in configuration; a forged callback can still end a pending sign-in or show its own error text, which §1.12 disclaims. *(documented, `lib/src/auth/oauth_flow.dart` `OAuthFlow` doc comment)*
 - **`api-key-verified-before-save`** (`connection-onboarding`): an API key is saved only after `/users/current.json` returns a user with a positive id (`lib/src/api/gtt_sync_client.dart:280`), because the public probe and anonymous contract calls succeed with any key. *Violation symptom*: `wrong-output` (a wrong key saved as a working connection). *Tier*: correctness-only. *Voided by*: nothing. *(documented, `lib/src/api/gtt_sync_client.dart` `validateAuth` doc comment)*
-- **`authenticated-fetch-same-origin`** (`gtt-sync-client`, `content-rendering`): attachment and thumbnail fetches with credentials always go to the connection's own instance; an absolute URL from the instance is reduced to its path below the base (`lib/src/api/gtt_sync_client.dart:249`) before dio joins it to the base URL. *Violation symptom*: `x-credential-misdirected`. *Tier*: security-critical. *Voided by*: an HTTP redirect from the instance, which this property does not cover; whether the API-key header may follow one is open (Q13). Search: `grep -rn "fetchBytes\|Image.network" lib/src`: the authenticated loader is the only caller of `fetchBytes`, and no credentialed request uses `Image.network`. *(documented, `lib/src/api/gtt_sync_client.dart` `fetchBytes` doc comment)*
+- **`authenticated-fetch-same-origin`** (`gtt-sync-client`, `content-rendering`): attachment and thumbnail fetches with credentials always go to the connection's own instance; an absolute URL from the instance is reduced to its path below the base (`lib/src/api/gtt_sync_client.dart:249`) before dio joins it to the base URL. *Violation symptom*: `x-credential-misdirected`. *Tier*: security-critical. *Voided by*: nothing; redirects are covered by `credentials-confined-to-instance-origin`. Search: `grep -rn "fetchBytes\|Image.network" lib/src`: the authenticated loader is the only caller of `fetchBytes`, and no credentialed request uses `Image.network`. *(documented, `lib/src/api/gtt_sync_client.dart` `fetchBytes` doc comment)*
+- **`credentials-confined-to-instance-origin`** (`gtt-sync-client`): every request that carries the connection's API key or bearer token goes to the connection's own origin, and a redirect to another origin never carries either. *Violation symptom*: `x-credential-misdirected`. *Tier*: security-critical. *Voided by*: nothing in configuration. At the modeled commit the guarantee is not met for API-key sessions: dio follows redirects by default, and Dart's HTTP client drops only standard credential headers such as `Authorization` on a cross-origin redirect, so the custom `X-Redmine-API-Key` header (`lib/src/api/client_auth.dart:20`) is sent on; a report showing this routes `VALID` (candidate issue 3 in the notes). The bearer token is dropped. *(maintainer, 2026-12)*
 - **`drafts-bound-to-connection`** (`capture-outbox`): every queued draft records the connection it was captured for; the queue processes, retries and shows only the drafts of the active connection (`lib/src/capture/queue/upload_queue.dart:44`, `lib/src/capture/queue/upload_queue.dart:184`). *Violation symptom*: `x-cross-instance-disclosure` (a report, its photos or its position sent to another instance). *Tier*: security-critical. *Voided by*: nothing in configuration. At the modeled commit the guarantee is not met when the user switches connection during a queue pass: `process` checks each draft against the connection that was active when the pass started, while `_processOne` sends it with the client that is active now (`lib/src/capture/queue/upload_queue.dart:213`), so a draft of one instance can reach another; a report showing this routes `VALID` (candidate issue 15 in the notes). *(documented, `lib/src/capture/queue/upload_queue.dart` `retry` comment)*
-- **`issue-create-at-most-once`** (`capture-outbox`): a draft whose create request may have reached the server is checked against the server's list of the user's recent issues before any retry, and an issue id this device already claimed is never adopted again (`lib/src/capture/queue/draft_store.dart:151`). *Violation symptom*: `wrong-output` (a duplicate or a lost report). *Tier*: correctness-only. *Voided by*: nothing in configuration. At the modeled commit the guarantee is not met for one crash window: if the app is killed after the new issue id is claimed and before the draft is removed, the next pass finds the draft in `creating`, skips the issue it created because that id is claimed, and creates it again (`lib/src/capture/queue/draft_submitter.dart:103`); a report showing this routes `VALID` (candidate issue 16 in the notes). *(documented, `lib/src/capture/queue/queued_draft.dart` `QueuedDraftState` doc comment)*
+- **`issue-create-at-most-once`** (`capture-outbox`): a draft whose create request may have reached the server is checked against the server's list of the user's recent issues before any retry, and an issue id this device already claimed is not adopted again while it is among the last 200 claimed ids (`lib/src/capture/queue/draft_submitter.dart:128`, `lib/src/capture/queue/draft_store.dart:151`). *Violation symptom*: `wrong-output` (a duplicate or a lost report). *Tier*: correctness-only. *Voided by*: nothing in configuration. At the modeled commit the guarantee is not met for one crash window: if the app is killed after the new issue id is claimed and before the draft is removed, the next pass finds the draft in `creating`, skips the issue it created because that id is claimed, and creates it again (`lib/src/capture/queue/draft_submitter.dart:103`); a report showing this routes `VALID` (candidate issue 16 in the notes). *(documented, `lib/src/capture/queue/queued_draft.dart` `QueuedDraftState` doc comment)*
 - **`outbox-writes-atomic`** (`on-device-data`): outbox records and the issues, session and schema caches are written to a sidecar file and renamed into place (`lib/src/capture/queue/draft_store.dart:87`), so a kill never leaves a truncated record. *Violation symptom*: `wrong-output`. *Tier*: correctness-only. *Voided by*: nothing. *(documented, `lib/src/capture/queue/draft_store.dart` `save` doc comment)*
 - **`location-sharing-opt-in-per-connection`** (`gtt-sync-client`): the position is published only when the user turned sharing on for the active connection (off by default, `lib/src/location/location_sharing_preference.dart:21`), only while the app is in the foreground, at most every 2 minutes and only after 50 m of movement (`lib/src/features/location/location_sharing.dart:65`); after a fix the connection and the opt-in are checked again, so no position goes out after opt-out or to another connection (`lib/src/features/location/location_sharing.dart:120`). Threshold: one publish per 2 minutes per connection, except the one sent right after turning sharing on and the one sent each time a connection becomes active, which ignore the interval and the distance (`lib/src/features/location/location_sharing.dart:188`). *Violation symptom*: `x-location-disclosure`. *Tier*: security-critical. *Voided by*: nothing in configuration. *(documented, `lib/src/features/location/location_sharing.dart` `locationSharingProvider` doc comment)*
 - **`share-name-basename-only`** (`share-intake`): the file name another app's content provider reports for a shared image is cut to the part after the last `/` and `\` and prefixed with a timestamp under `cache/shared/` (`android/app/src/main/kotlin/org/georeport/MainActivity.kt:84`), so it cannot write outside that folder. *Violation symptom*: `x-path-traversal`. *Tier*: security-critical. *Voided by*: nothing. *(documented, `android/app/src/main/kotlin/org/georeport/MainActivity.kt` `copyToCache` comment)*
 - **`forget-connection-clears-local-data`** (`credential-storage`, `on-device-data`): removing a connection revokes its OAuth access token (best effort), deletes its secret, its scope and location choices, its session cache and its issues cache, and a re-authentication that finishes after the removal writes no credentials (`lib/src/connections/connection_manager.dart:232`, `lib/src/connections/connection_manager.dart:251`). *Violation symptom*: `info-leak` (data of a forgotten instance left on the device). *Tier*: security-critical. *Voided by*: nothing in configuration. At the modeled commit the guarantee is not met in three places: the outbox drafts and photos of that connection and its schema cache are not deleted, and a token refresh still in flight during the removal persists its tokens without checking that the connection exists (`lib/src/connections/connection_manager.dart:445`); a report showing any of these routes `VALID` (candidate issues 2 and 14 in the notes). *(documented, `lib/src/issues/issues_cache.dart` `clear` doc comment)*
 - **`no-android-cloud-backup`** (`on-device-data`): on Android, cloud backup and device-to-device transfer exclude the root, file, database, shared-preference and external domains, and `android:allowBackup` is false (`android/app/src/main/AndroidManifest.xml:14`). *Violation symptom*: `info-leak` (outbox photos, caches or preferences in a backup). *Tier*: security-critical. *Voided by*: nothing in the app; iOS is not covered (§1.12 `ios-backup-exclusion`). *(documented, `android/app/src/main/res/xml/data_extraction_rules.xml` header comment)*
-- **`signing-secrets-only-in-release-job`** (`release-pipeline`): the four signing secrets are referenced only by the Android job of the release workflow, which runs on a `v*.*.*` tag push or a manual dispatch; CI on pull requests runs with `contents: read` and no secrets (`.github/workflows/ci.yml:9`), and the dispatch input reaches the script through the environment, never as script text (the secret values themselves are interpolated into a heredoc, see Q21). *Violation symptom*: `info-leak` (a signing secret readable by a pull-request author). *Tier*: security-critical. *Voided by*: a repository writer (trusted, §1.10) pushing a tag or editing the workflow. Search: `grep -rn "secrets\." .github/workflows`: only `.github/workflows/release.yml` matches. *(documented, `.github/workflows/release.yml` version step comment)*
+- **`signing-secrets-only-in-release-job`** (`release-pipeline`): the four signing secrets are referenced only by the Android job of the release workflow, which runs on a `v*.*.*` tag push or a manual dispatch; CI on pull requests runs with `contents: read` and no secrets (`.github/workflows/ci.yml:9`), and the dispatch input reaches the script through the environment, never as script text (the secret values themselves are interpolated into a heredoc, a correctness matter for the maintainers). *Violation symptom*: `info-leak` (a signing secret readable by a pull-request author). *Tier*: security-critical. *Voided by*: a repository writer (trusted, §1.10) pushing a tag or editing the workflow. Search: `grep -rn "secrets\." .github/workflows`: only `.github/workflows/release.yml` matches. *(documented, `.github/workflows/release.yml` version step comment)*
 - **`release-signer-checked`** (`release-pipeline`): the release job reads the signer back out of the APK and fails when the keystore secrets are set but the APK is debug-signed; with no secrets it warns. A tag release publishes only after both build jobs pass; a manual run never publishes. *Violation symptom*: `wrong-output` (a debug-signed release presented as a store build). *Tier*: correctness-only. *Voided by*: removing the secrets, which turns the failure into a warning by design. *(documented, `.github/workflows/release.yml` signer check comment)*
 
 ### Worked routing examples
@@ -606,11 +608,12 @@ De-identified from the backtest, to show the §1.1 algorithm in use.
 | The offline session cache file of an API-key connection contains the user's Redmine API key | `ConnectionMetaCache.save` | none for the claim: the report shows the key in a plain file on a test device; who could read that file is not what the property is about | info-leak | `VALID` | `credentials-in-secure-storage-only` |
 | A scanner flags `cleartextTrafficPermitted="true"` in the network security config | Android network config | nothing | cleartext | `KNOWN-NON-FINDING` **(closed)** | `cleartext-for-lan-instances` via `transport-security-enforced` |
 | An observer on hotel Wi-Fi reads the API key of a user who connected to an `http://` instance | `X-Redmine-API-Key` header | an on-path position | info-leak | `BY-DESIGN: property-disclaimed` **(closed)** | `transport-security-enforced` |
-| An issue description embeds a Markdown image on an attacker's host, which logs who opened the issue | `RichTextBody` | an account on the instance | info-leak | `BY-DESIGN: property-disclaimed` **(escalated)** | `remote-markdown-images-blocked`, absence-based |
+| An issue description of several megabytes written by another account makes the app hang when the issue is opened | `RichTextBody` | an account on the instance | hang | `BY-DESIGN: property-disclaimed` **(escalated)** | `author-content-size-limit`, absence-based |
 
 Row 4 is the one to read twice. The disclaimer that would close it rests on
-the docs being silent, so the silence floor sends it to the maintainer;
-Q7 asks whether to keep it disclaimed or to claim the opposite.
+nothing being promised, and the maintainer chose to keep it that way for
+content other accounts write, so the silence floor sends such a report to
+the maintainer instead of closing it.
 
 ## 1.12 Security properties the project does *not* provide
 
@@ -623,21 +626,20 @@ security-critical report on its own (§1.17 silence floor).
 | --- | --- | --- | --- | --- | --- |
 | `transport-security-enforced` | Refusal of `http` instance addresses, or any upgrade of them. Credentials and data go in clear text to an `http` instance. | `connection-onboarding`, `oauth-signin`, `gtt-sync-client`; stated limit: `http` is accepted on purpose for LAN instances and Android allows cleartext | security-critical | no | *(documented, `android/app/src/main/res/xml/network_security_config.xml` header comment)* |
 | `user-installed-ca-excluded` | Distrust of certificate authorities the user or a device manager installed. Android release builds trust them. | `gtt-sync-client`, `oauth-signin`; stated limit | security-critical | no | *(documented, `android/app/src/main/res/xml/network_security_config.xml` trust-anchor comment)* |
-| `certificate-pinning` | Pinning of the instance's certificate or key. | `gtt-sync-client`, `oauth-signin`; absence-based | security-critical | no | *(maintainer, 2026-12)* |
-| `server-content-trust` | Protection against a configured instance that serves misleading issues, schemas, styling or account data. Content is checked for shape only. | `gtt-sync-client`, `content-rendering`, `capture-outbox`; absence-based; the styling endpoint is stated to be "optional decoration" | security-critical | no | *(maintainer, 2026-12)* |
-| `api-key-confined-across-redirects` | A guarantee that the `X-Redmine-API-Key` header is not sent along a redirect to another origin. Dart's HTTP client drops only standard credential headers on such a redirect. | `gtt-sync-client`; absence-based; open as Q13 | security-critical | no | *(inferred, Q13)* |
-| `oauth-callback-authenticity` | Exclusive ownership of the `georeport://` scheme. Any app can register it or open a callback link; PKCE and `state` protect the grant, but a forged link can end a pending sign-in or show attacker-chosen error text, which is read before `state` is checked. | `oauth-signin`; absence-based | security-critical | **yes**: the comment "only redirect URIs with this scheme can ever come back to us" reads like exclusivity, and a custom scheme is not exclusive | *(assumption, Q9)* |
+| `certificate-pinning` | Pinning of the instance's certificate or key. | `gtt-sync-client`, `oauth-signin`; stated by the maintainer (2026-12) | security-critical | no | *(maintainer, 2026-12)* |
+| `server-content-trust` | Protection against a configured instance that serves misleading issues, schemas, styling or account data. Content is checked for shape only. | `gtt-sync-client`, `content-rendering`, `capture-outbox`; stated by the maintainer (2026-12); the styling endpoint is stated to be "optional decoration" | security-critical | no | *(maintainer, 2026-12)* |
+| `oauth-callback-authenticity` | Exclusive ownership of the `georeport://` scheme. Any app can register it or open a callback link; PKCE and `state` protect the grant, but a forged link can end a pending sign-in or show attacker-chosen error text, which is read before `state` is checked. | `oauth-signin`; stated by the maintainer (2026-12) | security-critical | **yes**: the comment "only redirect URIs with this scheme can ever come back to us" reads like exclusivity, and a custom scheme is not exclusive | *(maintainer, 2026-12)* |
 | `refresh-token-revocation` | Revocation of the refresh token, or a retry of a failed revocation. Removing a connection posts the access token to the revoke endpoint once and ignores failures. | `oauth-signin`, `credential-storage`; stated limit | security-critical | no | *(documented, `lib/src/connections/connection_manager.dart` `_revokeBestEffort` doc comment)* |
-| `remote-markdown-images-blocked` | Blocking of images named in Markdown issue text. The default image builder loads `http(s)` images from any host without credentials and renders other schemes as local files. | `content-rendering`; absence-based | security-critical | no | *(inferred, Q7)* |
+| `remote-markdown-images-blocked` | Blocking of images named in Markdown issue text. The default image builder loads `http(s)` images from any host without credentials and renders other schemes as local files. | `content-rendering`; stated by the maintainer (2026-12) | security-critical | no | *(maintainer, 2026-12)* |
 | `exif-stripping` | Removal of EXIF from uploaded photos. GPS, time and camera data are kept on purpose. | `capture-outbox`, `share-intake`; stated | security-critical | no | *(documented, `lib/src/capture/image_shrink.dart` `shrinkForUpload` doc comment)* |
-| `share-source-restricted` | A check of where shared images come from. Any app can share; the URI scheme is not checked, so a `file://` URI is read with the app's own permissions; copies under `cache/shared/` are not deleted by the app. | `share-intake`; absence-based | security-critical | no | *(inferred, Q8)* |
-| `on-device-encryption` | Encryption of caches, outbox files and preferences beyond the platform's own file protection. | `on-device-data`, `capture-outbox`; stated for the session cache ("None of it is secret"), absence-based for the rest | security-critical | no | *(documented, `lib/src/connections/connection_meta_cache.dart` `ConnectionMetaCache` doc comment)* |
-| `ios-backup-exclusion` | Exclusion of the outbox and caches from iOS device backups. | `on-device-data`; absence-based | security-critical | no | *(assumption, Q15)* |
-| `response-size-limit` | A limit on the size of responses, SVG icons or styling the instance itself sends. | `connection-onboarding`, `gtt-sync-client`; absence-based | correctness-only | no | *(assumption, Q11)* |
-| `author-content-size-limit` | A limit on the size of issue text and geometry that state authors write, beyond what the instance accepts. The app renders Markdown and passes geometry to the map as received. | `content-rendering`, `gtt-sync-client`; absence-based | security-critical | no | *(assumption, Q11)* |
-| `log-confidentiality` | Silence of release builds in the system log. Error texts and instance addresses are printed. | `gtt-sync-client`, `credential-storage`; absence-based | correctness-only | no | *(assumption, Q17)* |
+| `share-source-restricted` | A check of where shared images come from. Any app can share; the URI scheme is not checked, so a `file://` URI is read with the app's own permissions; copies under `cache/shared/` are not deleted by the app. | `share-intake`; stated by the maintainer (2026-12) | security-critical | no | *(maintainer, 2026-12)* |
+| `on-device-encryption` | Encryption of caches, outbox files and preferences beyond the platform's own file protection. | `on-device-data`, `capture-outbox`; stated for the session cache ("None of it is secret"), stated by the maintainer (2026-12) for the rest | security-critical | no | *(documented, `lib/src/connections/connection_meta_cache.dart` `ConnectionMetaCache` doc comment)* |
+| `ios-backup-exclusion` | Exclusion of the outbox and caches from iOS device backups. | `on-device-data`; stated by the maintainer (2026-12) | security-critical | no | *(maintainer, 2026-12)* |
+| `response-size-limit` | A limit on the size of responses, SVG icons or styling the instance itself sends. | `connection-onboarding`, `gtt-sync-client`; stated by the maintainer (2026-12) | correctness-only | no | *(maintainer, 2026-12)* |
+| `author-content-size-limit` | A limit on the size of issue text and geometry that state authors write, beyond what the instance accepts. The app renders Markdown and passes geometry to the map as received. | `content-rendering`, `gtt-sync-client`; absence-based | security-critical | no | *(maintainer, 2026-12)* |
+| `log-confidentiality` | Silence of release builds in the system log. Error texts and instance addresses are printed. | `gtt-sync-client`, `credential-storage`; stated by the maintainer (2026-12) | correctness-only | no | *(maintainer, 2026-12)* |
 | `third-party-location-privacy` | Hiding the viewed map area from the basemap provider, or an issue's coordinate from the maps app the user hands it to. | `content-rendering`; stated: the style is a third-party default | security-critical | no | *(documented, `lib/src/map/map_style.dart` `mapStyleUrl` doc comment)* |
-| `release-authenticity` | Proof that a downloaded APK came from this repository beyond the Android signing certificate, which is an anchor only for builds the maintainers state are release-signed (v0.1.0 shipped debug-signed, per the release workflow). `SHA256SUMS` is made by the same job, there is no build attestation, the iOS archive is unsigned, and no branch or tag rule protects releases. | `release-pipeline`; stated for the checksums and the iOS archive, absence-based for the rules | security-critical | **yes**: `SHA256SUMS` looks like authenticity and only detects corruption | *(documented, README.md section Releases)* |
+| `release-authenticity` | Proof that a downloaded APK came from this repository beyond the Android signing certificate, which is an anchor only for builds the maintainers state are release-signed (v0.1.0 shipped debug-signed, per the release workflow). `SHA256SUMS` is made by the same job, there is no build attestation, the iOS archive is unsigned, and no branch or tag rule protects releases. | `release-pipeline`; stated for the checksums and the iOS archive, stated by the maintainer (2026-12) for the rules | security-critical | **yes**: `SHA256SUMS` looks like authenticity and only detects corruption | *(documented, README.md section Releases)* |
 
 Well-known attack classes for this category, each left to the integrator in
 one sentence: **interception** of an `http` instance or through an installed
@@ -645,8 +647,8 @@ CA (use `https` and keep the device's trust store clean); **phishing**
 through a look-alike instance address (enter the address your organisation
 gives you); **OAuth code interception** through a second app on the scheme
 (PKCE makes a stolen code useless); **intent redirection** through the
-share target (share only what you meant to report; the scheme gap is Q8);
-**tracking pixels** in issue text (Q7); **HTML or script injection** does
+share target (share only what you meant to report; the target does not check the URI scheme);
+**tracking pixels** in issue text (images load from their source host); **HTML or script injection** does
 not apply because nothing renders HTML and Markdown links are not opened.
 
 ## 1.13 Downstream responsibilities
@@ -663,27 +665,26 @@ The person using the app:
   by its scopes *(maintainer, 2026-12)*. (`prefer-oauth-sign-in`)
 - **Keep the device locked and encrypted**, and do not install certificate
   authorities you do not trust; the app relies on the platform for its
-  sandbox and its trust store *(assumption, Q16)*.
+  sandbox and its trust store *(maintainer, 2026-12)*.
   (`protect-the-device`)
 - **Check the location and photos before submitting**: photos keep their
   EXIF, including where and when they were taken *(documented,
   `lib/src/capture/image_shrink.dart` `shrinkForUpload` doc comment)*.
   (`review-before-submit`)
 - **Share into Georeport only images you meant to report**; any app can
-  offer files to the share target *(inferred, Q8)*.
+  offer files to the share target *(maintainer, 2026-12)*.
   (`share-only-intended-images`)
 - **Turn location sharing on only for an instance that should see your
   position** *(documented, `lib/src/location/location_sharing_preference.dart`
   `LocationSharingPreference` doc comment)*. (`opt-in-to-location-sharing`)
 - **Remove connections and discard outbox drafts before handing the device
-  on**; drafts of a removed connection stay on the device today *(assumption,
-  Q14)*. (`clean-up-before-handover`)
+  on**; drafts of a removed connection stay on the device today *(maintainer, 2026-12)*. (`clean-up-before-handover`)
 
 The organisation that runs the instance:
 
 - **Serve the instance over https and make it answer API requests without
   cross-origin redirects**, so that no credential leaves its origin
-  *(inferred, Q13)*. (`no-cross-origin-redirects`)
+  *(maintainer, 2026-12)*. (`no-cross-origin-redirects`)
 - **Treat instance text as untrusted where you copy it out of the app**, and
   tell users that images in issue text load from their source host: other
   accounts write subjects, descriptions and names, and the app renders them
@@ -700,11 +701,11 @@ The release maintainer:
   ignored by git *(documented, `android/.gitignore` keystore entries)*.
   (`guard-the-signing-key`)
 - **Protect `main` and release tags with a repository ruleset**, since a tag
-  push builds and publishes signed artifacts *(assumption, Q19)*.
+  push builds and publishes signed artifacts *(maintainer, 2026-12)*.
   (`protect-release-refs`)
 - **Tell users to check the signing certificate**, not only `SHA256SUMS`,
   when they install an APK from a release, and say which releases are
-  release-signed *(assumption, Q20)*.
+  release-signed *(maintainer, 2026-12)*.
   (`verify-release-signer`)
 
 ## 1.14 Known misuse patterns
@@ -722,7 +723,7 @@ The release maintainer:
   release page *(documented, README.md section Releases)*.
 - **Trusting `SHA256SUMS` as proof of origin.** Looks like verification; it
   only shows the files match each other. Instead: check the signer
-  certificate *(assumption, Q20)*.
+  certificate *(maintainer, 2026-12)*.
 - **Leaving location sharing on for an instance you no longer work for.**
   Looks harmless; that instance keeps receiving your position whenever the
   app is open. Instead: turn it off or remove the connection *(documented,
@@ -760,12 +761,13 @@ Revise this model when any of these happens:
   Info.plist;
 - a change in the `redmine_gtt_sync` contract that moves a decision from the
   server to the app;
-- a maintainer ruling that changes a claim, or a new open question added to
-  §1.18;
+- a maintainer ruling that changes a claim, or a new open question recorded
+  for the maintainers;
+- a new version of the threat-model plugin;
 - any inbound report that cannot be routed cleanly to one §1.17 disposition.
 
 Re-bind the model to each release tag; the version binding in §1.1 is the
-one triage uses *(assumption, Q22)*.
+one triage uses *(maintainer, 2026-12)*.
 
 ## 1.17 Triage dispositions
 
@@ -806,7 +808,7 @@ claim.
 - An **inferred** licensing claim only escalates, under either policy.
 - This model declares the `strict` policy, so an **assumption** also
   escalates only. Under `relaxed` it could provisionally close a
-  low-blast-radius route, citing the open question behind it and re-opening
+  low-blast-radius route, citing the question recorded for the maintainers and re-opening
   on challenge.
 - **Security-critical floor (both policies).** An **assumption** never
   licenses `KNOWN-NON-FINDING`, a security-critical `property-disclaimed`,
@@ -823,152 +825,11 @@ finding keeps its disposition and goes to the maintainer; it is not a
 
 ## 1.18 Open questions for the maintainers
 
-Proposed answers first; answer in one batch ("Q3 yes, Q7 no, because ...").
-Each answer promotes the tags that cite it to **maintainer** and lands where
-the question says.
-
-Wave 1 (Q1 to Q6: scope, configuration, side effects, coexistence, the
-configured instance and state authors) was answered on 2026-12-16 with the
-proposed answers and folded into the sections it named; the repository's
-`SECURITY.md` came from Q4. The numbering of the open questions is kept.
-
-Wave 2: inputs and parsers.
-
-- **Q7**: Images named in Markdown issue text are loaded by the Markdown
-  package's default image builder, from any host and, for other schemes, as
-  local files. Keep this disclaimed, or claim that issue text loads no
-  remote content?
-  - Proposed answer: keep it disclaimed for now and file a hardening issue
-    (a custom image builder that loads only same-origin images through the
-    authenticated client); then claim it.
-  - Lands in: §1.7, §1.12 `remote-markdown-images-blocked`, §1.13.
-- **Q8**: The share target accepts any URI the content resolver can open,
-  including `file://` URIs that are read with the app's own permissions, and
-  never deletes the copies. Claim that only `content://` URIs are accepted
-  and copies are cleaned up, or keep it disclaimed?
-  - Proposed answer: claim it after a fix (accept `content://` only, delete
-    copies once the capture is saved or discarded); disclaimed until then.
-  - Lands in: §1.7, §1.8, §1.12 `share-source-restricted`, §1.13.
-- **Q9**: A forged `georeport://oauth/callback` link can end a pending
-  sign-in, and its `error_description` is shown before `state` is checked.
-  Is that an accepted limit of custom-scheme redirects, with PKCE and
-  `state` as the guard?
-  - Proposed answer: yes, disclaimed; checking `state` before showing any
-    error text is a hardening candidate.
-  - Lands in: §1.12 `oauth-callback-authenticity`.
-- **Q10**: Photos are uploaded with their EXIF on purpose. Is that the
-  stated contract, with the user and the organisation responsible for
-  treating attachments as location data?
-  - Proposed answer: yes; the location is what the report needs.
-  - Lands in: §1.12 `exif-stripping`, §1.13.
-- **Q11**: The app sets no size limit on responses; time-outs bound
-  waiting only. Two cases differ: a large response the instance itself
-  builds (styling, SVG icons, schema), and large issue text or geometry
-  that another account wrote and the app renders. Is the first a
-  correctness matter, and the second an accepted limit that the instance's
-  own size limits bound?
-  - Proposed answer: yes to both: `response-size-limit` is correctness-only
-    because only the trusted instance controls it; `author-content-size-limit`
-    stays disclaimed but security-critical, so a report of a crash from
-    author-written content is escalated, not closed.
-  - Lands in: §1.7 size paragraph and matrix, §1.12 `response-size-limit`
-    and `author-content-size-limit`.
-- **Q12**: The offline session cache stores the `/users/current.json`
-  payload verbatim, which includes the user's API key for API-key sessions
-  on stock Redmine (and for administrators under OAuth). Is
-  `credentials-in-secure-storage-only` the intended guarantee, so that this
-  is a defect to fix rather than a disclaimer?
-  - Proposed answer: yes, a defect; keep only the fields the app uses.
-  - Lands in: §1.11 `credentials-in-secure-storage-only`, notes candidate
-    issue 1.
-
-Wave 3: network, integrity, data at rest.
-
-- **Q13**: dio follows redirects, and Dart's HTTP client keeps custom
-  headers such as `X-Redmine-API-Key` on a redirect to another origin
-  (it drops only `Authorization`, cookies and similar). Claim that
-  credentials never leave the connection's origin, and fix the client, or
-  disclaim it?
-  - Proposed answer: claim it and fix it (refuse cross-origin redirects, or
-    strip the key); until then the matrix row stays unresolved.
-  - Lands in: §1.7 matrix, §1.8, §1.11 or §1.12
-    `api-key-confined-across-redirects`, §1.13.
-- **Q14**: Removing a connection leaves its outbox drafts and photos and its
-  schema cache on the device, and a token refresh in flight during the
-  removal can write its secret back. Is `forget-connection-clears-local-data` meant
-  to cover them?
-  - Proposed answer: yes, a defect; until it is fixed, users should discard
-    drafts before removing a connection.
-  - Lands in: §1.11, §1.13 `clean-up-before-handover`, notes candidate
-    issue 2.
-- **Q15**: On iOS the documents directory, where the outbox and caches
-  live, is included in device backups unless excluded. Disclaim that, or
-  exclude it?
-  - Proposed answer: disclaim it until iOS distribution exists; exclude the
-    outbox and caches before an App Store release.
-  - Lands in: §1.5 backup, §1.12 `ios-backup-exclusion`.
-- **Q16**: Are caches, outbox files and preferences protected only by the
-  platform sandbox and the device's own encryption, with the user
-  responsible for locking the device?
-  - Proposed answer: yes, disclaimed; no app-level encryption.
-  - Lands in: §1.5 sandbox, §1.12 `on-device-encryption`, §1.13
-    `protect-the-device`.
-- **Q17**: Release builds print instance addresses, connection labels and
-  error texts to the system log through `debugPrint`, and never a
-  credential. Is that acceptable?
-  - Proposed answer: yes, disclaimed as correctness-only; a credential in a
-    log line would be `VALID` under `credentials-in-secure-storage-only`.
-  - Lands in: §1.5 system log, §1.8, §1.12 `log-confidentiality`.
-- **Q18**: Removing a connection revokes only the access token, once and
-  best effort, and relies on the server (Doorkeeper) to make the refresh
-  token unusable with it. Is that the intended contract?
-  - Proposed answer: yes, disclaimed; the server model owns what a revoked
-    access token does to its refresh token.
-  - Lands in: §1.12 `refresh-token-revocation`.
-
-Wave 4: release path, supply chain, meta.
-
-- **Q19**: `main` has no branch protection and there is no ruleset for
-  `main` or for `v*.*.*` tags (read from the GitHub API on 2026-12-16), so
-  any repository writer can push a tag that builds and publishes signed
-  artifacts. Are repository writers trusted, and is a ruleset an operator
-  setting rather than model content?
-  - Proposed answer: yes to both; adding a ruleset that requires pull
-    requests on `main` and restricts tag creation is a candidate issue.
-  - Lands in: §1.2 roles, §1.10, §1.12 `release-authenticity`, §1.13
-    `protect-release-refs`.
-- **Q20**: The Android upload key is kept outside the repository (in a
-  password manager) and only in repository secrets for CI; `SHA256SUMS` is
-  for corruption, not origin; the iOS archive is not distributed. Is that
-  the release contract?
-  - Proposed answer: yes; users verify the signer certificate, and store
-    releases will add store signing on top.
-  - Lands in: §1.3, §1.12 `release-authenticity`, §1.13, §1.14.
-- **Q21**: The release job writes the signing secrets into
-  `key.properties` through an unquoted heredoc, so a secret value containing `$`
-  or a backtick would be expanded by the shell. Is that a correctness
-  matter for the maintainer, not a vulnerability?
-  - Proposed answer: yes; it needs control of the secrets, which only
-    repository administrators have. A hardening candidate in the notes.
-  - Lands in: §1.7 `release-pipeline` matrix (no change expected) and
-    the notes.
-- **Q22**: Is the model bound to a commit on `main` and re-run at each
-  release tag, at a §1.16 trigger and at a plugin upgrade, with triage
-  policy `strict`, and is the `redmine_gtt_sync` model the related model
-  for everything the server decides?
-  - Proposed answer: yes.
-  - Lands in: §1.1, §1.16.
-- **Q23**: Are the web target and `tool/live_check.dart` unsupported
-  components, so that reports needing them route
-  `OUT-OF-MODEL: unsupported-component`?
-  - Proposed answer: yes; the web target is for development only.
-  - Lands in: §1.3.
-- **Q24**: The default basemap is a third-party service that sees every
-  viewed map area, and the directions hand-off gives one issue coordinate
-  to Apple or Google. Is that an accepted, stated disclosure, with
-  `GEOREPORT_MAP_STYLE` as the way to self-host?
-  - Proposed answer: yes, disclaimed.
-  - Lands in: §1.6, §1.8, §1.12 `third-party-location-privacy`.
+None open. The 24 questions of the first draft were answered in two
+batches on 2026-12-16: wave 1 (Q1 to Q6) and waves 2 to 4 (Q7 to Q24), each
+with the proposed answer. The answers are folded into the sections they
+named, and every claim they settled carries a **maintainer** tag. The
+questions and answers are kept in `docs/threat-model-pilot-notes.md`.
 
 ## 1.19 Machine-readable companions
 

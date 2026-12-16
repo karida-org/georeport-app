@@ -1,13 +1,13 @@
 {
   "spec_version": 1,
   "repository": "https://github.com/karida-org/georeport-app",
-  "commit": "82fb9750e45744b9b0b26afcb47a5e29f0a7ecc8",
+  "commit": "d0336def57f50e45206565d7bcc8d6f874e0f5b1",
   "date": "2026-12-16",
   "scope_subpath": null,
   "description": "Georeport is a Flutter mobile app (Android and iOS) for field work on a GTT-Redmine instance. It is a client of the redmine_gtt_sync contract: the user enters an instance address, signs in with an API key or OAuth (PKCE, system browser), captures issues from photos with a location into an offline outbox, works on issues on a map, logs time and can opt in to sharing their position. Credentials are kept in platform secure storage; caches and drafts are plain files in the app sandbox.",
   "confidence": {
-    "documented": 212,
-    "inferred": 46
+    "documented": 258,
+    "inferred": 0
   },
   "components": [
     {
@@ -333,8 +333,8 @@
       "attacker_controllable": "yes",
       "component": "gtt-sync-client",
       "caller_must_enforce": "make the instance answer API requests without cross-origin redirects",
-      "provenance": "inferred",
-      "source": "open question Q13"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "get-gtt-sync-bundle-projects-id-bundle-changes",
@@ -423,8 +423,8 @@
       "attacker_controllable": "yes",
       "component": "content-rendering",
       "caller_must_enforce": "treat instance text as untrusted where you copy it out of the app",
-      "provenance": "inferred",
-      "source": "open question Q7"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "tracker-icon-svg",
@@ -477,8 +477,8 @@
       "attacker_controllable": "yes",
       "component": "share-intake",
       "caller_must_enforce": "share into Georeport only images you meant to report",
-      "provenance": "inferred",
-      "source": "open question Q8"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "share-intent-2",
@@ -535,7 +535,7 @@
     "does_not": [
       "**No child processes and no dynamic code loading** in `lib/src/` or `MainActivity.kt`."
     ],
-    "provenance": "inferred"
+    "provenance": "documented"
   },
   "build_variants": [
     {
@@ -632,7 +632,7 @@
       "configured-instance-as-content-source",
       "release-maintainer-and-repository-writers"
     ],
-    "provenance": "inferred"
+    "provenance": "documented"
   },
   "properties_provided": [
     {
@@ -676,6 +676,14 @@
       "source": "lib/src/api/gtt_sync_client.dart fetchBytes doc comment"
     },
     {
+      "property": "credentials-confined-to-instance-origin",
+      "violation_symptom": "x-credential-misdirected",
+      "severity_tier": "security",
+      "conditions": "every request that carries the connection's API key or bearer token goes to the connection's own origin, and a redirect to another origin never carries either.",
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
+    },
+    {
       "property": "drafts-bound-to-connection",
       "violation_symptom": "x-cross-instance-disclosure",
       "severity_tier": "security",
@@ -687,7 +695,7 @@
       "property": "issue-create-at-most-once",
       "violation_symptom": "wrong-output",
       "severity_tier": "correctness",
-      "conditions": "a draft whose create request may have reached the server is checked against the server's list of the user's recent issues before any retry, and an issue id this device already claimed is never adopted again (lib/src/capture/queue/draft_store.dart:151).",
+      "conditions": "a draft whose create request may have reached the server is checked against the server's list of the user's recent issues before any retry, and an issue id this device already claimed is not adopted again while it is among the last 200 claimed ids (lib/src/capture/queue/draft_submitter.dart:128, lib/src/capture/queue/draft_store.dart:151).",
       "provenance": "documented",
       "source": "lib/src/capture/queue/queued_draft.dart QueuedDraftState doc comment"
     },
@@ -735,7 +743,7 @@
       "property": "signing-secrets-only-in-release-job",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "the four signing secrets are referenced only by the Android job of the release workflow, which runs on a v*.*.* tag push or a manual dispatch; CI on pull requests runs with contents: read and no secrets (.github/workflows/ci.yml:9), and the dispatch input reaches the script through the environment, never as script text (the secret values themselves are interpolated into a heredoc, see Q21).",
+      "conditions": "the four signing secrets are referenced only by the Android job of the release workflow, which runs on a v*.*.* tag push or a manual dispatch; CI on pull requests runs with contents: read and no secrets (.github/workflows/ci.yml:9), and the dispatch input reaches the script through the environment, never as script text (the secret values themselves are interpolated into a heredoc, a correctness matter for the maintainers).",
       "provenance": "documented",
       "source": ".github/workflows/release.yml version step comment"
     },
@@ -765,31 +773,24 @@
     },
     {
       "property": "certificate-pinning",
-      "reason": "Pinning of the instance's certificate or key. Boundary: gtt-sync-client, oauth-signin; absence-based",
+      "reason": "Pinning of the instance's certificate or key. Boundary: gtt-sync-client, oauth-signin; stated by the maintainer (2026-12)",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "server-content-trust",
-      "reason": "Protection against a configured instance that serves misleading issues, schemas, styling or account data. Content is checked for shape only. Boundary: gtt-sync-client, content-rendering, capture-outbox; absence-based; the styling endpoint is stated to be \"optional decoration\"",
+      "reason": "Protection against a configured instance that serves misleading issues, schemas, styling or account data. Content is checked for shape only. Boundary: gtt-sync-client, content-rendering, capture-outbox; stated by the maintainer (2026-12); the styling endpoint is stated to be \"optional decoration\"",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
     },
     {
-      "property": "api-key-confined-across-redirects",
-      "reason": "A guarantee that the X-Redmine-API-Key header is not sent along a redirect to another origin. Dart's HTTP client drops only standard credential headers on such a redirect. Boundary: gtt-sync-client; absence-based; open as Q13",
-      "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q13"
-    },
-    {
       "property": "oauth-callback-authenticity",
-      "reason": "Exclusive ownership of the georeport:// scheme. Any app can register it or open a callback link; PKCE and state protect the grant, but a forged link can end a pending sign-in or show attacker-chosen error text, which is read before state is checked. Boundary: oauth-signin; absence-based",
+      "reason": "Exclusive ownership of the georeport:// scheme. Any app can register it or open a callback link; PKCE and state protect the grant, but a forged link can end a pending sign-in or show attacker-chosen error text, which is read before state is checked. Boundary: oauth-signin; stated by the maintainer (2026-12)",
       "false_friend": true,
-      "provenance": "inferred",
-      "source": "open question Q9"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "refresh-token-revocation",
@@ -800,10 +801,10 @@
     },
     {
       "property": "remote-markdown-images-blocked",
-      "reason": "Blocking of images named in Markdown issue text. The default image builder loads http(s) images from any host without credentials and renders other schemes as local files. Boundary: content-rendering; absence-based",
+      "reason": "Blocking of images named in Markdown issue text. The default image builder loads http(s) images from any host without credentials and renders other schemes as local files. Boundary: content-rendering; stated by the maintainer (2026-12)",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q7"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "exif-stripping",
@@ -814,45 +815,45 @@
     },
     {
       "property": "share-source-restricted",
-      "reason": "A check of where shared images come from. Any app can share; the URI scheme is not checked, so a file:// URI is read with the app's own permissions; copies under cache/shared/ are not deleted by the app. Boundary: share-intake; absence-based",
+      "reason": "A check of where shared images come from. Any app can share; the URI scheme is not checked, so a file:// URI is read with the app's own permissions; copies under cache/shared/ are not deleted by the app. Boundary: share-intake; stated by the maintainer (2026-12)",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q8"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "on-device-encryption",
-      "reason": "Encryption of caches, outbox files and preferences beyond the platform's own file protection. Boundary: on-device-data, capture-outbox; stated for the session cache (\"None of it is secret\"), absence-based for the rest",
+      "reason": "Encryption of caches, outbox files and preferences beyond the platform's own file protection. Boundary: on-device-data, capture-outbox; stated for the session cache (\"None of it is secret\"), stated by the maintainer (2026-12) for the rest",
       "false_friend": false,
       "provenance": "documented",
       "source": "lib/src/connections/connection_meta_cache.dart ConnectionMetaCache doc comment"
     },
     {
       "property": "ios-backup-exclusion",
-      "reason": "Exclusion of the outbox and caches from iOS device backups. Boundary: on-device-data; absence-based",
+      "reason": "Exclusion of the outbox and caches from iOS device backups. Boundary: on-device-data; stated by the maintainer (2026-12)",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q15"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "response-size-limit",
-      "reason": "A limit on the size of responses, SVG icons or styling the instance itself sends. Boundary: connection-onboarding, gtt-sync-client; absence-based",
+      "reason": "A limit on the size of responses, SVG icons or styling the instance itself sends. Boundary: connection-onboarding, gtt-sync-client; stated by the maintainer (2026-12)",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q11"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "author-content-size-limit",
       "reason": "A limit on the size of issue text and geometry that state authors write, beyond what the instance accepts. The app renders Markdown and passes geometry to the map as received. Boundary: content-rendering, gtt-sync-client; absence-based",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q11"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "log-confidentiality",
-      "reason": "Silence of release builds in the system log. Error texts and instance addresses are printed. Boundary: gtt-sync-client, credential-storage; absence-based",
+      "reason": "Silence of release builds in the system log. Error texts and instance addresses are printed. Boundary: gtt-sync-client, credential-storage; stated by the maintainer (2026-12)",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q17"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "third-party-location-privacy",
@@ -863,7 +864,7 @@
     },
     {
       "property": "release-authenticity",
-      "reason": "Proof that a downloaded APK came from this repository beyond the Android signing certificate, which is an anchor only for builds the maintainers state are release-signed (v0.1.0 shipped debug-signed, per the release workflow). SHA256SUMS is made by the same job, there is no build attestation, the iOS archive is unsigned, and no branch or tag rule protects releases. Boundary: release-pipeline; stated for the checksums and the iOS archive, absence-based for the rules",
+      "reason": "Proof that a downloaded APK came from this repository beyond the Android signing certificate, which is an anchor only for builds the maintainers state are release-signed (v0.1.0 shipped debug-signed, per the release workflow). SHA256SUMS is made by the same job, there is no build attestation, the iOS archive is unsigned, and no branch or tag rule protects releases. Boundary: release-pipeline; stated for the checksums and the iOS archive, stated by the maintainer (2026-12) for the rules",
       "false_friend": true,
       "provenance": "documented",
       "source": "README.md section Releases"
@@ -945,7 +946,7 @@
     {
       "reported_as": "\"release build type falls back to the debug signing config\" in android/app/build.gradle.kts",
       "why_safe": "Covers release-pipeline; symptom 'weak-signing'. Exact-match conditions (§1.15): the release job ran with the keystore secrets set and the signer check passed, or the build was a tester build without them.",
-      "cites": "properties_provided[13]",
+      "cites": "properties_provided[14]",
       "suppression": "the release job ran with the keystore secrets set and the signer check passed, or the build was a tester build without them"
     },
     {
@@ -966,96 +967,5 @@
     "known_non_finding",
     "model_gap"
   ],
-  "open_questions": [
-    {
-      "claim": "Q7: Images named in Markdown issue text are loaded by the Markdown package's default image builder, from any host and, for other schemes, as local files. Keep this disclaimed, or claim that issue text loads no remote content?",
-      "field": "entry_points",
-      "proposed": "keep it disclaimed for now and file a hardening issue (a custom image builder that loads only same-origin images through the authenticated client); then claim it."
-    },
-    {
-      "claim": "Q8: The share target accepts any URI the content resolver can open, including `file://` URIs that are read with the app's own permissions, and never deletes the copies. Claim that only `content://` URIs are accepted and copies are cleaned up, or keep it disclaimed?",
-      "field": "entry_points",
-      "proposed": "claim it after a fix (accept `content://` only, delete copies once the capture is saved or discarded); disclaimed until then."
-    },
-    {
-      "claim": "Q9: A forged `georeport://oauth/callback` link can end a pending sign-in, and its `error_description` is shown before `state` is checked. Is that an accepted limit of custom-scheme redirects, with PKCE and `state` as the guard?",
-      "field": "properties_not_provided",
-      "proposed": "yes, disclaimed; checking `state` before showing any error text is a hardening candidate."
-    },
-    {
-      "claim": "Q10: Photos are uploaded with their EXIF on purpose. Is that the stated contract, with the user and the organisation responsible for treating attachments as location data?",
-      "field": "properties_not_provided",
-      "proposed": "yes; the location is what the report needs."
-    },
-    {
-      "claim": "Q11: The app sets no size limit on responses; time-outs bound waiting only. Two cases differ: a large response the instance itself builds (styling, SVG icons, schema), and large issue text or geometry that another account wrote and the app renders. Is the first a correctness matter, and the second an accepted limit that the instance's own size limits bound?",
-      "field": "entry_points",
-      "proposed": "yes to both: `response-size-limit` is correctness-only because only the trusted instance controls it; `author-content-size-limit` stays disclaimed but security-critical, so a report of a crash from author-written content is escalated, not closed."
-    },
-    {
-      "claim": "Q12: The offline session cache stores the `/users/current.json` payload verbatim, which includes the user's API key for API-key sessions on stock Redmine (and for administrators under OAuth). Is `credentials-in-secure-storage-only` the intended guarantee, so that this is a defect to fix rather than a disclaimer?",
-      "field": "properties_provided",
-      "proposed": "yes, a defect; keep only the fields the app uses."
-    },
-    {
-      "claim": "Q13: dio follows redirects, and Dart's HTTP client keeps custom headers such as `X-Redmine-API-Key` on a redirect to another origin (it drops only `Authorization`, cookies and similar). Claim that credentials never leave the connection's origin, and fix the client, or disclaim it?",
-      "field": "entry_points",
-      "proposed": "claim it and fix it (refuse cross-origin redirects, or strip the key); until then the matrix row stays unresolved."
-    },
-    {
-      "claim": "Q14: Removing a connection leaves its outbox drafts and photos and its schema cache on the device, and a token refresh in flight during the removal can write its secret back. Is `forget-connection-clears-local-data` meant to cover them?",
-      "field": "properties_provided",
-      "proposed": "yes, a defect; until it is fixed, users should discard drafts before removing a connection."
-    },
-    {
-      "claim": "Q15: On iOS the documents directory, where the outbox and caches live, is included in device backups unless excluded. Disclaim that, or exclude it?",
-      "field": "environment",
-      "proposed": "disclaim it until iOS distribution exists; exclude the outbox and caches before an App Store release."
-    },
-    {
-      "claim": "Q16: Are caches, outbox files and preferences protected only by the platform sandbox and the device's own encryption, with the user responsible for locking the device?",
-      "field": "environment",
-      "proposed": "yes, disclaimed; no app-level encryption."
-    },
-    {
-      "claim": "Q17: Release builds print instance addresses, connection labels and error texts to the system log through `debugPrint`, and never a credential. Is that acceptable?",
-      "field": "environment",
-      "proposed": "yes, disclaimed as correctness-only; a credential in a log line would be `VALID` under `credentials-in-secure-storage-only`."
-    },
-    {
-      "claim": "Q18: Removing a connection revokes only the access token, once and best effort, and relies on the server (Doorkeeper) to make the refresh token unusable with it. Is that the intended contract?",
-      "field": "properties_not_provided",
-      "proposed": "yes, disclaimed; the server model owns what a revoked access token does to its refresh token."
-    },
-    {
-      "claim": "Q19: `main` has no branch protection and there is no ruleset for `main` or for `v*.*.*` tags (read from the GitHub API on 2026-12-16), so any repository writer can push a tag that builds and publishes signed artifacts. Are repository writers trusted, and is a ruleset an operator setting rather than model content?",
-      "field": "description",
-      "proposed": "yes to both; adding a ruleset that requires pull requests on `main` and restricts tag creation is a candidate issue."
-    },
-    {
-      "claim": "Q20: The Android upload key is kept outside the repository (in a password manager) and only in repository secrets for CI; `SHA256SUMS` is for corruption, not origin; the iOS archive is not distributed. Is that the release contract?",
-      "field": "out_of_scope",
-      "proposed": "yes; users verify the signer certificate, and store releases will add store signing on top."
-    },
-    {
-      "claim": "Q21: The release job writes the signing secrets into `key.properties` through an unquoted heredoc, so a secret value containing `$` or a backtick would be expanded by the shell. Is that a correctness matter for the maintainer, not a vulnerability?",
-      "field": "entry_points",
-      "proposed": "yes; it needs control of the secrets, which only repository administrators have. A hardening candidate in the notes."
-    },
-    {
-      "claim": "Q22: Is the model bound to a commit on `main` and re-run at each release tag, at a §1.16 trigger and at a plugin upgrade, with triage policy `strict`, and is the `redmine_gtt_sync` model the related model for everything the server decides?",
-      "field": "§1.1",
-      "proposed": "yes."
-    },
-    {
-      "claim": "Q23: Are the web target and `tool/live_check.dart` unsupported components, so that reports needing them route `OUT-OF-MODEL: unsupported-component`?",
-      "field": "out_of_scope",
-      "proposed": "yes; the web target is for development only."
-    },
-    {
-      "claim": "Q24: The default basemap is a third-party service that sees every viewed map area, and the directions hand-off gives one issue coordinate to Apple or Google. Is that an accepted, stated disclosure, with `GEOREPORT_MAP_STYLE` as the way to self-host?",
-      "field": "build_variants",
-      "proposed": "yes, disclaimed."
-    }
-  ]
+  "open_questions": []
 }

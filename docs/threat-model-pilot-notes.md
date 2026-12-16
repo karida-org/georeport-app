@@ -28,7 +28,9 @@ describes the app as it is; they are listed below as issues to file.
 | Setup, recon and surface pass | 15:30 to 16:26 |
 | Prose draft | 16:26 to 16:30 |
 | Sidecar, JSON, validator, backtest | 16:30 to 16:40 |
-| Notes, self-review and fixes | from 16:40 |
+| Notes, self-review and fixes | 16:40 to 16:43 |
+| Wave 1 answers and Copilot fixes | about 15 minutes |
+| Waves 2 to 4, acceptance, second self-review | from about 20:20 |
 
 The YAML sidecar is generated from the prose tables by a short script kept
 outside the repository; it maps the words in the prose (kinds, symptoms,
@@ -109,7 +111,8 @@ Confirmed by reading the code:
    redirects by default, and Dart's HTTP client drops only standard
    credential headers on a redirect to another origin, so
    `X-Redmine-API-Key` is sent on. Refuse cross-origin redirects or strip
-   the header. (Q13.)
+   the header. (Model: `credentials-confined-to-instance-origin` routes
+   `VALID`; Q13.)
 4. **Markdown images load from any host.** The default image builder of the
    Markdown package fetches `http(s)` images and reads other schemes as
    local files. Use a builder that loads only same-origin images through
@@ -164,12 +167,207 @@ Checked and not an issue:
   ones.
 - The signing secrets are not available to pull-request CI.
 
-## Answers
+## Questions asked and their answers
 
-Wave 1 (Q1 to Q6) was answered on 2026-12-16 with the proposed answers.
-For Q4 the maintainer added the detail that e-mail is the alternative
-channel next to GitHub private vulnerability reporting; `SECURITY.md`
-follows that. Tags citing Q1 to Q6 are now *(maintainer, 2026-12)*.
+The maintainer answered in two batches on 2026-12-16: wave 1 first, then
+waves 2 to 4, accepting every proposed answer as written. For Q4 they added
+that e-mail is the alternative channel next to GitHub private vulnerability
+reporting; `SECURITY.md` follows that. Q12, Q13 and Q14 are defects the
+model now claims against (the code does not meet them yet); Q7 and Q8 stay
+disclaimed until they are fixed. Q13 created the claimed property
+`credentials-confined-to-instance-origin`, which replaced the disclaimer
+`api-key-confined-across-redirects`. Every tag that cited a question is now
+*(maintainer, 2026-12)*, and the model is accepted.
+
+Wave 1: scope, configuration, side effects, coexistence.
+
+- **Q1**: Is the intended use "field workers of an organisation that runs
+  its own GTT-Redmine instance with `redmine_gtt_sync`, installing the app
+  from a GitHub Release today and a store later", with the user trusted for
+  their own session, the platform trusted for its sandbox and browser, and
+  other apps on the device untrusted?
+  - Proposed answer (accepted): yes. OAuth is the preferred sign-in; an API key is
+    supported, and an administrator's key on a phone is a misuse. A person
+    with the unlocked device, root malware and the release maintainer are
+    out of scope.
+  - Lands in: §1.2 roles, §1.3 threats not defended, §1.6 sign-in row,
+    §1.10, §1.13 `prefer-oauth-sign-in`, §1.14.
+- **Q2**: Are `http` instance addresses and the Android cleartext and
+  user-CA settings supported only for instances on a network the user
+  controls, and is the absence of an iOS App Transport Security exception
+  intended (so `http` instances do not work on iOS)?
+  - Proposed answer (accepted): yes to both; no certificate pinning is offered,
+    because the app connects to whichever instance the user names.
+  - Lands in: §1.5 network, §1.6, §1.12 `certificate-pinning`.
+- **Q3**: Is the §1.5 side-effects inventory complete for the app's own
+  code: no child processes or dynamic code, the listed network destinations
+  and file locations, and no other callbacks into app code?
+  - Proposed answer (accepted): yes, with the caveat that the plugins in §1.9 may do
+    more on the app's behalf.
+  - Lands in: §1.5, and the N/A matrix rows that cite it.
+- **Q4**: There is no `SECURITY.md` in this repository; the organisation's
+  default one names an e-mail contact, and private vulnerability reporting
+  is enabled here. Should this repository get its own `SECURITY.md` that
+  points to private vulnerability reporting and links this model, once this
+  wave is answered?
+  - Proposed answer (accepted): yes; the organisation's shared security workflows stay
+    outside the model.
+  - Lands in: §1.1 reporting cross-reference, a new `SECURITY.md`.
+- **Q5**: Is the configured instance trusted for content (issues, schemas,
+  styling, account data) but not trusted to move the user's credentials or
+  OAuth grant to another origin, so that content reports route `BY-DESIGN`
+  and credential-moving reports route `VALID`?
+  - Proposed answer (accepted): yes, the split as written in §1.2 and §1.10; the
+    instance is the user's own choice and the app is not a browser for
+    untrusted sites.
+  - Lands in: §1.2, §1.3, §1.7 probe row, §1.10, §1.12
+    `server-content-trust`.
+- **Q6**: Are other accounts on the same instance (state authors) an
+  in-scope adversary whose text the app renders as untrusted plain text or
+  Markdown without HTML, and whose content the organisation must also treat
+  as untrusted when it copies it out?
+  - Proposed answer (accepted): yes; the app opens no links from issue text and
+    renders no HTML.
+  - Lands in: §1.2, §1.4, §1.7, §1.10, §1.13
+    `treat-instance-text-as-untrusted`.
+
+Wave 2: inputs and parsers.
+
+- **Q7**: Images named in Markdown issue text are loaded by the Markdown
+  package's default image builder, from any host and, for other schemes, as
+  local files. Keep this disclaimed, or claim that issue text loads no
+  remote content?
+  - Proposed answer (accepted): keep it disclaimed for now and file a hardening issue
+    (a custom image builder that loads only same-origin images through the
+    authenticated client); then claim it.
+  - Lands in: §1.7, §1.12 `remote-markdown-images-blocked`, §1.13.
+- **Q8**: The share target accepts any URI the content resolver can open,
+  including `file://` URIs that are read with the app's own permissions, and
+  never deletes the copies. Claim that only `content://` URIs are accepted
+  and copies are cleaned up, or keep it disclaimed?
+  - Proposed answer (accepted): claim it after a fix (accept `content://` only, delete
+    copies once the capture is saved or discarded); disclaimed until then.
+  - Lands in: §1.7, §1.8, §1.12 `share-source-restricted`, §1.13.
+- **Q9**: A forged `georeport://oauth/callback` link can end a pending
+  sign-in, and its `error_description` is shown before `state` is checked.
+  Is that an accepted limit of custom-scheme redirects, with PKCE and
+  `state` as the guard?
+  - Proposed answer (accepted): yes, disclaimed; checking `state` before showing any
+    error text is a hardening candidate.
+  - Lands in: §1.12 `oauth-callback-authenticity`.
+- **Q10**: Photos are uploaded with their EXIF on purpose. Is that the
+  stated contract, with the user and the organisation responsible for
+  treating attachments as location data?
+  - Proposed answer (accepted): yes; the location is what the report needs.
+  - Lands in: §1.12 `exif-stripping`, §1.13.
+- **Q11**: The app sets no size limit on responses; time-outs bound
+  waiting only. Two cases differ: a large response the instance itself
+  builds (styling, SVG icons, schema), and large issue text or geometry
+  that another account wrote and the app renders. Is the first a
+  correctness matter, and the second an accepted limit that the instance's
+  own size limits bound?
+  - Proposed answer (accepted): yes to both: `response-size-limit` is correctness-only
+    because only the trusted instance controls it; `author-content-size-limit`
+    stays disclaimed but security-critical, so a report of a crash from
+    author-written content is escalated, not closed.
+  - Lands in: §1.7 size paragraph and matrix, §1.12 `response-size-limit`
+    and `author-content-size-limit`.
+- **Q12**: The offline session cache stores the `/users/current.json`
+  payload verbatim, which includes the user's API key for API-key sessions
+  on stock Redmine (and for administrators under OAuth). Is
+  `credentials-in-secure-storage-only` the intended guarantee, so that this
+  is a defect to fix rather than a disclaimer?
+  - Proposed answer (accepted): yes, a defect; keep only the fields the app uses.
+  - Lands in: §1.11 `credentials-in-secure-storage-only`, notes candidate
+    issue 1.
+
+Wave 3: network, integrity, data at rest.
+
+- **Q13**: dio follows redirects, and Dart's HTTP client keeps custom
+  headers such as `X-Redmine-API-Key` on a redirect to another origin
+  (it drops only `Authorization`, cookies and similar). Claim that
+  credentials never leave the connection's origin, and fix the client, or
+  disclaim it?
+  - Proposed answer (accepted): claim it and fix it (refuse cross-origin redirects, or
+    strip the key); until then the matrix row stays unresolved.
+  - Lands in: §1.7 matrix, §1.8, §1.11 or §1.12
+    `api-key-confined-across-redirects`, §1.13.
+- **Q14**: Removing a connection leaves its outbox drafts and photos and its
+  schema cache on the device, and a token refresh in flight during the
+  removal can write its secret back. Is `forget-connection-clears-local-data` meant
+  to cover them?
+  - Proposed answer (accepted): yes, a defect; until it is fixed, users should discard
+    drafts before removing a connection.
+  - Lands in: §1.11, §1.13 `clean-up-before-handover`, notes candidate
+    issue 2.
+- **Q15**: On iOS the documents directory, where the outbox and caches
+  live, is included in device backups unless excluded. Disclaim that, or
+  exclude it?
+  - Proposed answer (accepted): disclaim it until iOS distribution exists; exclude the
+    outbox and caches before an App Store release.
+  - Lands in: §1.5 backup, §1.12 `ios-backup-exclusion`.
+- **Q16**: Are caches, outbox files and preferences protected only by the
+  platform sandbox and the device's own encryption, with the user
+  responsible for locking the device?
+  - Proposed answer (accepted): yes, disclaimed; no app-level encryption.
+  - Lands in: §1.5 sandbox, §1.12 `on-device-encryption`, §1.13
+    `protect-the-device`.
+- **Q17**: Release builds print instance addresses, connection labels and
+  error texts to the system log through `debugPrint`, and never a
+  credential. Is that acceptable?
+  - Proposed answer (accepted): yes, disclaimed as correctness-only; a credential in a
+    log line would be `VALID` under `credentials-in-secure-storage-only`.
+  - Lands in: §1.5 system log, §1.8, §1.12 `log-confidentiality`.
+- **Q18**: Removing a connection revokes only the access token, once and
+  best effort, and relies on the server (Doorkeeper) to make the refresh
+  token unusable with it. Is that the intended contract?
+  - Proposed answer (accepted): yes, disclaimed; the server model owns what a revoked
+    access token does to its refresh token.
+  - Lands in: §1.12 `refresh-token-revocation`.
+
+Wave 4: release path, supply chain, meta.
+
+- **Q19**: `main` has no branch protection and there is no ruleset for
+  `main` or for `v*.*.*` tags (read from the GitHub API on 2026-12-16), so
+  any repository writer can push a tag that builds and publishes signed
+  artifacts. Are repository writers trusted, and is a ruleset an operator
+  setting rather than model content?
+  - Proposed answer (accepted): yes to both; adding a ruleset that requires pull
+    requests on `main` and restricts tag creation is a candidate issue.
+  - Lands in: §1.2 roles, §1.10, §1.12 `release-authenticity`, §1.13
+    `protect-release-refs`.
+- **Q20**: The Android upload key is kept outside the repository (in a
+  password manager) and only in repository secrets for CI; `SHA256SUMS` is
+  for corruption, not origin; the iOS archive is not distributed. Is that
+  the release contract?
+  - Proposed answer (accepted): yes; users verify the signer certificate, and store
+    releases will add store signing on top.
+  - Lands in: §1.3, §1.12 `release-authenticity`, §1.13, §1.14.
+- **Q21**: The release job writes the signing secrets into
+  `key.properties` through an unquoted heredoc, so a secret value containing `$`
+  or a backtick would be expanded by the shell. Is that a correctness
+  matter for the maintainer, not a vulnerability?
+  - Proposed answer (accepted): yes; it needs control of the secrets, which only
+    repository administrators have. A hardening candidate in the notes.
+  - Lands in: §1.7 `release-pipeline` matrix (no change expected) and
+    the notes.
+- **Q22**: Is the model bound to a commit on `main` and re-run at each
+  release tag, at a §1.16 trigger and at a plugin upgrade, with triage
+  policy `strict`, and is the `redmine_gtt_sync` model the related model
+  for everything the server decides?
+  - Proposed answer (accepted): yes.
+  - Lands in: §1.1, §1.16.
+- **Q23**: Are the web target and `tool/live_check.dart` unsupported
+  components, so that reports needing them route
+  `OUT-OF-MODEL: unsupported-component`?
+  - Proposed answer (accepted): yes; the web target is for development only.
+  - Lands in: §1.3.
+- **Q24**: The default basemap is a third-party service that sees every
+  viewed map area, and the directions hand-off gives one issue coordinate
+  to Apple or Google. Is that an accepted, stated disclosure, with
+  `GEOREPORT_MAP_STYLE` as the way to self-host?
+  - Proposed answer (accepted): yes, disclaimed.
+  - Lands in: §1.6, §1.8, §1.12 `third-party-location-privacy`.
 
 ## Copilot review
 
@@ -193,11 +391,14 @@ and are fixed in the model or the generators:
 
 ## Backtest
 
-22 items, 4 real (fix commits `85621b1`, `38c990b`, `729eac0` and issue
-#93) and 18 synthesized. The routing table is in the ignored
-`.threat-model/` folder; the aggregate figures are in §1.1. No item covered
-recursive topology or resource complexity: there is no history there, and
-the size disclaimers are correctness-only.
+26 items, 4 real (fix commits `85621b1`, `38c990b`, `729eac0` and issue
+#93) and 22 synthesized. The first run routed 22 items against the draft.
+After the answers it was re-run on the changed areas: the seven items that
+had escalated on assumptions now close on maintainer answers, and four
+items were added for redirects, author-written content size and the two
+gaps Copilot found. The routing table is in the ignored `.threat-model/`
+folder; the aggregate figures are in §1.1. No item covers recursive
+topology.
 
 ## Self-review
 
@@ -225,3 +426,16 @@ and eight corrections, all applied:
 
 It also suggested pinning the Redmine version behind the `api_key` claim;
 the claim now names the file and branch read and the date.
+
+## Second self-review
+
+After the answers were applied, a second fresh subagent (Claude Sonnet)
+reviewed the final diff, report-only. No blocking problem; seven
+corrections, all applied: the provenance legend and two §1.16/§1.17
+sentences still pointed at §1.18; a plugin upgrade was missing from the
+§1.16 triggers (Q22); the backtest note miscounted the synthesized `VALID`
+items; the `dio` row in §1.9 could have routed the API-key redirect gap to
+a dependency instead of `VALID`; and `issue-create-at-most-once` cited the
+wrong line and overstated "never" (the claimed-id list keeps 200 ids).
+`SECURITY.md` now asks reporters not to include credentials.
+
