@@ -471,3 +471,10 @@ against the code, the SDK and the docs:
 - the foreground-only condition of location sharing is not re-checked
   before the send; recorded as not met and as candidate issue 17.
 
+Copilot's next review raised two more points, both right and fixed: the
+debug-signing misuse said the debug key is public, while a debug build is
+signed with a keystore generated on the machine that built it (the point is
+that it carries no trusted release identity); and the YAML dependency entry
+for dio still claimed blanket `Authorization` stripping, because the
+generator had it hard-coded. It now states the same contract as §1.9.
+

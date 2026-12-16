@@ -1,7 +1,7 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: georeport-app
-prose_version: "threat-model.md@sha256:d81422aaa40a587e8ef9b28e8865edaadfbc915efda67b65c43e5a274f67aea9"
+prose_version: "threat-model.md@sha256:5e3b1b03c692283d293ddac7f58251a6a08c16e35c232df53be6094e74721b2d"
 model_status: accepted
 triage_policy: strict
 confidence: {documented: 171, maintainer: 87, inferred: 0, assumption: 0}
@@ -281,7 +281,7 @@ dependency_policy:
   provenance: {kind: documented, source: "pubspec.yaml dependencies"}
 
 dependencies:
-  - {name: "dio-and-dart-io-http", relied_on_for: "TLS verification, the 15 s and 30 s time-outs, dropping Authorization on cross-origin redirects", relied_on_properties: ["tls-verification", "timeout-enforcement", "authorization-stripped-on-cross-origin-redirect"], caller_obligations_acknowledged: [], adversary_capabilities_forwarded: ["answer-with-any-body-status-or-redirect", "read-and-modify-http-traffic"], outputs_consumed: [], covered_here: false, violation_disposition: "OUT-OF-MODEL: dependency-contract", provenance: {kind: "documented", source: "pubspec.yaml dependencies"}}
+  - {name: "dio-and-dart-io-http", relied_on_for: "TLS verification, the 15 s and 30 s time-outs, and following redirects as Dart documents it: at the pinned Flutter 3.44.7, Authorization is dropped except on a redirect to the same host or a same-scheme, same-port subdomain, and custom headers are kept on every redirect; credentials that follow a redirect within that contract are the app's own gap (credentials-confined-to-instance-origin)", relied_on_properties: ["tls-verification", "timeout-enforcement", "documented-redirect-header-handling"], caller_obligations_acknowledged: [], adversary_capabilities_forwarded: ["answer-with-any-body-status-or-redirect", "read-and-modify-http-traffic"], outputs_consumed: [], covered_here: false, violation_disposition: "OUT-OF-MODEL: dependency-contract", provenance: {kind: "documented", source: "pubspec.yaml dependencies"}}
   - {name: "flutter_secure_storage", relied_on_for: "keeping secrets in the Keystore-backed store and the Keychain, readable only by this app", relied_on_properties: ["app-private-secret-storage"], caller_obligations_acknowledged: [], adversary_capabilities_forwarded: [], outputs_consumed: [], covered_here: false, violation_disposition: "OUT-OF-MODEL: dependency-contract", provenance: {kind: "documented", source: "pubspec.yaml dependencies"}}
   - {name: "app_links-and-url_launcher", relied_on_for: "delivering georeport links; opening the authorize page in the external browser", relied_on_properties: ["link-delivery", "external-browser-launch"], caller_obligations_acknowledged: [], adversary_capabilities_forwarded: ["open-or-register-georeport-links"], outputs_consumed: [], covered_here: false, violation_disposition: "OUT-OF-MODEL: dependency-contract", provenance: {kind: "documented", source: "pubspec.yaml dependencies"}}
   - {name: "flutter_markdown_plus", relied_on_for: "rendering Markdown without HTML or script", relied_on_properties: ["no-html-or-script-execution"], caller_obligations_acknowledged: [], adversary_capabilities_forwarded: ["write-issue-text-and-names", "embed-markdown-images"], outputs_consumed: [], covered_here: false, violation_disposition: "OUT-OF-MODEL: dependency-contract", provenance: {kind: "documented", source: "pubspec.yaml dependencies"}}

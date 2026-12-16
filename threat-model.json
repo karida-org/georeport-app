@@ -911,7 +911,7 @@
     },
     {
       "pattern": "Installing a debug-signed APK from somewhere other than the release page",
-      "why_unsafe": "**Installing a debug-signed APK from somewhere other than the release page.** Looks like the same app; the debug key is public, so anyone can sign a modified build with it. Instead: a release-signed build from the release page.",
+      "why_unsafe": "**Installing a debug-signed APK from somewhere other than the release page.** Looks like the same app; a debug build is signed with whatever debug keystore the machine that built it generated, so its certificate carries no trusted release identity and says nothing about where the build came from. Instead: a release-signed build from the release page.",
       "instead": "a release-signed build from the release page"
     },
     {

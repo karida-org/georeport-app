@@ -720,8 +720,10 @@ The release maintainer:
   way to see everything; a lost phone or a leaked cache file then exposes an
   administrator account. Instead: OAuth with a normal account *(maintainer, 2026-12)*.
 - **Installing a debug-signed APK from somewhere other than the release
-  page.** Looks like the same app; the debug key is public, so anyone can
-  sign a modified build with it. Instead: a release-signed build from the
+  page.** Looks like the same app; a debug build is signed with whatever
+  debug keystore the machine that built it generated, so its certificate
+  carries no trusted release identity and says nothing about where the
+  build came from. Instead: a release-signed build from the
   release page *(documented, README.md section Releases)*.
 - **Trusting `SHA256SUMS` as proof of origin.** Looks like verification; it
   only shows the files match each other. Instead: check the signer
