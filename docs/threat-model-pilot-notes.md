@@ -551,3 +551,8 @@ sweep afterwards qualified seven contract-matrix rows and the credential
 output record in the same way, so no statement outside §1.11 presents a
 property with a recorded exception as unconditional.
 
+Copilot then noted that the offline resume is not read-only: it keeps the
+authenticated client, and the outbox sends queued drafts once the instance
+is reachable again. That is intended behaviour, so the matrix row was
+corrected and no candidate issue was added.
+

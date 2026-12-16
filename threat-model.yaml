@@ -1,7 +1,7 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: georeport-app
-prose_version: "threat-model.md@sha256:c0fcefb79378a0dc9a58db7a780a17265d0eacec1aa80ddbbc1d510d0239e4d7"
+prose_version: "threat-model.md@sha256:dd23124d58e968eedd25b5d752353540658558f97fe1437355347d1ab21516bf"
 model_status: accepted
 triage_policy: strict
 confidence: {documented: 171, maintainer: 87, inferred: 0, assumption: 0}
@@ -202,7 +202,7 @@ contract_dimensions:
   - {component: "credential-storage", dimension: "concurrency-reentrancy", status: "claimed", conditions: "activation commits only if the connection still exists; token writes are not serialized with removal (see the property)", property_id: "forget-connection-clears-local-data", provenance: {kind: "documented", source: "lib/src/connections/connection_manager.dart activate comment"}}
   - {component: "credential-storage", dimension: "resource-complexity", status: "not-applicable", conditions: "a handful of records per connection", provenance: {kind: "maintainer", date: "2026-12"}}
   - {component: "gtt-sync-client", dimension: "numeric-domain", status: "not-applicable", conditions: "ids and coordinates are parsed as numbers and passed on", provenance: {kind: "documented", source: "lib/src/api/gtt_sync_client.dart GttSyncClient doc comment"}}
-  - {component: "gtt-sync-client", dimension: "failure-atomicity", status: "not-applicable", conditions: "an unreachable instance resumes read-only from cached metadata; a server that answered is never bridged", provenance: {kind: "documented", source: "lib/src/connections/connection_manager.dart _activate comment"}}
+  - {component: "gtt-sync-client", dimension: "failure-atomicity", status: "not-applicable", conditions: "an unreachable instance resumes from cached metadata with its authenticated client, so queued drafts are sent once the instance is reachable again; a server that answered (4xx or 5xx) is never bridged", provenance: {kind: "documented", source: "lib/src/connections/connection_manager.dart _activate comment"}}
   - {component: "gtt-sync-client", dimension: "recursive-cyclic-topology", status: "not-applicable", conditions: "JSON from the instance is acyclic; GeoJSON depth is fixed by its types", provenance: {kind: "maintainer", date: "2026-12"}}
   - {component: "gtt-sync-client", dimension: "callback-execution", status: "not-applicable", conditions: "no server-supplied code runs", provenance: {kind: "maintainer", date: "2026-12"}}
   - {component: "gtt-sync-client", dimension: "serialization-reconstruction", status: "claimed", conditions: "authenticated asset fetches stay on the connection's origin by URL construction; not met for an unusual-scheme URL whose path is an absolute URL (see the property)", property_id: "authenticated-fetch-same-origin", provenance: {kind: "documented", source: "lib/src/api/gtt_sync_client.dart fetchBytes doc comment"}}
