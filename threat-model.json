@@ -1,0 +1,1084 @@
+{
+  "spec_version": 1,
+  "repository": "https://github.com/karida-org/georeport-app",
+  "commit": "bb26bc2659124b5573e6b3e3a3fb712a54eafaec",
+  "date": "2026-12-16",
+  "scope_subpath": null,
+  "description": "Georeport is a Flutter mobile app (Android and iOS) for field work on a GTT-Redmine instance. It is a client of the redmine_gtt_sync contract: the user enters an instance address, signs in with an API key or OAuth (PKCE, system browser), captures issues from photos with a location into an offline outbox, works on issues on a map, logs time and can opt in to sharing their position. Credentials are kept in platform secure storage; caches and drafts are plain files in the app sandbox.",
+  "confidence": {
+    "documented": 170,
+    "inferred": 87
+  },
+  "components": [
+    {
+      "name": "connection-onboarding",
+      "entry_points": [
+        "connect-screen",
+        "connect-screen-2",
+        "get-gtt-sync-capabilities"
+      ],
+      "touches": [
+        "network"
+      ],
+      "in_scope": true,
+      "provenance": "documented",
+      "source": "lib/src/api/base_url.dart normalizeBaseUrl doc comment"
+    },
+    {
+      "name": "oauth-signin",
+      "entry_points": [
+        "probe-oauth-block",
+        "probe-oauth-block-2",
+        "georeport-oauth-callback-deep-link",
+        "callback-state-and-code",
+        "token-endpoint-response",
+        "401-on-any-oauth-request"
+      ],
+      "touches": [
+        "network"
+      ],
+      "in_scope": true,
+      "provenance": "documented",
+      "source": "lib/src/auth/oauth_flow.dart OAuthFlow doc comment"
+    },
+    {
+      "name": "credential-storage",
+      "entry_points": [
+        "secure-storage-records",
+        "stored-token-url"
+      ],
+      "touches": [],
+      "in_scope": true,
+      "provenance": "documented",
+      "source": "lib/src/connections/connection.dart Connection doc comment"
+    },
+    {
+      "name": "gtt-sync-client",
+      "entry_points": [
+        "any-response",
+        "get-gtt-sync-bundle-projects-id-bundle-changes",
+        "get-gtt-sync-issues-id",
+        "get-gtt-sync-projects-id-schema",
+        "get-gtt-settings-json",
+        "get-users-current-json",
+        "attachment-url-or-path",
+        "responses-to-writes",
+        "device-position"
+      ],
+      "touches": [
+        "network"
+      ],
+      "in_scope": true,
+      "provenance": "documented",
+      "source": "lib/src/api/gtt_sync_client.dart GttSyncClient doc comment"
+    },
+    {
+      "name": "content-rendering",
+      "entry_points": [
+        "issue-text",
+        "markdown-image-references",
+        "tracker-icon-svg",
+        "issue-geometry-on-maps"
+      ],
+      "touches": [
+        "network"
+      ],
+      "in_scope": true,
+      "provenance": "documented",
+      "source": "lib/src/widgets/rich_text_body.dart RichTextBody doc comment"
+    },
+    {
+      "name": "capture-outbox",
+      "entry_points": [
+        "camera-and-photo-library",
+        "capture-form",
+        "outbox-files"
+      ],
+      "touches": [
+        "filesystem",
+        "network"
+      ],
+      "in_scope": true,
+      "provenance": "documented",
+      "source": "lib/src/capture/queue/draft_store.dart DraftStore doc comment"
+    },
+    {
+      "name": "share-intake",
+      "entry_points": [
+        "share-intent",
+        "share-intent-2"
+      ],
+      "touches": [
+        "filesystem"
+      ],
+      "in_scope": true,
+      "provenance": "documented",
+      "source": "android/app/src/main/kotlin/org/georeport/MainActivity.kt class comment"
+    },
+    {
+      "name": "on-device-data",
+      "entry_points": [
+        "cache-files"
+      ],
+      "touches": [
+        "filesystem"
+      ],
+      "in_scope": true,
+      "provenance": "documented",
+      "source": "lib/src/issues/issues_cache.dart IssuesCache doc comment"
+    },
+    {
+      "name": "release-pipeline",
+      "entry_points": [
+        "pull-request",
+        "tag-push-or-manual-dispatch"
+      ],
+      "touches": [],
+      "in_scope": true,
+      "provenance": "documented",
+      "source": "README.md section Releases"
+    }
+  ],
+  "out_of_scope": [
+    {
+      "item": "redmine-server",
+      "reason": "the server side; modeled in the redmine_gtt_sync repository, per §1.3",
+      "provenance": "documented",
+      "source": "README.md section What it talks to"
+    },
+    {
+      "item": "basemap-provider",
+      "reason": "third-party style and tile service; its defects are upstream, per §1.3",
+      "provenance": "documented",
+      "source": "lib/src/map/map_style.dart mapStyleUrl doc comment"
+    },
+    {
+      "item": "platform-and-browser",
+      "reason": "Android, iOS, secure storage backends, the system browser and maps apps are trusted, per §1.3",
+      "provenance": "inferred",
+      "source": "open question Q1"
+    },
+    {
+      "item": "web-target",
+      "reason": "development-only build target, per §1.3",
+      "provenance": "documented",
+      "source": "README.md section Development"
+    },
+    {
+      "item": "dev-tooling",
+      "reason": "tool/live_check.dart and tests are not shipped, per §1.3",
+      "provenance": "documented",
+      "source": "README.md section Development"
+    }
+  ],
+  "trust_boundaries": [
+    {
+      "component": "connection-onboarding",
+      "boundary": "reachable from the address and key the user types, and from the probe response of that address.",
+      "provenance": "documented",
+      "reachability_precondition": "reachable from the address and key the user types,"
+    },
+    {
+      "component": "oauth-signin",
+      "boundary": "reachable from the probe response, from any georeport://oauth/callback link while a sign-in is pending, and from the token endpoint's response.",
+      "provenance": "documented",
+      "reachability_precondition": "reachable from the probe response, from any"
+    },
+    {
+      "component": "credential-storage",
+      "boundary": "reachable from the onboarding and refresh paths that write secrets, and from connection removal.",
+      "provenance": "documented",
+      "reachability_precondition": "reachable from the onboarding and refresh paths that"
+    },
+    {
+      "component": "gtt-sync-client",
+      "boundary": "reachable from any response of the configured instance, including redirects, and from the network path to it.",
+      "provenance": "documented",
+      "reachability_precondition": "reachable from any response of the configured instance,"
+    },
+    {
+      "component": "content-rendering",
+      "boundary": "reachable from text, geometry, icons and attachment references in instance responses.",
+      "provenance": "documented",
+      "reachability_precondition": "reachable from text, geometry, icons and attachment"
+    },
+    {
+      "component": "capture-outbox",
+      "boundary": "reachable from photos the user takes or picks, their EXIF, the user's form input, and the instance's answers to submissions.",
+      "provenance": "documented",
+      "reachability_precondition": "reachable from photos the user takes or picks, their"
+    },
+    {
+      "component": "share-intake",
+      "boundary": "reachable from an ACTION_SEND or ACTION_SEND_MULTIPLE intent with an image/* type from any app (Android only).",
+      "provenance": "documented",
+      "reachability_precondition": "reachable from an `ACTION_SEND` or `ACTION_SEND_MULTIPLE`"
+    },
+    {
+      "component": "on-device-data",
+      "boundary": "reachable from what the other components write; direct access to the files needs the device or a backup of it.",
+      "provenance": "documented",
+      "reachability_precondition": "reachable from what the other components write; direct"
+    },
+    {
+      "component": "release-pipeline",
+      "boundary": "reachable from a pull request (CI), a tag push or a manual dispatch (release).",
+      "provenance": "documented",
+      "reachability_precondition": "reachable from a pull request (CI), a tag push or a"
+    }
+  ],
+  "entry_points": [
+    {
+      "entry_point": "connect-screen",
+      "parameter": "instance-address",
+      "attacker_controllable": "no",
+      "component": "connection-onboarding",
+      "caller_must_enforce": "enter only an instance address you trust, over https",
+      "provenance": "documented",
+      "source": "lib/src/api/base_url.dart isUsableBaseUrl doc comment"
+    },
+    {
+      "entry_point": "connect-screen-2",
+      "parameter": "api-key",
+      "attacker_controllable": "no",
+      "component": "connection-onboarding",
+      "caller_must_enforce": "prefer OAuth sign-in and avoid administrator API keys on phones",
+      "provenance": "documented",
+      "source": "lib/src/api/gtt_sync_client.dart validateAuth doc comment"
+    },
+    {
+      "entry_point": "get-gtt-sync-capabilities",
+      "parameter": "the-whole-probe-body-plugin-version-feature-flags-",
+      "attacker_controllable": "yes",
+      "component": "connection-onboarding",
+      "caller_must_enforce": "enter only an instance address you trust, over https",
+      "provenance": "inferred",
+      "source": "open question Q5"
+    },
+    {
+      "entry_point": "probe-oauth-block",
+      "parameter": "authorize-url-token-url",
+      "attacker_controllable": "yes",
+      "component": "oauth-signin",
+      "caller_must_enforce": "none: oauth-endpoints-same-origin",
+      "provenance": "documented",
+      "source": "lib/src/auth/oauth_config.dart oauthConfigFor doc comment"
+    },
+    {
+      "entry_point": "probe-oauth-block-2",
+      "parameter": "mobile-client-id-redirect-uris-first-georeport-one",
+      "attacker_controllable": "yes",
+      "component": "oauth-signin",
+      "caller_must_enforce": "none: oauth-endpoints-same-origin",
+      "provenance": "documented",
+      "source": "lib/src/auth/oauth_config.dart oauthConfigFor doc comment"
+    },
+    {
+      "entry_point": "georeport-oauth-callback-deep-link",
+      "parameter": "any-link-with-that-scheme-host-and-path-while-a-si",
+      "attacker_controllable": "yes",
+      "component": "oauth-signin",
+      "caller_must_enforce": "none: oauth-pkce-and-state",
+      "provenance": "documented",
+      "source": "lib/src/auth/oauth_flow.dart authorize comments"
+    },
+    {
+      "entry_point": "callback-state-and-code",
+      "parameter": "state-must-equal-the-32-hex-digit-value-sent-lib-s",
+      "attacker_controllable": "yes",
+      "component": "oauth-signin",
+      "caller_must_enforce": "none: oauth-pkce-and-state",
+      "provenance": "documented",
+      "source": "lib/src/auth/oauth_flow.dart OAuthFlow doc comment"
+    },
+    {
+      "entry_point": "token-endpoint-response",
+      "parameter": "access-token-refresh-token-expires-in-scope",
+      "attacker_controllable": "yes",
+      "component": "oauth-signin",
+      "caller_must_enforce": "enter only an instance address you trust, over https",
+      "provenance": "documented",
+      "source": "lib/src/auth/oauth_flow.dart tokensFromResponseBody doc comment"
+    },
+    {
+      "entry_point": "401-on-any-oauth-request",
+      "parameter": "triggers-one-forced-refresh-and-one-retry-of-the-s",
+      "attacker_controllable": "yes",
+      "component": "oauth-signin",
+      "caller_must_enforce": "none: oauth-pkce-and-state",
+      "provenance": "documented",
+      "source": "lib/src/api/client_auth.dart _BearerInterceptor doc comment"
+    },
+    {
+      "entry_point": "secure-storage-records",
+      "parameter": "connection-list-active-id-per-connection-secret-js",
+      "attacker_controllable": "no",
+      "component": "credential-storage",
+      "caller_must_enforce": "keep the device locked and encrypted",
+      "provenance": "documented",
+      "source": "lib/src/connections/connection_store.dart ConnectionStore doc comment"
+    },
+    {
+      "entry_point": "stored-token-url",
+      "parameter": "used-for-refresh-and-with-token-replaced-by-revoke",
+      "attacker_controllable": "no",
+      "component": "credential-storage",
+      "caller_must_enforce": "keep the device locked and encrypted",
+      "provenance": "documented",
+      "source": "lib/src/connections/connection_manager.dart _revokeBestEffort doc comment"
+    },
+    {
+      "entry_point": "any-response",
+      "parameter": "http-status-and-redirects",
+      "attacker_controllable": "yes",
+      "component": "gtt-sync-client",
+      "caller_must_enforce": "make the instance answer API requests without cross-origin redirects",
+      "provenance": "inferred",
+      "source": "open question Q13"
+    },
+    {
+      "entry_point": "get-gtt-sync-bundle-projects-id-bundle-changes",
+      "parameter": "issue-summaries-geojson-geometry-project-list-next",
+      "attacker_controllable": "yes",
+      "component": "gtt-sync-client",
+      "caller_must_enforce": "treat instance text as untrusted where you copy it out of the app",
+      "provenance": "documented",
+      "source": "lib/src/issues/issues_cache.dart IssuesCache doc comment"
+    },
+    {
+      "entry_point": "get-gtt-sync-issues-id",
+      "parameter": "the-json-ld-issue-document-description-journals-cu",
+      "attacker_controllable": "yes",
+      "component": "gtt-sync-client",
+      "caller_must_enforce": "treat instance text as untrusted where you copy it out of the app",
+      "provenance": "inferred",
+      "source": "open question Q6"
+    },
+    {
+      "entry_point": "get-gtt-sync-projects-id-schema",
+      "parameter": "the-editing-schema-trackers-statuses-custom-fields",
+      "attacker_controllable": "yes",
+      "component": "gtt-sync-client",
+      "caller_must_enforce": "none: drafts-bound-to-connection",
+      "provenance": "documented",
+      "source": "lib/src/features/capture/schema_cache.dart SchemaCache doc comment"
+    },
+    {
+      "entry_point": "get-gtt-settings-json",
+      "parameter": "tracker-icons-as-svg-text-status-colors-tile-layer",
+      "attacker_controllable": "yes",
+      "component": "gtt-sync-client",
+      "caller_must_enforce": "enter only an instance address you trust, over https",
+      "provenance": "documented",
+      "source": "lib/src/api/gtt_sync_client.dart gttSettings doc comment"
+    },
+    {
+      "entry_point": "get-users-current-json",
+      "parameter": "the-account-record-kept-verbatim-for-offline-resum",
+      "attacker_controllable": "yes",
+      "component": "gtt-sync-client",
+      "caller_must_enforce": "none: credentials-in-secure-storage-only",
+      "provenance": "documented",
+      "source": "lib/src/api/models/current_user.dart raw doc comment"
+    },
+    {
+      "entry_point": "attachment-url-or-path",
+      "parameter": "absolute-urls-reduced-to-the-path-below-the-connec",
+      "attacker_controllable": "yes",
+      "component": "gtt-sync-client",
+      "caller_must_enforce": "none: authenticated-fetch-same-origin",
+      "provenance": "documented",
+      "source": "lib/src/api/gtt_sync_client.dart fetchBytes doc comment"
+    },
+    {
+      "entry_point": "responses-to-writes",
+      "parameter": "issue-id-upload-token-422-validation-messages-time",
+      "attacker_controllable": "yes",
+      "component": "gtt-sync-client",
+      "caller_must_enforce": "none: issue-create-at-most-once",
+      "provenance": "documented",
+      "source": "lib/src/capture/queue/queued_draft.dart QueuedDraftState doc comment"
+    },
+    {
+      "entry_point": "device-position",
+      "parameter": "published-to-gtt-sync-users-me-location-only-while",
+      "attacker_controllable": "no",
+      "component": "gtt-sync-client",
+      "caller_must_enforce": "turn location sharing on only for an instance that should see your position",
+      "provenance": "documented",
+      "source": "lib/src/features/location/location_sharing.dart locationSharingProvider doc comment"
+    },
+    {
+      "entry_point": "issue-text",
+      "parameter": "subject-description-journal-notes",
+      "attacker_controllable": "yes",
+      "component": "content-rendering",
+      "caller_must_enforce": "treat instance text as untrusted where you copy it out of the app",
+      "provenance": "documented",
+      "source": "lib/src/widgets/rich_text_body.dart RichTextBody doc comment"
+    },
+    {
+      "entry_point": "markdown-image-references",
+      "parameter": "loaded-by-the-markdown-package-s-default-image-bui",
+      "attacker_controllable": "yes",
+      "component": "content-rendering",
+      "caller_must_enforce": "treat instance text as untrusted where you copy it out of the app",
+      "provenance": "inferred",
+      "source": "open question Q7"
+    },
+    {
+      "entry_point": "tracker-icon-svg",
+      "parameter": "rasterized-by-flutter-svg-lib-src-map-svg-raster-d",
+      "attacker_controllable": "yes",
+      "component": "content-rendering",
+      "caller_must_enforce": "enter only an instance address you trust, over https",
+      "provenance": "documented",
+      "source": "lib/src/map/tracker_icons.dart addTrackerIconLayer doc comment"
+    },
+    {
+      "entry_point": "issue-geometry-on-maps",
+      "parameter": "geojson-passed-to-maplibre-sources-unchanged-lib-s",
+      "attacker_controllable": "yes",
+      "component": "content-rendering",
+      "caller_must_enforce": "treat instance text as untrusted where you copy it out of the app",
+      "provenance": "documented",
+      "source": "lib/src/map/bundle_sources.dart bundleToSources doc comment"
+    },
+    {
+      "entry_point": "camera-and-photo-library",
+      "parameter": "image-bytes-and-exif",
+      "attacker_controllable": "no",
+      "component": "capture-outbox",
+      "caller_must_enforce": "check the location and photos before submitting",
+      "provenance": "documented",
+      "source": "lib/src/capture/exif_location.dart exifLocationOf doc comment"
+    },
+    {
+      "entry_point": "capture-form",
+      "parameter": "subject-description-tracker-custom-field-values-pi",
+      "attacker_controllable": "no",
+      "component": "capture-outbox",
+      "caller_must_enforce": "check the location and photos before submitting",
+      "provenance": "inferred",
+      "source": "open question Q1"
+    },
+    {
+      "entry_point": "outbox-files",
+      "parameter": "id-json-records-and-photo-files",
+      "attacker_controllable": "no",
+      "component": "capture-outbox",
+      "caller_must_enforce": "keep the device locked and encrypted",
+      "provenance": "documented",
+      "source": "lib/src/capture/queue/draft_store.dart list doc comment"
+    },
+    {
+      "entry_point": "share-intent",
+      "parameter": "extra-stream-uris-of-any-scheme-the-content-resolv",
+      "attacker_controllable": "yes",
+      "component": "share-intake",
+      "caller_must_enforce": "share into Georeport only images you meant to report",
+      "provenance": "inferred",
+      "source": "open question Q8"
+    },
+    {
+      "entry_point": "share-intent-2",
+      "parameter": "the-provider-s-display-name-reduced-to-a-basename-",
+      "attacker_controllable": "yes",
+      "component": "share-intake",
+      "caller_must_enforce": "none: share-name-basename-only",
+      "provenance": "documented",
+      "source": "android/app/src/main/kotlin/org/georeport/MainActivity.kt copyToCache comment"
+    },
+    {
+      "entry_point": "cache-files",
+      "parameter": "issues-session-and-schema-caches",
+      "attacker_controllable": "no",
+      "component": "on-device-data",
+      "caller_must_enforce": "keep the device locked and encrypted",
+      "provenance": "documented",
+      "source": "lib/src/issues/issues_cache.dart load comment"
+    },
+    {
+      "entry_point": "pull-request",
+      "parameter": "code-that-ci-runs-with-a-read-only-token-and-no-se",
+      "attacker_controllable": "yes",
+      "component": "release-pipeline",
+      "caller_must_enforce": "none: signing-secrets-only-in-release-job",
+      "provenance": "documented",
+      "source": ".github/workflows/ci.yml permissions"
+    },
+    {
+      "entry_point": "tag-push-or-manual-dispatch",
+      "parameter": "the-tag-name-or-the-build-name-input-passed-throug",
+      "attacker_controllable": "no",
+      "component": "release-pipeline",
+      "caller_must_enforce": "protect main and release tags with a repository ruleset",
+      "provenance": "documented",
+      "source": ".github/workflows/release.yml version step comment"
+    }
+  ],
+  "environment": {
+    "assumes": [
+      "**Sandbox**: on-device data lives in the app's private documents and cache directories and in the platform secure storage; the model relies on the operating system to keep other apps out.",
+      "**Clock**: OAuth expiry is computed from the device clock at the time of the token response; a wrong clock causes early or late refreshes, and a 401 still triggers one forced refresh.",
+      "**Network destinations**: the configured instance; its token and revoke endpoints; the basemap style and tile hosts; any `http(s)` image URL that appears in Markdown issue text; the platform maps apps through a directions URL.",
+      "**Filesystem writes**: the outbox under the documents directory, the issues, session and schema caches there, MapLibre's offline region store, and copies of shared images under the cache directory's `shared/` folder.",
+      "**Secure storage**: the connection list, the active connection id and one secret record per connection.",
+      "**Location**: read only when the user captures a photo or has turned on location sharing for the active connection, and only in the foreground.",
+      "**Notifications**: one ongoing notification while a time tracker runs."
+    ],
+    "does_not": [
+      "**Runtime**: Flutter 3.44 on the stable channel, pinned to 3.44.7 in CI. Android `compileSdk` 37 with Flutter's default `minSdk` and `targetSdk`. Dart code runs on one isolate; concurrency is asynchronous, not parallel.",
+      "**Backup**: on Android, cloud backup and device transfer exclude the root, file, database, shared-preference and external domains, and `android:allowBackup` is false at `android/app/src/main/AndroidManifest.xml:14`. On iOS no file is excluded from device backup.",
+      "**Network**: Android permits cleartext HTTP and trusts user-installed certificate authorities in release builds. iOS ships no App Transport Security exception in `ios/Runner/Info.plist`, so the platform default applies there.",
+      "**No child processes and no dynamic code loading** in `lib/src/` or `MainActivity.kt`.",
+      "**System log**: `debugPrint` lines in release builds carry instance addresses, connection labels and error texts; no credential is printed.",
+      "**Process-wide state**: Riverpod providers hold the active session, the OAuth token in memory and fetched attachment bytes for two minutes after the fetch starts, and then until no widget watches them (`lib/src/widgets/authed_image.dart:18`)."
+    ],
+    "provenance": "inferred"
+  },
+  "build_variants": [
+    {
+      "name": "instance-address-scheme",
+      "default": "https added when no scheme is typed",
+      "effect": "no effect on claimed properties",
+      "discouraged": false,
+      "provenance": "inferred",
+      "source": "open question Q2"
+    },
+    {
+      "name": "sign-in-method",
+      "default": "OAuth when advertised, otherwise API key",
+      "effect": "no effect on claimed properties",
+      "discouraged": false,
+      "provenance": "inferred",
+      "source": "open question Q1"
+    },
+    {
+      "name": "android-cleartextTrafficPermitted",
+      "default": "true",
+      "effect": "no effect on claimed properties",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": "android/app/src/main/res/xml/network_security_config.xml header comment"
+    },
+    {
+      "name": "android-user-trust-anchors",
+      "default": "user certificates trusted next to system",
+      "effect": "no effect on claimed properties",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": "android/app/src/main/res/xml/network_security_config.xml trust-anchor comment"
+    },
+    {
+      "name": "location-sharing-per-connection",
+      "default": "off",
+      "effect": "preserves location-sharing-opt-in-per-connection",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": "lib/src/location/location_sharing_preference.dart isEnabled doc comment"
+    },
+    {
+      "name": "GEOREPORT_MAP_STYLE",
+      "default": "https://tiles.openfreemap.org/styles/liberty",
+      "effect": "no effect on claimed properties",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": "lib/src/map/map_style.dart mapStyleUrl doc comment"
+    },
+    {
+      "name": "GEOREPORT_UPLOAD_MAX_KB_GEOREPORT_UPLOAD_MAX_DIMENSION",
+      "default": "1536 KB / 2048 px",
+      "effect": "no effect on claimed properties",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": "lib/src/capture/image_shrink.dart uploadMaxKb doc comment"
+    },
+    {
+      "name": "android-release-signing-secrets",
+      "default": "present in the repository",
+      "effect": "narrows release-signer-checked",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": "README.md section Releases"
+    },
+    {
+      "name": "build-mode",
+      "default": "release in the release workflow, debug in CI",
+      "effect": "no effect on claimed properties",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": ".github/workflows/ci.yml build-android comment"
+    },
+    {
+      "name": "web-target",
+      "default": "not built by CI or release",
+      "effect": "no effect on claimed properties",
+      "discouraged": false,
+      "provenance": "documented",
+      "source": "README.md section Development"
+    }
+  ],
+  "adversaries": {
+    "in_scope": [
+      "state-author",
+      "other-app-on-device",
+      "on-path-network-observer",
+      "configured-instance-as-redirector",
+      "pull-request-author"
+    ],
+    "out_of_scope": [
+      "person-holding-unlocked-device",
+      "configured-instance-as-content-source",
+      "release-maintainer-and-repository-writers"
+    ],
+    "provenance": "inferred"
+  },
+  "properties_provided": [
+    {
+      "property": "credentials-in-secure-storage-only",
+      "violation_symptom": "info-leak",
+      "severity_tier": "security",
+      "conditions": "the API key and the OAuth tokens of a connection are kept only in the platform secure storage (lib/src/connections/connection_store.dart:17), under one key per connection; the connection list and every cache file hold no credential.",
+      "provenance": "documented",
+      "source": "lib/src/connections/connection.dart Connection doc comment"
+    },
+    {
+      "property": "oauth-endpoints-same-origin",
+      "violation_symptom": "x-credential-misdirected",
+      "severity_tier": "security",
+      "conditions": "the authorize and token endpoints the probe advertises are used only when they are http or https and have the same scheme, host and port as the instance address; otherwise /oauth/authorize and /oauth/token on that origin are used (lib/src/auth/oauth_config.dart:65); the redirect URI must use the georeport scheme or the built-in default is used (lib/src/auth/oauth_config.dart:45).",
+      "provenance": "documented",
+      "source": "lib/src/auth/oauth_config.dart oauthConfigFor doc comment"
+    },
+    {
+      "property": "oauth-pkce-and-state",
+      "violation_symptom": "x-auth-bypass",
+      "severity_tier": "security",
+      "conditions": "sign-in uses the authorization-code grant with an S256 PKCE challenge over a 64-character verifier from Random.secure (lib/src/auth/pkce.dart:11) and a 128-bit random state that the callback must echo (lib/src/auth/oauth_flow.dart:124); the grant happens in the system browser, so the app never sees the account's sign-in secret (lib/src/auth/oauth_flow.dart:62); a pending sign-in gives up after 5 minutes; refreshes are single-flight and a 401 is retried once after a forced refresh.",
+      "provenance": "documented",
+      "source": "lib/src/auth/oauth_flow.dart OAuthFlow doc comment"
+    },
+    {
+      "property": "api-key-verified-before-save",
+      "violation_symptom": "wrong-output",
+      "severity_tier": "correctness",
+      "conditions": "an API key is saved only after /users/current.json returns a user with a positive id (lib/src/api/gtt_sync_client.dart:280), because the public probe and anonymous contract calls succeed with any key.",
+      "provenance": "documented",
+      "source": "lib/src/api/gtt_sync_client.dart validateAuth doc comment"
+    },
+    {
+      "property": "authenticated-fetch-same-origin",
+      "violation_symptom": "x-credential-misdirected",
+      "severity_tier": "security",
+      "conditions": "attachment and thumbnail fetches with credentials always go to the connection's own instance; an absolute URL from the instance is reduced to its path below the base (lib/src/api/gtt_sync_client.dart:249) before dio joins it to the base URL.",
+      "provenance": "documented",
+      "source": "lib/src/api/gtt_sync_client.dart fetchBytes doc comment"
+    },
+    {
+      "property": "drafts-bound-to-connection",
+      "violation_symptom": "x-cross-instance-disclosure",
+      "severity_tier": "security",
+      "conditions": "every queued draft records the connection it was captured for; the queue processes, retries and shows only the drafts of the active connection (lib/src/capture/queue/upload_queue.dart:44, lib/src/capture/queue/upload_queue.dart:184).",
+      "provenance": "documented",
+      "source": "lib/src/capture/queue/upload_queue.dart retry comment"
+    },
+    {
+      "property": "issue-create-at-most-once",
+      "violation_symptom": "wrong-output",
+      "severity_tier": "correctness",
+      "conditions": "a draft whose create request may have reached the server is checked against the server's list of the user's recent issues before any retry, and an issue id this device already claimed is never adopted again (lib/src/capture/queue/draft_store.dart:151).",
+      "provenance": "documented",
+      "source": "lib/src/capture/queue/queued_draft.dart QueuedDraftState doc comment"
+    },
+    {
+      "property": "outbox-writes-atomic",
+      "violation_symptom": "wrong-output",
+      "severity_tier": "correctness",
+      "conditions": "outbox records and the issues, session and schema caches are written to a sidecar file and renamed into place (lib/src/capture/queue/draft_store.dart:87), so a kill never leaves a truncated record.",
+      "provenance": "documented",
+      "source": "lib/src/capture/queue/draft_store.dart save doc comment"
+    },
+    {
+      "property": "location-sharing-opt-in-per-connection",
+      "violation_symptom": "x-location-disclosure",
+      "severity_tier": "security",
+      "conditions": "the position is published only when the user turned sharing on for the active connection (off by default, lib/src/location/location_sharing_preference.dart:21), only while the app is in the foreground, at most every 2 minutes and only after 50 m of movement (lib/src/features/location/location_sharing.dart:65); after a fix the connection and the opt-in are checked again, so no position goes out after opt-out or to another connection (lib/src/features/location/location_sharing.dart:120). Threshold: one publish per 2 minutes per connection, except the one sent right after turning sharing on.",
+      "provenance": "documented",
+      "source": "lib/src/features/location/location_sharing.dart locationSharingProvider doc comment"
+    },
+    {
+      "property": "share-name-basename-only",
+      "violation_symptom": "x-path-traversal",
+      "severity_tier": "security",
+      "conditions": "the file name another app's content provider reports for a shared image is cut to the part after the last / and \\ and prefixed with a timestamp under cache/shared/ (android/app/src/main/kotlin/org/georeport/MainActivity.kt:84), so it cannot write outside that folder.",
+      "provenance": "documented",
+      "source": "android/app/src/main/kotlin/org/georeport/MainActivity.kt copyToCache comment"
+    },
+    {
+      "property": "forget-connection-clears-local-data",
+      "violation_symptom": "info-leak",
+      "severity_tier": "security",
+      "conditions": "removing a connection revokes its OAuth access token (best effort), deletes its secret, its scope and location choices, its session cache and its issues cache, and a re-authentication that finishes after the removal writes no credentials (lib/src/connections/connection_manager.dart:232, lib/src/connections/connection_manager.dart:251).",
+      "provenance": "documented",
+      "source": "lib/src/issues/issues_cache.dart clear doc comment"
+    },
+    {
+      "property": "no-android-cloud-backup",
+      "violation_symptom": "info-leak",
+      "severity_tier": "security",
+      "conditions": "on Android, cloud backup and device-to-device transfer exclude the root, file, database, shared-preference and external domains, and android:allowBackup is false (android/app/src/main/AndroidManifest.xml:14).",
+      "provenance": "documented",
+      "source": "android/app/src/main/res/xml/data_extraction_rules.xml header comment"
+    },
+    {
+      "property": "signing-secrets-only-in-release-job",
+      "violation_symptom": "info-leak",
+      "severity_tier": "security",
+      "conditions": "the four signing secrets are referenced only by the Android job of the release workflow, which runs on a v*.*.* tag push or a manual dispatch; CI on pull requests runs with contents: read and no secrets (.github/workflows/ci.yml:9), and the dispatch input reaches the script through the environment, never as script text (the secret values themselves are interpolated into a heredoc, see Q21).",
+      "provenance": "documented",
+      "source": ".github/workflows/release.yml version step comment"
+    },
+    {
+      "property": "release-signer-checked",
+      "violation_symptom": "wrong-output",
+      "severity_tier": "correctness",
+      "conditions": "the release job reads the signer back out of the APK and fails when the keystore secrets are set but the APK is debug-signed; with no secrets it warns. A tag release publishes only after both build jobs pass; a manual run never publishes.",
+      "provenance": "documented",
+      "source": ".github/workflows/release.yml signer check comment"
+    }
+  ],
+  "properties_not_provided": [
+    {
+      "property": "transport-security-enforced",
+      "reason": "Refusal of http instance addresses, or any upgrade of them. Credentials and data go in clear text to an http instance. Boundary: connection-onboarding, oauth-signin, gtt-sync-client; stated limit: http is accepted on purpose for LAN instances and Android allows cleartext",
+      "false_friend": false,
+      "provenance": "documented",
+      "source": "android/app/src/main/res/xml/network_security_config.xml header comment"
+    },
+    {
+      "property": "user-installed-ca-excluded",
+      "reason": "Distrust of certificate authorities the user or a device manager installed. Android release builds trust them. Boundary: gtt-sync-client, oauth-signin; stated limit",
+      "false_friend": false,
+      "provenance": "documented",
+      "source": "android/app/src/main/res/xml/network_security_config.xml trust-anchor comment"
+    },
+    {
+      "property": "certificate-pinning",
+      "reason": "Pinning of the instance's certificate or key. Boundary: gtt-sync-client, oauth-signin; absence-based",
+      "false_friend": false,
+      "provenance": "inferred",
+      "source": "open question Q2"
+    },
+    {
+      "property": "server-content-trust",
+      "reason": "Protection against a configured instance that serves misleading issues, schemas, styling or account data. Content is checked for shape only. Boundary: gtt-sync-client, content-rendering, capture-outbox; absence-based; the styling endpoint is stated to be \"optional decoration\"",
+      "false_friend": false,
+      "provenance": "inferred",
+      "source": "open question Q5"
+    },
+    {
+      "property": "api-key-confined-across-redirects",
+      "reason": "A guarantee that the X-Redmine-API-Key header is not sent along a redirect to another origin. Dart's HTTP client drops only standard credential headers on such a redirect. Boundary: gtt-sync-client; absence-based; open as Q13",
+      "false_friend": false,
+      "provenance": "inferred",
+      "source": "open question Q13"
+    },
+    {
+      "property": "oauth-callback-authenticity",
+      "reason": "Exclusive ownership of the georeport:// scheme. Any app can register it or open a callback link; PKCE and state protect the grant, but a forged link can end a pending sign-in or show attacker-chosen error text, which is read before state is checked. Boundary: oauth-signin; absence-based",
+      "false_friend": true,
+      "provenance": "inferred",
+      "source": "open question Q9"
+    },
+    {
+      "property": "refresh-token-revocation",
+      "reason": "Revocation of the refresh token, or a retry of a failed revocation. Removing a connection posts the access token to the revoke endpoint once and ignores failures. Boundary: oauth-signin, credential-storage; stated limit",
+      "false_friend": false,
+      "provenance": "documented",
+      "source": "lib/src/connections/connection_manager.dart _revokeBestEffort doc comment"
+    },
+    {
+      "property": "remote-markdown-images-blocked",
+      "reason": "Blocking of images named in Markdown issue text. The default image builder loads http(s) images from any host without credentials and renders other schemes as local files. Boundary: content-rendering; absence-based",
+      "false_friend": false,
+      "provenance": "inferred",
+      "source": "open question Q7"
+    },
+    {
+      "property": "exif-stripping",
+      "reason": "Removal of EXIF from uploaded photos. GPS, time and camera data are kept on purpose. Boundary: capture-outbox, share-intake; stated",
+      "false_friend": false,
+      "provenance": "documented",
+      "source": "lib/src/capture/image_shrink.dart shrinkForUpload doc comment"
+    },
+    {
+      "property": "share-source-restricted",
+      "reason": "A check of where shared images come from. Any app can share; the URI scheme is not checked, so a file:// URI is read with the app's own permissions; copies under cache/shared/ are not deleted by the app. Boundary: share-intake; absence-based",
+      "false_friend": false,
+      "provenance": "inferred",
+      "source": "open question Q8"
+    },
+    {
+      "property": "on-device-encryption",
+      "reason": "Encryption of caches, outbox files and preferences beyond the platform's own file protection. Boundary: on-device-data, capture-outbox; stated for the session cache (\"None of it is secret\"), absence-based for the rest",
+      "false_friend": false,
+      "provenance": "documented",
+      "source": "lib/src/connections/connection_meta_cache.dart ConnectionMetaCache doc comment"
+    },
+    {
+      "property": "ios-backup-exclusion",
+      "reason": "Exclusion of the outbox and caches from iOS device backups. Boundary: on-device-data; absence-based",
+      "false_friend": false,
+      "provenance": "inferred",
+      "source": "open question Q15"
+    },
+    {
+      "property": "response-size-limit",
+      "reason": "A limit on the size of responses, SVG icons, Markdown or geometry from the instance. Boundary: connection-onboarding, gtt-sync-client, content-rendering; absence-based",
+      "false_friend": false,
+      "provenance": "inferred",
+      "source": "open question Q11"
+    },
+    {
+      "property": "log-confidentiality",
+      "reason": "Silence of release builds in the system log. Error texts and instance addresses are printed. Boundary: gtt-sync-client, credential-storage; absence-based",
+      "false_friend": false,
+      "provenance": "inferred",
+      "source": "open question Q17"
+    },
+    {
+      "property": "third-party-location-privacy",
+      "reason": "Hiding the viewed map area from the basemap provider, or an issue's coordinate from the maps app the user hands it to. Boundary: content-rendering; stated: the style is a third-party default",
+      "false_friend": false,
+      "provenance": "documented",
+      "source": "lib/src/map/map_style.dart mapStyleUrl doc comment"
+    },
+    {
+      "property": "release-authenticity",
+      "reason": "Proof that a downloaded APK came from this repository beyond the Android signing certificate, which is an anchor only for builds the maintainers state are release-signed (v0.1.0 shipped debug-signed, per the release workflow). SHA256SUMS is made by the same job, there is no build attestation, the iOS archive is unsigned, and no branch or tag rule protects releases. Boundary: release-pipeline; stated for the checksums and the iOS archive, absence-based for the rules",
+      "false_friend": true,
+      "provenance": "documented",
+      "source": "README.md section Releases"
+    }
+  ],
+  "attack_classes": [
+    "learn-network-address-or-read-receipt",
+    "mislead-with-crafted-text",
+    "exhaust-app-with-large-content",
+    "read-private-files-via-share-target",
+    "end-or-confuse-pending-sign-in",
+    "plant-images-in-a-report",
+    "steal-api-keys-and-tokens",
+    "read-or-alter-issues-and-positions",
+    "move-credentials-or-grant-to-another-origin",
+    "read-signing-secrets",
+    "publish-a-release"
+  ],
+  "downstream_responsibilities": [
+    "Enter only an instance address you trust, over https",
+    "Prefer OAuth sign-in and avoid administrator API keys on phones",
+    "Keep the device locked and encrypted",
+    "Check the location and photos before submitting",
+    "Share into Georeport only images you meant to report",
+    "Turn location sharing on only for an instance that should see your position",
+    "Remove connections and discard outbox drafts before handing the device on",
+    "Serve the instance over https and make it answer API requests without cross-origin redirects",
+    "Treat instance text as untrusted where you copy it out of the app",
+    "Treat photo attachments and shared positions as location data",
+    "Keep the Android upload key outside the repository",
+    "Protect main and release tags with a repository ruleset",
+    "Tell users to check the signing certificate"
+  ],
+  "known_misuse": [
+    {
+      "pattern": "Connecting to an http instance over a public network",
+      "why_unsafe": "**Connecting to an `http` instance over a public network.** Looks like it works the same; it hands the API key or token to anyone on the path. Instead: `https`.",
+      "instead": "https"
+    },
+    {
+      "pattern": "Using an administrator's API key in the app",
+      "why_unsafe": "**Using an administrator's API key in the app.** Looks like the quickest way to see everything; a lost phone or a leaked cache file then exposes an administrator account. Instead: OAuth with a normal account.",
+      "instead": "OAuth with a normal account"
+    },
+    {
+      "pattern": "Installing a debug-signed APK from somewhere other than the release page",
+      "why_unsafe": "**Installing a debug-signed APK from somewhere other than the release page.** Looks like the same app; the debug key is public, so anyone can sign a modified build with it. Instead: a release-signed build from the release page.",
+      "instead": "a release-signed build from the release page"
+    },
+    {
+      "pattern": "Trusting SHA256SUMS as proof of origin",
+      "why_unsafe": "**Trusting `SHA256SUMS` as proof of origin.** Looks like verification; it only shows the files match each other. Instead: check the signer certificate.",
+      "instead": "check the signer certificate"
+    },
+    {
+      "pattern": "Leaving location sharing on for an instance you no longer work for",
+      "why_unsafe": "**Leaving location sharing on for an instance you no longer work for.** Looks harmless; that instance keeps receiving your position whenever the app is open. Instead: turn it off or remove the connection.",
+      "instead": "turn it off or remove the connection"
+    },
+    {
+      "pattern": "Using the web build against real data",
+      "why_unsafe": "**Using the web build against real data.** Looks like a convenient way to test; it needs CORS changes on the server and is not a supported product. Instead: a phone or a simulator.",
+      "instead": "a phone or a simulator"
+    }
+  ],
+  "known_non_findings": [
+    {
+      "reported_as": "\"cleartext traffic permitted\" against network_security_config.xml",
+      "why_safe": "Covers gtt-sync-client; symptom 'cleartext-transmission'. Exact-match conditions (§1.15): the report shows only the setting, not a path that sends credentials over `http` to an `https` address.",
+      "cites": "properties_not_provided[0]",
+      "suppression": "the report shows only the setting, not a path that sends credentials over http to an https address"
+    },
+    {
+      "reported_as": "\"app trusts user-installed certificates\"",
+      "why_safe": "Covers gtt-sync-client; symptom 'improper-certificate-validation'. Exact-match conditions (§1.15): the report shows only the `<certificates src=\"user\"/>` anchor and no bypass of system validation.",
+      "cites": "properties_not_provided[1]",
+      "suppression": "the report shows only the <certificates src=\"user\"/> anchor and no bypass of system validation"
+    },
+    {
+      "reported_as": "\"release build type falls back to the debug signing config\" in android/app/build.gradle.kts",
+      "why_safe": "Covers release-pipeline; symptom 'weak-signing'. Exact-match conditions (§1.15): the release job ran with the keystore secrets set and the signer check passed, or the build was a tester build without them.",
+      "cites": "properties_provided[13]",
+      "suppression": "the release job ran with the keystore secrets set and the signer check passed, or the build was a tester build without them"
+    },
+    {
+      "reported_as": "\"dart:math Random used for security values\" against pkce.dart or oauth_flow.dart",
+      "why_safe": "Covers oauth-signin; symptom 'weak-randomness'. Exact-match conditions (§1.15): the values come from `Random.secure()`.",
+      "cites": "properties_provided[2]",
+      "suppression": "the values come from Random.secure()"
+    }
+  ],
+  "dispositions": [
+    "valid",
+    "valid_hardening",
+    "out_of_model_trusted_input",
+    "out_of_model_adversary",
+    "out_of_model_unsupported_component",
+    "out_of_model_non_default_build",
+    "by_design_disclaimed",
+    "known_non_finding",
+    "model_gap"
+  ],
+  "open_questions": [
+    {
+      "claim": "Q1: Is the intended use \"field workers of an organisation that runs its own GTT-Redmine instance with `redmine_gtt_sync`, installing the app from a GitHub Release today and a store later\", with the user trusted for their own session, the platform trusted for its sandbox and browser, and other apps on the device untrusted?",
+      "field": "description",
+      "proposed": "yes. OAuth is the preferred sign-in; an API key is supported, and an administrator's key on a phone is a misuse. A person with the unlocked device, root malware and the release maintainer are out of scope."
+    },
+    {
+      "claim": "Q2: Are `http` instance addresses and the Android cleartext and user-CA settings supported only for instances on a network the user controls, and is the absence of an iOS App Transport Security exception intended (so `http` instances do not work on iOS)?",
+      "field": "environment",
+      "proposed": "yes to both; no certificate pinning is offered, because the app connects to whichever instance the user names."
+    },
+    {
+      "claim": "Q3: Is the §1.5 side-effects inventory complete for the app's own code: no child processes or dynamic code, the listed network destinations and file locations, and no other callbacks into app code?",
+      "field": "environment",
+      "proposed": "yes, with the caveat that the plugins in §1.9 may do more on the app's behalf."
+    },
+    {
+      "claim": "Q4: There is no `SECURITY.md` in this repository; the organisation's default one names an e-mail contact, and private vulnerability reporting is enabled here. Should this repository get its own `SECURITY.md` that points to private vulnerability reporting and links this model, once this wave is answered?",
+      "field": "§1.1",
+      "proposed": "yes; the organisation's shared security workflows stay outside the model."
+    },
+    {
+      "claim": "Q5: Is the configured instance trusted for content (issues, schemas, styling, account data) but not trusted to move the user's credentials or OAuth grant to another origin, so that content reports route `BY-DESIGN` and credential-moving reports route `VALID`?",
+      "field": "description",
+      "proposed": "yes, the split as written in §1.2 and §1.10; the instance is the user's own choice and the app is not a browser for untrusted sites."
+    },
+    {
+      "claim": "Q6: Are other accounts on the same instance (state authors) an in-scope adversary whose text the app renders as untrusted plain text or Markdown without HTML, and whose content the organisation must also treat as untrusted when it copies it out?",
+      "field": "description",
+      "proposed": "yes; the app opens no links from issue text and renders no HTML."
+    },
+    {
+      "claim": "Q7: Images named in Markdown issue text are loaded by the Markdown package's default image builder, from any host and, for other schemes, as local files. Keep this disclaimed, or claim that issue text loads no remote content?",
+      "field": "entry_points",
+      "proposed": "keep it disclaimed for now and file a hardening issue (a custom image builder that loads only same-origin images through the authenticated client); then claim it."
+    },
+    {
+      "claim": "Q8: The share target accepts any URI the content resolver can open, including `file://` URIs that are read with the app's own permissions, and never deletes the copies. Claim that only `content://` URIs are accepted and copies are cleaned up, or keep it disclaimed?",
+      "field": "entry_points",
+      "proposed": "claim it after a fix (accept `content://` only, delete copies once the capture is saved or discarded); disclaimed until then."
+    },
+    {
+      "claim": "Q9: A forged `georeport://oauth/callback` link can end a pending sign-in, and its `error_description` is shown before `state` is checked. Is that an accepted limit of custom-scheme redirects, with PKCE and `state` as the guard?",
+      "field": "properties_not_provided",
+      "proposed": "yes, disclaimed; checking `state` before showing any error text is a hardening candidate."
+    },
+    {
+      "claim": "Q10: Photos are uploaded with their EXIF on purpose. Is that the stated contract, with the user and the organisation responsible for treating attachments as location data?",
+      "field": "properties_not_provided",
+      "proposed": "yes; the location is what the report needs."
+    },
+    {
+      "claim": "Q11: The app sets no size limit on responses, SVG icons, Markdown or geometry from the instance; time-outs bound waiting only. Is a large response from the configured instance a correctness matter, not a vulnerability?",
+      "field": "entry_points",
+      "proposed": "yes, disclaimed as correctness-only, because only the trusted instance can send it."
+    },
+    {
+      "claim": "Q12: The offline session cache stores the `/users/current.json` payload verbatim, which includes the user's API key for API-key sessions on stock Redmine (and for administrators under OAuth). Is `credentials-in-secure-storage-only` the intended guarantee, so that this is a defect to fix rather than a disclaimer?",
+      "field": "properties_provided",
+      "proposed": "yes, a defect; keep only the fields the app uses."
+    },
+    {
+      "claim": "Q13: dio follows redirects, and Dart's HTTP client keeps custom headers such as `X-Redmine-API-Key` on a redirect to another origin (it drops only `Authorization`, cookies and similar). Claim that credentials never leave the connection's origin, and fix the client, or disclaim it?",
+      "field": "entry_points",
+      "proposed": "claim it and fix it (refuse cross-origin redirects, or strip the key); until then the matrix row stays unresolved."
+    },
+    {
+      "claim": "Q14: Removing a connection leaves its outbox drafts and photos and its schema cache on the device, and a token refresh in flight during the removal can write its secret back. Is `forget-connection-clears-local-data` meant to cover them?",
+      "field": "properties_provided",
+      "proposed": "yes, a defect; until it is fixed, users should discard drafts before removing a connection."
+    },
+    {
+      "claim": "Q15: On iOS the documents directory, where the outbox and caches live, is included in device backups unless excluded. Disclaim that, or exclude it?",
+      "field": "environment",
+      "proposed": "disclaim it until iOS distribution exists; exclude the outbox and caches before an App Store release."
+    },
+    {
+      "claim": "Q16: Are caches, outbox files and preferences protected only by the platform sandbox and the device's own encryption, with the user responsible for locking the device?",
+      "field": "environment",
+      "proposed": "yes, disclaimed; no app-level encryption."
+    },
+    {
+      "claim": "Q17: Release builds print instance addresses, connection labels and error texts to the system log through `debugPrint`, and never a credential. Is that acceptable?",
+      "field": "environment",
+      "proposed": "yes, disclaimed as correctness-only; a credential in a log line would be `VALID` under `credentials-in-secure-storage-only`."
+    },
+    {
+      "claim": "Q18: Removing a connection revokes only the access token, once and best effort, and relies on the server (Doorkeeper) to make the refresh token unusable with it. Is that the intended contract?",
+      "field": "properties_not_provided",
+      "proposed": "yes, disclaimed; the server model owns what a revoked access token does to its refresh token."
+    },
+    {
+      "claim": "Q19: `main` has no branch protection and there is no ruleset for `main` or for `v*.*.*` tags (read from the GitHub API on 2026-12-16), so any repository writer can push a tag that builds and publishes signed artifacts. Are repository writers trusted, and is a ruleset an operator setting rather than model content?",
+      "field": "description",
+      "proposed": "yes to both; adding a ruleset that requires pull requests on `main` and restricts tag creation is a candidate issue."
+    },
+    {
+      "claim": "Q20: The Android upload key is kept outside the repository (in a password manager) and only in repository secrets for CI; `SHA256SUMS` is for corruption, not origin; the iOS archive is not distributed. Is that the release contract?",
+      "field": "out_of_scope",
+      "proposed": "yes; users verify the signer certificate, and store releases will add store signing on top."
+    },
+    {
+      "claim": "Q21: The release job writes the signing secrets into `key.properties` through an unquoted heredoc, so a secret value containing `$` or a backtick would be expanded by the shell. Is that a correctness matter for the maintainer, not a vulnerability?",
+      "field": "entry_points",
+      "proposed": "yes; it needs control of the secrets, which only repository administrators have. A hardening candidate in the notes."
+    },
+    {
+      "claim": "Q22: Is the model bound to a commit on `main` and re-run at each release tag, at a §1.16 trigger and at a plugin upgrade, with triage policy `strict`, and is the `redmine_gtt_sync` model the related model for everything the server decides?",
+      "field": "§1.1",
+      "proposed": "yes."
+    },
+    {
+      "claim": "Q23: Are the web target and `tool/live_check.dart` unsupported components, so that reports needing them route `OUT-OF-MODEL: unsupported-component`?",
+      "field": "out_of_scope",
+      "proposed": "yes; the web target is for development only."
+    },
+    {
+      "claim": "Q24: The default basemap is a third-party service that sees every viewed map area, and the directions hand-off gives one issue coordinate to Apple or Google. Is that an accepted, stated disclosure, with `GEOREPORT_MAP_STYLE` as the way to self-host?",
+      "field": "build_variants",
+      "proposed": "yes, disclaimed."
+    }
+  ]
+}
