@@ -1,9 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/models/project_schema.dart';
+import '../../capture/schema_cache.dart';
 import '../../connections/active_client.dart';
+import '../../connections/connection_gate.dart';
 import '../../connections/connection_manager.dart';
-import 'schema_cache.dart';
 
 /// The editing schema for one project, driving the create form. Successful
 /// fetches refresh the on-disk cache; in a dead spot the last-known schema
@@ -36,7 +37,12 @@ final projectSchemaProvider = FutureProvider.autoDispose
           return await fromCache() ?? schema;
         }
         if (connectionId != null) {
-          await cache.write(connectionId, projectId, json);
+          await ref
+              .read(connectionGateProvider)
+              .write(
+                connectionId,
+                () => cache.write(connectionId, projectId, json),
+              );
         }
         return schema;
         // The fallback must also cover parse failures on an unexpected

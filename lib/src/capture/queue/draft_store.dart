@@ -3,8 +3,17 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../storage/documents.dart';
 import '../issue_draft.dart';
 import 'queued_draft.dart';
+
+/// The on-disk outbox in the app documents directory.
+final draftStoreProvider = FutureProvider<DraftStore>((ref) async {
+  final documents = await ref.watch(documentsDirectoryProvider.future);
+  return DraftStore(Directory('${documents.path}/outbox'));
+});
 
 /// Filesystem persistence for the outbox: one `<id>.json` per queued draft
 /// next to a `<id>/` directory holding its photo files. Everything survives
@@ -128,6 +137,15 @@ class DraftStore {
     final photos = _photoDir(id);
     if (photos.existsSync()) {
       await photos.delete(recursive: true);
+    }
+  }
+
+  /// Drops every entry of a connection, photos included.
+  Future<void> removeFor(String connectionId) async {
+    for (final draft in await list()) {
+      if (draft.connectionId == connectionId) {
+        await remove(draft.id);
+      }
     }
   }
 

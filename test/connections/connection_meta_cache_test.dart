@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -62,7 +63,7 @@ void main() {
         'c1',
         capabilities: Capabilities.fromJson(const {'plugin': 'x'}),
         styleSettings: const GttStyleSettings(),
-        // The parser fallback: no usable identity, empty raw payload.
+        // The parser fallback: no usable identity.
         currentUser: CurrentUser.fromJson(const {}),
       );
       final meta = await cache.load('c1');
@@ -70,11 +71,75 @@ void main() {
       expect(meta!.currentUser, isNull);
     });
 
+    test('never writes the API key the account payload carries', () async {
+      await cache.save(
+        'c1',
+        capabilities: Capabilities.fromJson(const {'plugin': 'x'}),
+        styleSettings: const GttStyleSettings(),
+        currentUser: CurrentUser.fromJson(const {
+          'user': {
+            'id': 7,
+            'firstname': 'Aoi',
+            'lastname': 'Mori',
+            'mail': 'aoi@example.org',
+            'api_key': 'secret-key',
+          },
+        }),
+      );
+
+      final written = await File('${temp.path}/connection-meta-c1.json')
+          .readAsString();
+      expect(written, isNot(contains('secret-key')));
+      expect(written, isNot(contains('aoi@example.org')));
+      final user = (await cache.load('c1'))?.currentUser;
+      expect(user?.id, 7);
+      expect(user?.displayName, 'Aoi Mori');
+    });
+
+    test('drops the API key from snapshots of an older version', () async {
+      File file(String name) => File('${temp.path}/$name');
+      await file('connection-meta-old.json').writeAsString(
+        jsonEncode({
+          'version': 1,
+          'capabilities': {
+            'plugin': 'redmine_gtt_sync',
+            'redmine': {'version': '7.0.0'},
+          },
+          'style': <String, dynamic>{},
+          'user': {
+            'user': {
+              'id': 7,
+              'firstname': 'Aoi',
+              'lastname': 'Mori',
+              'api_key': 'secret-key',
+            },
+          },
+        }),
+      );
+      await file('connection-meta-broken.json').writeAsString('secret-key {');
+      await file('connection-meta-x.json.tmp').writeAsString('secret-key');
+      await file('timers.json').writeAsString('[]');
+
+      await cache.dropStoredKeys();
+
+      final left = temp.listSync().whereType<File>().toList();
+      expect(
+        left.map((f) => f.uri.pathSegments.last),
+        unorderedEquals(['connection-meta-old.json', 'timers.json']),
+      );
+      for (final kept in left) {
+        expect(kept.readAsStringSync(), isNot(contains('secret-key')));
+      }
+      final meta = await cache.load('old');
+      expect(meta?.capabilities.redmineVersion, '7.0.0');
+      expect(meta?.currentUser?.displayName, 'Aoi Mori');
+    });
+
     test(
       'a malformed shape loads as null instead of failing the resume',
       () async {
         await File('${temp.path}/connection-meta-c1.json')
-            .writeAsString('{"version": 1, "capabilities": [1, 2]}');
+            .writeAsString('{"version": 2, "capabilities": [1, 2]}');
         expect(await cache.load('c1'), isNull);
       },
     );
@@ -126,56 +191,6 @@ void main() {
         isFalse,
       );
       expect(isUnreachableError(StateError('no credentials')), isFalse);
-    });
-  });
-
-  group('mayWriteConnectionMeta', () {
-    test('writes for a connection that is still saved', () {
-      expect(
-        mayWriteConnectionMeta(
-          connectionId: 'a',
-          savedIds: const ['a', 'b'],
-          isNewConnection: false,
-        ),
-        isTrue,
-      );
-    });
-
-    test('skips a connection removed while its metadata was fetched', () {
-      expect(
-        mayWriteConnectionMeta(
-          connectionId: 'a',
-          savedIds: const ['b'],
-          isNewConnection: false,
-        ),
-        isFalse,
-      );
-    });
-
-    test('writes for a new connection, which is not saved yet', () {
-      // Regression: a first connection is committed only after its metadata
-      // is fetched, so it is absent from the saved list at this point. It
-      // used to be skipped, leaving a fresh install with no snapshot to
-      // resume from offline.
-      expect(
-        mayWriteConnectionMeta(
-          connectionId: 'a',
-          savedIds: const <String>[],
-          isNewConnection: true,
-        ),
-        isTrue,
-      );
-    });
-
-    test('writes while the saved list is still loading', () {
-      expect(
-        mayWriteConnectionMeta(
-          connectionId: 'a',
-          savedIds: null,
-          isNewConnection: false,
-        ),
-        isTrue,
-      );
     });
   });
 }

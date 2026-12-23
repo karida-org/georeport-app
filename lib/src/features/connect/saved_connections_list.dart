@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../capture/queue/upload_queue.dart';
 import '../../connections/connection.dart';
 import '../../connections/connection_manager.dart';
+import '../../time/timers_notifier.dart';
 
 enum _ConnectionAction { rename, reauthenticate, remove }
 
@@ -141,11 +143,23 @@ class _ConnectionTile extends ConsumerWidget {
 
   Future<void> _remove(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final manager = ref.read(connectionManagerProvider.notifier);
+    final (:reports, :timers) = await _unfinishedWork(ref);
+    if (!context.mounted) {
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l10n.connectRemoveTitle),
-        content: Text(l10n.connectRemoveMessage(connection.label)),
+        content: Text(
+          [
+            l10n.connectRemoveMessage(connection.label),
+            if (reports > 0) l10n.connectRemoveReports(reports),
+            if (timers > 0) l10n.connectRemoveTimers(timers),
+          ].join('\n\n'),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -158,8 +172,37 @@ class _ConnectionTile extends ConsumerWidget {
         ],
       ),
     );
-    if (confirmed ?? false) {
-      await ref.read(connectionManagerProvider.notifier).remove(connection.id);
+    if (!(confirmed ?? false)) {
+      return;
+    }
+    try {
+      if (!await manager.remove(connection.id)) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(l10n.connectRemoveIncomplete)),
+        );
+      }
+      // Storage that refuses to be written: nothing was removed.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.connectRemoveFailed('$error'))),
+      );
+    }
+  }
+
+  /// What would be lost with the connection. A store that cannot be read
+  /// must not stand in the way of removing it.
+  Future<({int reports, int timers})> _unfinishedWork(WidgetRef ref) async {
+    try {
+      final drafts = await ref.read(uploadQueueProvider.future);
+      final timers = await ref.read(timersProvider.future);
+      return (
+        reports: drafts.where((d) => d.connectionId == connection.id).length,
+        timers: timers.where((t) => t.connectionId == connection.id).length,
+      );
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
+      return (reports: 0, timers: 0);
     }
   }
 }

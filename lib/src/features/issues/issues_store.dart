@@ -3,18 +3,18 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../../api/gtt_sync_client.dart';
 import '../../api/models/bundle.dart';
 import '../../api/models/changes_page.dart';
 import '../../capture/queue/draft_submitted_signal.dart';
 import '../../connections/active_client.dart';
-import '../../connections/connection_manager.dart';
+import '../../connections/connection_gate.dart';
 import '../../issues/issues_cache.dart';
 import '../../issues/issues_state.dart';
 import '../../issues/sync_status.dart';
 import '../../net/connectivity.dart';
+import '../../storage/documents.dart';
 
 /// The on-disk cache for the active connection's issues; null while nothing
 /// is connected. One file per connection, so switching instances never
@@ -22,15 +22,11 @@ import '../../net/connectivity.dart';
 final issuesCacheProvider = FutureProvider.autoDispose<IssuesCache?>((
   ref,
 ) async {
-  final connectionId = ref.watch(
-    connectionManagerProvider.select(
-      (state) => state.value?.active?.connection.id,
-    ),
-  );
+  final connectionId = ref.watch(activeConnectionIdProvider);
   if (connectionId == null) {
     return null;
   }
-  final documents = await getApplicationDocumentsDirectory();
+  final documents = await ref.watch(documentsDirectoryProvider.future);
   return IssuesCache(IssuesCache.fileFor(documents, connectionId));
 });
 
@@ -49,12 +45,16 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
 
   bool _refreshing = false;
 
+  late ConnectionGate _gate;
+
   /// Captured at build time: every later write goes to THIS connection's
   /// file, even if the active connection changes mid-request.
   IssuesCache? _cache;
+  String? _connectionId;
 
   @override
   Future<IssuesState> build() async {
+    _gate = ref.watch(connectionGateProvider);
     final timer = Timer.periodic(autoRefreshInterval, (_) => _autoRefresh());
     // Coming back to the app is the moment fresh data matters most.
     final lifecycle = AppLifecycleListener(onResume: _autoRefresh);
@@ -73,6 +73,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     // and the store decides for itself to reload.
     ref.watch(draftSubmittedProvider);
     final client = ref.watch(activeClientProvider);
+    _connectionId = ref.watch(activeConnectionIdProvider);
     final cache = _cache = await ref.watch(issuesCacheProvider.future);
 
     // Cache first: a restart — online or offline — starts from the last
@@ -176,8 +177,16 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
   /// sync (the next one retries anyway). Writes go through the cache
   /// captured at build time, so they stay bound to their connection.
   Future<void> _persist(IssuesState state) async {
+    final cache = _cache;
+    final connectionId = _connectionId;
+    if (cache == null || connectionId == null) {
+      return;
+    }
     try {
-      await _cache?.save(state, syncedAt: DateTime.now());
+      await _gate.write(
+        connectionId,
+        () => cache.save(state, syncedAt: DateTime.now()),
+      );
     } on Exception catch (error) {
       debugPrint('Issues cache write failed (ignored): $error');
     }

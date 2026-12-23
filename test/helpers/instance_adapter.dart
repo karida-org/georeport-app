@@ -1,0 +1,56 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+
+/// A small Redmine: answers what a session asks for while it opens. Unlike a
+/// scripted adapter it answers by path, for tests that run several sessions.
+class InstanceAdapter implements HttpClientAdapter {
+  /// Paths answered with a 500.
+  final failing = <String>{};
+
+  /// Holds back every answer until it completes.
+  Future<void>? hold;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    await hold;
+    final path = options.uri.path;
+    if (failing.contains(path)) {
+      return _json(500, const {});
+    }
+    return switch (path) {
+      '/gtt_sync/capabilities' => _json(200, const {
+        'plugin': 'redmine_gtt_sync',
+        'redmine': {'version': '7.0.0'},
+      }),
+      // As Redmine does, with the key the caller signed in with.
+      '/users/current.json' => _json(200, {
+        'user': {
+          'id': 5,
+          'firstname': 'Aoi',
+          'lastname': 'Mori',
+          'api_key': options.headers['X-Redmine-API-Key'],
+        },
+      }),
+      '/gtt/settings.json' => _json(200, const {}),
+      _ => throw const SocketException('not part of this test'),
+    };
+  }
+
+  ResponseBody _json(int status, Object body) => ResponseBody.fromString(
+    jsonEncode(body),
+    status,
+    headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    },
+  );
+
+  @override
+  void close({bool force = false}) {}
+}

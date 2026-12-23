@@ -22,16 +22,19 @@ class ConnectionMeta {
   final CurrentUser? currentUser;
 }
 
-/// Per-connection session metadata on disk (server payloads verbatim,
-/// re-parsed on load), written after every successful activation and read
-/// when the instance cannot be reached. None of it is secret — credentials
-/// stay in the platform secure storage.
+/// Per-connection session metadata on disk, written after every successful
+/// activation and read when the instance cannot be reached. Capabilities and
+/// styling are the server's payloads, re-parsed on load. Of the account only
+/// its id and name are kept: the server's answer carries the API key, and
+/// credentials belong in the platform secure storage alone.
 class ConnectionMetaCache {
   ConnectionMetaCache(this._directory);
 
   final Directory _directory;
 
-  static const _version = 1;
+  /// Version 1 held the account payload as the server sent it, API key
+  /// included; see [dropStoredKeys].
+  static const _version = 2;
 
   File _file(String connectionId) =>
       File('${_directory.path}/connection-meta-$connectionId.json');
@@ -49,9 +52,9 @@ class ConnectionMetaCache {
         'version': _version,
         'capabilities': capabilities.raw,
         'style': styleSettings.raw,
-        // A fallback identity (empty raw payload) is not worth caching.
-        if (currentUser != null && currentUser.raw.isNotEmpty)
-          'user': currentUser.raw,
+        // A fallback identity (no name) is not worth caching.
+        if (currentUser != null && currentUser.displayName.isNotEmpty)
+          'user': currentUser.toCacheJson(),
       }),
       flush: true,
     );
@@ -102,15 +105,56 @@ class ConnectionMetaCache {
   /// Removes the snapshot and any leftover sidecar from an interrupted
   /// write: forgetting must leave no session metadata behind.
   Future<void> clear(String connectionId) async {
-    try {
-      final file = _file(connectionId);
-      for (final target in [file, File('${file.path}.tmp')]) {
-        if (await target.exists()) {
-          await target.delete();
-        }
+    final file = _file(connectionId);
+    for (final target in [file, File('${file.path}.tmp')]) {
+      if (await target.exists()) {
+        await target.delete();
       }
-    } on Exception catch (error) {
-      debugPrint('Connection meta cache cleanup failed (ignored): $error');
+    }
+  }
+
+  /// Rewrites the snapshots of older versions without the API key they hold,
+  /// for every connection there ever was: an old removal may have left one
+  /// behind. What cannot be read is deleted. Run it at startup, before
+  /// anything is saved.
+  Future<void> dropStoredKeys() async {
+    if (!await _directory.exists()) {
+      return;
+    }
+    await for (final entity in _directory.list()) {
+      final name = entity.uri.pathSegments.last;
+      if (entity is! File || !name.startsWith('connection-meta-')) {
+        continue;
+      }
+      if (name.endsWith('.json')) {
+        await _dropStoredKey(entity);
+      } else {
+        await entity.delete();
+      }
+    }
+  }
+
+  Future<void> _dropStoredKey(File file) async {
+    try {
+      final json =
+          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      if (json['version'] == _version) {
+        return;
+      }
+      final user = json['user'];
+      if (json['version'] == 1 && user is Map<String, dynamic>) {
+        json['user'] = CurrentUser.fromJson(user).toCacheJson();
+      } else {
+        json.remove('user');
+      }
+      json['version'] = _version;
+      final sidecar = File('${file.path}.tmp');
+      await sidecar.writeAsString(jsonEncode(json), flush: true);
+      await sidecar.rename(file.path);
+      // Malformed shapes throw TypeError from the casts.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
+      await file.delete();
     }
   }
 }
@@ -130,32 +174,4 @@ bool isUnreachableError(Object error) {
     };
   }
   return error is SocketException;
-}
-
-/// Whether the snapshot for [connectionId] may still be written, given the
-/// connection ids currently saved.
-///
-/// Fetching the metadata takes a round trip, and the user can remove the
-/// connection while that is in flight. Writing afterwards would leave a
-/// snapshot behind for a connection that no longer exists, so a connection
-/// that has disappeared from [savedIds] is skipped.
-///
-/// A connection being added for the first time is the opposite case: it is
-/// not in [savedIds] yet, because it is saved only after its metadata has
-/// been fetched. It also cannot have been removed, since the user has never
-/// seen it. Pass [isNewConnection] so the very first session on a fresh
-/// install still gets a snapshot; that is the session most likely to be
-/// reopened without a network.
-///
-/// [savedIds] is null while the saved list is still loading, when no removal
-/// can have happened yet.
-bool mayWriteConnectionMeta({
-  required String connectionId,
-  required Iterable<String>? savedIds,
-  required bool isNewConnection,
-}) {
-  if (isNewConnection || savedIds == null) {
-    return true;
-  }
-  return savedIds.contains(connectionId);
 }
