@@ -141,6 +141,7 @@ void main() {
     await container
         .read(locationSharingPreferenceProvider)
         .setEnabled(id, enabled: true);
+    await (await container.read(draftStoreProvider.future)).claimIssue(id, 9);
   }
 
   /// Every file and stored value that still mentions [id].
@@ -218,6 +219,23 @@ void main() {
     expect(tracesOf(id), isEmpty);
   });
 
+  test('an http address is saved as the https one it leads to', () async {
+    instance('a.example.org').upgradesToHttps = true;
+    final container = start();
+    final manager = await managerOf(container);
+
+    await manager.connectWithApiKey(
+      baseUrl: 'http://a.example.org',
+      apiKey: 'key',
+    );
+
+    expect(
+      stateOf(container).active?.connection.baseUrl,
+      'https://a.example.org',
+    );
+    expect(instance('a.example.org').sawKeyInTheClear, isFalse);
+  });
+
   test('a removal that cannot begin changes nothing', () async {
     final container = start();
     final id = await connect(container, 'a.example.org');
@@ -260,6 +278,7 @@ void main() {
 
       final restarted = await start().read(connectionManagerProvider.future);
       expect(restarted.connections.single.id, id);
+      expect(restarted.active?.connection.id, id);
       expect(secrets.values.keys, contains('georeport.secret.$id'));
       expect(File('${documents.path}/issues-$id.json').existsSync(), isTrue);
     }

@@ -1,17 +1,22 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Last-used capture defaults, kept across restarts so the next capture
-/// starts where the previous one left off: the last project globally, and
-/// the last tracker per project.
-class CaptureDefaults {
-  CaptureDefaults([SharedPreferencesAsync? prefs])
-    : _prefs = prefs ?? SharedPreferencesAsync();
+import '../connections/active_client.dart';
 
+/// Last-used capture defaults of one connection, kept across restarts so the
+/// next capture starts where the previous one left off: the last project,
+/// and the last tracker per project. Per connection, because the same number
+/// is another project on another instance.
+class CaptureDefaults {
+  CaptureDefaults(String connectionId, [SharedPreferencesAsync? prefs])
+    : _prefix = 'capture.$connectionId.',
+      _prefs = prefs ?? SharedPreferencesAsync();
+
+  final String _prefix;
   final SharedPreferencesAsync _prefs;
 
-  static const _projectKey = 'capture.lastProject';
-  static String _trackerKey(int projectId) => 'capture.lastTracker.$projectId';
+  String get _projectKey => '${_prefix}lastProject';
+  String _trackerKey(int projectId) => '${_prefix}lastTracker.$projectId';
 
   Future<int?> lastProject() => _prefs.getInt(_projectKey);
 
@@ -29,9 +34,9 @@ class CaptureDefaults {
   /// Forgets everything remembered: the last project and every per-project
   /// tracker. The next capture starts from a clean slate.
   Future<void> clear() async {
-    final keys = await _prefs.getKeys();
-    for (final key in keys) {
-      if (key.startsWith('capture.')) {
+    for (final key in await _prefs.getKeys()) {
+      // Earlier versions kept one set for all connections; nothing reads it.
+      if (key.startsWith(_prefix) || key.startsWith('capture.last')) {
         await _prefs.remove(key);
       }
     }
@@ -39,7 +44,7 @@ class CaptureDefaults {
 }
 
 final captureDefaultsProvider = Provider<CaptureDefaults>(
-  (ref) => CaptureDefaults(),
+  (ref) => CaptureDefaults(ref.watch(activeConnectionIdProvider) ?? ''),
 );
 
 final lastProjectProvider = FutureProvider<int?>(

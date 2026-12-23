@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../api/client_auth.dart';
 import '../../capture/queue/queued_draft.dart';
 import '../../capture/queue/upload_queue.dart';
 import '../../shell/session_guard.dart';
@@ -63,7 +64,10 @@ class _OutboxTile extends ConsumerWidget {
             if (entry.lastError case final String message) ...[
               const SizedBox(height: 4),
               Text(
-                message,
+                // Stored as text, so known by its text.
+                message == '${const SignInExpiredException()}'
+                    ? l10n.errorSignInAgain
+                    : message,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodySmall,

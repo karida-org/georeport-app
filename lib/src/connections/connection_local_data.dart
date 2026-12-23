@@ -43,9 +43,7 @@ class ConnectionLocalData {
           .removeFor(connectionId, includeUnowned: isLast),
       'dismissed prompts': () =>
           _ref.read(scopeDriftDismissalsProvider).clear(connectionId),
-      // Project and tracker numbers, not kept per connection; they mean
-      // something else on every instance.
-      'capture defaults': () => _ref.read(captureDefaultsProvider).clear(),
+      'capture defaults': () => CaptureDefaults(connectionId).clear(),
       'location choice': () =>
           _ref.read(locationSharingPreferenceProvider).clear(connectionId),
     };

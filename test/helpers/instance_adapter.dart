@@ -13,6 +13,10 @@ class InstanceAdapter implements HttpClientAdapter {
   /// Holds back every answer until it completes.
   Future<void>? hold;
 
+  /// Redirects http requests to the same address on https.
+  bool upgradesToHttps = false;
+  bool sawKeyInTheClear = false;
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -20,7 +24,20 @@ class InstanceAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     await hold;
-    final path = options.uri.path;
+    final uri = options.uri;
+    if (uri.isScheme('http')) {
+      sawKeyInTheClear |= options.headers.containsKey('X-Redmine-API-Key');
+      if (upgradesToHttps) {
+        return ResponseBody.fromString(
+          '',
+          301,
+          headers: {
+            'location': ['${uri.replace(scheme: 'https')}'],
+          },
+        );
+      }
+    }
+    final path = uri.path;
     if (failing.contains(path)) {
       return _json(500, const {});
     }

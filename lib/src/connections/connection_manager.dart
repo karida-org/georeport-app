@@ -86,11 +86,23 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
   Future<Capabilities> probe(String baseUrl) =>
       ref.read(clientFactoryProvider)(baseUrl).capabilities();
 
+  /// The address to sign in at and to save. A server that moves http to https
+  /// is asked once, without credentials, so that they never travel in the
+  /// clear.
+  Future<String> _reachedAddress(String baseUrl) async {
+    if (!baseUrl.startsWith('http:')) {
+      return baseUrl;
+    }
+    final client = ref.read(clientFactoryProvider)(baseUrl);
+    await client.capabilities();
+    return client.baseUrl;
+  }
+
   Future<void> connectWithApiKey({
     required String baseUrl,
     required String apiKey,
   }) async {
-    final normalized = normalizeBaseUrl(baseUrl);
+    final normalized = await _reachedAddress(normalizeBaseUrl(baseUrl));
     // The probe is public, so it succeeds with any key; verify the key on an
     // authenticated call before anything is persisted.
     await _checkApiKey(normalized, apiKey);
@@ -104,7 +116,7 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
     required String baseUrl,
     required Capabilities capabilities,
   }) async {
-    final normalized = normalizeBaseUrl(baseUrl);
+    final normalized = await _reachedAddress(normalizeBaseUrl(baseUrl));
     final (config, tokens) = await _signIn(normalized, capabilities);
     final connection = _newConnection(normalized, ConnectionAuthKind.oauth);
     await _add(
@@ -180,7 +192,10 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
       return;
     }
     final capabilities = await probe(connection.baseUrl);
-    final (config, tokens) = await _signIn(connection.baseUrl, capabilities);
+    final (config, tokens) = await _signIn(
+      await _reachedAddress(connection.baseUrl),
+      capabilities,
+    );
     await _replaceCredentials(
       connectionId,
       () => _sessions.storeTokens(connectionId, config, tokens),
@@ -248,13 +263,20 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
         ConnectionsState(connections: await _store.loadConnections());
     final next = change(current);
     // The list goes last, since saving it is what adds or removes a
-    // connection. When it fails, the active id at worst names one that is not
-    // listed, which the next start ignores.
+    // connection.
     if (next.active?.connection.id != current.active?.connection.id ||
         next.active == null) {
       await _store.saveActiveId(next.active?.connection.id);
     }
-    await _store.saveConnections(next.connections);
+    try {
+      await _store.saveConnections(next.connections);
+    } on Object {
+      // Best effort: the failure to report is the first one.
+      await _store
+          .saveActiveId(current.active?.connection.id)
+          .catchError((Object _) {});
+      rethrow;
+    }
     state = AsyncData(next);
   });
 

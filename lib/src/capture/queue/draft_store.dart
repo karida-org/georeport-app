@@ -147,6 +147,14 @@ class DraftStore {
         await remove(draft.id);
       }
     }
+    final ledger = await _ledger();
+    final others = [
+      for (final entry in ledger)
+        if (!entry.startsWith('$connectionId:')) entry,
+    ];
+    if (others.length < ledger.length) {
+      await _writeLedger(others);
+    }
   }
 
   /// Reclaims photo directories and half-written records left behind by an
@@ -213,9 +221,14 @@ class DraftStore {
       return;
     }
     // Only recent ids matter (the dedup window is minutes); keep it bounded.
-    final updated = [...claimed, entry].reversed.take(200).toList().reversed;
+    await _writeLedger(
+      [...claimed, entry].reversed.take(200).toList().reversed.toList(),
+    );
+  }
+
+  Future<void> _writeLedger(List<String> entries) async {
     final temp = File('${_claimedFile.path}.tmp');
-    await temp.writeAsString(jsonEncode(updated.toList()), flush: true);
+    await temp.writeAsString(jsonEncode(entries), flush: true);
     await temp.rename(_claimedFile.path);
   }
 }

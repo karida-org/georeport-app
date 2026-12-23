@@ -69,7 +69,7 @@ class _BearerInterceptor extends Interceptor {
       error: refused
           ? const SignInExpiredException()
           : error.error ?? error.message,
-      message: refused ? null : error.message,
+      message: refused ? '${const SignInExpiredException()}' : error.message,
     );
   }
 
