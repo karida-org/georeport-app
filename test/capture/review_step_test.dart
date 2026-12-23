@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/l10n/generated/app_localizations.dart';
 import 'package:georeport/src/features/capture/steps/review_step.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   Future<void> pump(

@@ -7,9 +7,9 @@ import 'package:georeport/src/map/bundle_sources.dart';
 
 void main() {
   test('rebuilds feature collections with style properties', () {
-    final json =
-        jsonDecode(File('test/fixtures/bundle.json').readAsStringSync())
-            as Map<String, dynamic>;
+    final json = jsonDecode(
+      File('test/fixtures/bundle.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
     final sources = bundleToSources(Bundle.fromJson(json).issues);
 
     expect(sources.points['features'] as List<dynamic>, hasLength(2));

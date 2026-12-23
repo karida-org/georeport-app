@@ -5,13 +5,12 @@ import 'oauth_tokens.dart';
 
 /// The refresh operation, injectable for tests. The default implementation
 /// posts a refresh_token grant to the token endpoint.
-typedef TokenRefresher =
-    Future<OAuthTokens> Function({
-      required Dio dio,
-      required String tokenUrl,
-      required String clientId,
-      required String refreshToken,
-    });
+typedef TokenRefresher = Future<OAuthTokens> Function({
+  required Dio dio,
+  required String tokenUrl,
+  required String clientId,
+  required String refreshToken,
+});
 
 /// Owns one connection's OAuth tokens: hands out a valid access token,
 /// refreshing proactively near expiry (single-flight), and persists every

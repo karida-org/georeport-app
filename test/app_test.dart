@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as legacy;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/src/app.dart';
 import 'package:georeport/src/connections/connection_manager.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'helpers/in_memory_secret_store.dart';
 
@@ -33,5 +35,27 @@ void main() {
     expect(find.text('Georeport'), findsOneWidget);
     expect(find.text('GTT-Redmine のチケットを現場から登録・処理できるアプリです。'), findsOneWidget);
     expect(find.text('次へ'), findsOneWidget);
+  });
+
+  testWidgets('dialogs and pickers speak the app language', (tester) async {
+    await tester.pumpWidget(_app(const Locale('ja')));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.text('次へ'));
+    expect(MaterialLocalizations.of(context).cancelButtonLabel, 'キャンセル');
+  });
+
+  testWidgets('packages on the old Material library get the app theme', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(const Locale('ja')));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.text('次へ'));
+    expect(
+      legacy.Theme.of(context).colorScheme.primary,
+      Theme.of(context).colorScheme.primary,
+    );
+    expect(legacy.MaterialLocalizations.of(context).cancelButtonLabel, 'キャンセル');
   });
 }

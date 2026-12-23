@@ -7,9 +7,9 @@ import 'package:georeport/src/features/time/quick_log_gate.dart';
 
 /// The real document shape, with the one permission under test set per case.
 IssueDocument _document({required bool canLogTime}) {
-  final json =
-      jsonDecode(File('test/fixtures/issue_document.json').readAsStringSync())
-          as Map<String, dynamic>;
+  final json = jsonDecode(
+    File('test/fixtures/issue_document.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
   (json['editable'] as Map<String, dynamic>)['can_log_time'] = canLogTime;
   return IssueDocument.fromJson(json);
 }

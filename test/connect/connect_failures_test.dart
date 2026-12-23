@@ -1,10 +1,10 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/l10n/generated/app_localizations.dart';
 import 'package:georeport/src/auth/oauth_flow.dart';
 import 'package:georeport/src/connections/connection_manager.dart';
 import 'package:georeport/src/features/connect/connect_screen.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../helpers/in_memory_secret_store.dart';
 

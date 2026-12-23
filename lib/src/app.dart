@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../l10n/generated/app_localizations.dart';
 import 'features/location/location_sharing.dart';
@@ -28,11 +28,22 @@ class GeoreportApp extends ConsumerWidget {
     return MaterialApp.router(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       locale: locale,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      // The generated list carries the framework's old Material strings; the
+      // widgets now come from material_ui, which has delegates of its own.
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
       supportedLocales: AppLocalizations.supportedLocales,
       theme: georeportLightTheme,
       darkTheme: georeportDarkTheme,
       routerConfig: router,
+      // flutter_markdown_plus and maplibre still build on the framework's own
+      // Material library and would otherwise fall back to its default theme.
+      // Remove this once both have moved to material_ui.
+      builder: (context, child) =>
+          // ignore: deprecated_member_use
+          MaterialUiCompatibilityBridge(child: child!),
     );
   }
 }

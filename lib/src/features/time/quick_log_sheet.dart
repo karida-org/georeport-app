@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../api/models/project_schema.dart';
@@ -93,9 +93,8 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
       await ref.read(timersProvider.notifier).stop(widget.issueId);
       ref.invalidate(myTimeSummaryProvider);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.timeLogged)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.timeLogged)));
         Navigator.pop(context);
       }
       // Server-side validation and connectivity failures both land here;

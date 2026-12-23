@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/l10n/generated/app_localizations.dart';
 import 'package:georeport/src/api/models/bundle.dart';
 import 'package:georeport/src/api/models/project_schema.dart';
 import 'package:georeport/src/features/capture/steps/project_step.dart';
+import 'package:material_ui/material_ui.dart';
 
 BundleProject _project(int id, String name) =>
     BundleProject(id: id, identifier: 'p$id', name: name, hasBoundary: false);

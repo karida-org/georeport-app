@@ -251,9 +251,8 @@ void main() {
 
     test('rejects a callback carrying no code', () async {
       final t = run(
-        respond: (uri) => Uri.parse(
-          'georeport://oauth/callback',
-        ).replace(queryParameters: {'state': uri.queryParameters['state']!}),
+        respond: (uri) => Uri.parse('georeport://oauth/callback')
+            .replace(queryParameters: {'state': uri.queryParameters['state']!}),
       );
 
       await expectLater(

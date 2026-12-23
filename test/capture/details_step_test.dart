@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/l10n/generated/app_localizations.dart';
 import 'package:georeport/src/api/models/project_schema.dart';
 import 'package:georeport/src/features/capture/steps/details_step.dart';
+import 'package:material_ui/material_ui.dart';
 
 SchemaCustomField _field({
   required int id,

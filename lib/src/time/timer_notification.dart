@@ -3,8 +3,10 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 /// What a notification action asks for; the sync layer decides what to do.
 enum TimerNotificationAction { open, pause, log }
 
-typedef TimerActionHandler =
-    void Function(TimerNotificationAction action, int issueId);
+typedef TimerActionHandler = void Function(
+  TimerNotificationAction action,
+  int issueId,
+);
 
 /// One ongoing, silent notification while a timer runs — a reminder, not a
 /// correctness requirement (timers are wall-clock anchored and survive
