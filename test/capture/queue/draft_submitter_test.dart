@@ -32,6 +32,9 @@ class FakeApi implements IssueSubmitApi {
   }
 
   @override
+  Future<DateTime> serverTime() async => DateTime.now().toUtc();
+
+  @override
   Future<List<CreatedIssue>> myIssuesCreatedSince({
     required int projectId,
     required DateTime since,

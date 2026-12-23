@@ -247,7 +247,14 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
       // the user entered can be lost, online or not.
       final issueId = await queue.submit(draft);
       // Next capture starts from what was just used.
-      await defaults.remember(projectId: projectId, trackerId: trackerId);
+      try {
+        await defaults.remember(projectId: projectId, trackerId: trackerId);
+        // A convenience; the report is saved, and an error here would invite
+        // the user to send it again.
+        // ignore: avoid_catches_without_on_clauses
+      } catch (error) {
+        debugPrint('Could not remember the last project: $error');
+      }
       if (mounted) {
         ref
           ..invalidate(lastProjectProvider)
@@ -268,7 +275,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
     } on QueueSubmitException catch (rejection) {
       // The server said no. This form still holds everything, so the copy in
       // the outbox goes; if the user has left, that copy is what remains.
-      if (mounted) {
+      // A form on its way out is still mounted, but no longer on top.
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
         await queue.discard(rejection.draftId);
       }
       if (mounted) {

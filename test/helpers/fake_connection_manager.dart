@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:georeport/src/api/gtt_sync_client.dart';
@@ -25,12 +27,33 @@ class FakeConnectionManager extends ConnectionManager {
   );
 }
 
+/// Answers the question for the server's time outside the script, so that
+/// tests script only what they are about.
+class _SessionAdapter extends ScriptedAdapter {
+  _SessionAdapter(super.replies);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => options.uri.path == '/gtt_sync/capabilities'
+      ? ResponseBody.fromString(
+          '{}',
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        )
+      : super.fetch(options, requestStream, cancelFuture);
+}
+
 /// A session on `https://<id>.example.org` whose server answers [replies].
 ({ActiveConnection connection, ScriptedAdapter adapter}) scriptedSession(
   String id,
   List<ScriptedReply> replies,
 ) {
-  final adapter = ScriptedAdapter(replies);
+  final adapter = _SessionAdapter(replies);
   final baseUrl = 'https://$id.example.org';
   return (
     adapter: adapter,

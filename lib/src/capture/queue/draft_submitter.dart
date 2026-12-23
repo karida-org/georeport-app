@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../api/issue_submit_api.dart';
 import '../image_shrink.dart';
@@ -38,7 +39,7 @@ class SubmitDiscarded extends SubmitResult {
 
 /// Clock-skew allowance when asking the server whether an interrupted
 /// create actually went through: the dedup window starts this much before
-/// the entry was queued. Kept small so an identical subject submitted
+/// the request was sent. Kept small so an identical subject submitted
 /// legitimately minutes earlier is not mistaken for this entry.
 const _dedupSkew = Duration(minutes: 2);
 
@@ -60,7 +61,7 @@ bool neverReachedServer(DioException error) =>
 /// At-most-once creation: the entry is marked [QueuedDraftState.creating]
 /// and flushed to disk BEFORE the create request leaves the device. A retry
 /// of an entry found in that state first asks the server whether a matching
-/// issue (same author, project, subject, created since the entry was queued)
+/// issue (same author, project, subject, created since it was first sent)
 /// already exists, and adopts it instead of creating a duplicate.
 ///
 /// Every write goes through [DraftStore.update], so a draft discarded while
@@ -82,6 +83,7 @@ class DraftSubmitter {
       return _created(draft, issueId);
     }
     var current = draft;
+    final int issueId;
     // Only tokens from an earlier attempt can have gone stale by now.
     final hasOldTokens = draft.photos.any((photo) => photo.token != null);
     try {
@@ -119,11 +121,24 @@ class DraftSubmitter {
         await _store.update(current);
       }
       final payload = current.payload();
-      current = current.copyWith(state: QueuedDraftState.creating);
+      final DateTime sentAt;
+      try {
+        sentAt = current.sentAt ?? await _api.serverTime();
+        // Whatever this says about the server, it is not about the draft.
+        // ignore: avoid_catches_without_on_clauses
+      } catch (error) {
+        return await _retryLater(
+          current.copyWith(state: QueuedDraftState.pending),
+          error,
+        );
+      }
+      current = current.copyWith(
+        state: QueuedDraftState.creating,
+        sentAt: sentAt,
+      );
       if (!await _store.update(current)) {
         return const SubmitDiscarded();
       }
-      final int issueId;
       try {
         issueId = await _api.createIssue(payload);
       } on DioException {
@@ -134,7 +149,6 @@ class DraftSubmitter {
       } catch (error) {
         return await _retryLater(current, error);
       }
-      return await _created(current, issueId);
     } on DioException catch (error) {
       return _classify(current, error, hasOldTokens: hasOldTokens);
       // A non-network failure (missing photo file, undecodable image,
@@ -148,27 +162,41 @@ class DraftSubmitter {
       }
       return _failWith(current, '$error');
     }
+    return _created(current, issueId);
   }
 
   /// Records the result on the draft first, then in the ledger. In the other
   /// order, a crash in between would leave a draft whose own issue looks
   /// like somebody else's, and the next pass would create it again.
+  ///
+  /// The issue exists, so a failure to write that down is no failure of the
+  /// draft: treating it as one would send the report a second time.
   Future<SubmitCreated> _created(QueuedDraft draft, int issueId) async {
-    if (draft.createdIssueId != issueId) {
-      await _store.update(draft.copyWith(createdIssueId: issueId));
+    try {
+      if (draft.createdIssueId != issueId) {
+        await _store.update(draft.copyWith(createdIssueId: issueId));
+      }
+      await _store.claimIssue(draft.connectionId, issueId);
+    } on Exception catch (error) {
+      debugPrint('Could not record a created issue: $error');
     }
-    await _store.claimIssue(issueId);
     return SubmitCreated(issueId);
   }
 
   Future<int?> _findExisting(QueuedDraft draft) async {
+    // Entries of earlier versions only know the device's time.
+    final since =
+        draft.sentAt ??
+        draft.createdAt.add(
+          (await _api.serverTime()).difference(DateTime.now()),
+        );
     final candidates = await _api.myIssuesCreatedSince(
       projectId: draft.projectId,
-      since: draft.createdAt.subtract(_dedupSkew),
+      since: since.subtract(_dedupSkew),
     );
     // Ids this device already created or adopted are spoken for; without
     // this, two same-subject drafts could both resolve to one issue.
-    final claimed = await _store.claimedIssues();
+    final claimed = await _store.claimedIssues(draft.connectionId);
     for (final candidate in candidates) {
       if (candidate.subject == draft.subject &&
           !claimed.contains(candidate.id)) {
@@ -262,8 +290,11 @@ class DraftSubmitter {
   }
 }
 
-/// Exponential backoff: 30s, 1m, 2m, ... capped at 15 minutes.
+/// Exponential backoff: 30s, 1m, 2m, ... capped at
+/// [QueuedDraft.maxRetryDelay].
 Duration retryDelay(int attempts) {
   final seconds = 30 * (1 << (attempts - 1).clamp(0, 5));
-  return Duration(seconds: seconds.clamp(30, 900));
+  return Duration(
+    seconds: seconds.clamp(30, QueuedDraft.maxRetryDelay.inSeconds),
+  );
 }

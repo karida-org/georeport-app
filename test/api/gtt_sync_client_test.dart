@@ -229,7 +229,7 @@ void main() {
       expect(found.map((issue) => issue.id), [2]);
     });
 
-    test('asks in server time when the device clock is off', () async {
+    test('asks the server for its time before the first answer', () async {
       // The server is an hour behind this device.
       final serverNow = DateTime.now().toUtc().subtract(
         const Duration(hours: 1),
@@ -238,26 +238,19 @@ void main() {
         replies: [
           ScriptedReply(
             200,
-            const {'issues': <Object>[]},
+            const {'gtt_sync': <String, Object>{}},
             {
               'date': [HttpDate.format(serverNow)],
             },
           ),
         ],
       );
-      final since = DateTime.now().toUtc();
-      Future<void> ask() =>
-          t.client.myIssuesCreatedSince(projectId: 4, since: since);
 
-      await ask();
-      await ask();
+      final first = await t.client.serverTime();
+      await t.client.serverTime();
 
-      DateTime asked(SeenRequest request) => DateTime.parse(
-        request.uri.queryParameters['created_on']!.substring(2),
-      );
-      final shift = asked(t.adapter.requests.last)
-          .difference(asked(t.adapter.requests.first));
-      expect(shift.inSeconds, closeTo(-3600, 3));
+      expect(first.difference(serverNow).inSeconds, closeTo(0, 3));
+      expect(t.adapter.requests, hasLength(1), reason: 'known after that');
     });
   });
 

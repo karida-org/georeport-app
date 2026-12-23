@@ -72,6 +72,13 @@ void main() {
   Future<void> settle() =>
       Future<void>.delayed(const Duration(milliseconds: 150));
 
+  /// Waits for something that has to happen, however busy the machine is.
+  Future<void> until(FutureOr<bool> Function() reached) async {
+    for (var i = 0; i < 500 && !await reached(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
+
   const draft = IssueDraft(projectId: 1, trackerId: 2, subject: 'Pothole');
 
   test('a rejected report stays in the outbox for a user who left the '
@@ -105,11 +112,12 @@ void main() {
     ]);
     final b = scriptedSession('b', [_created]);
     final container = await start(a.connection);
-    await settle();
+    await until(() => a.adapter.requests.isNotEmpty);
     expect(a.adapter.requests, hasLength(1), reason: 'first draft in flight');
 
     switchTo(container, b.connection);
     gate.complete();
+    await until(() async => (await store.list()).length == 1);
     await settle();
 
     expect(b.adapter.requests, isEmpty);
@@ -123,7 +131,7 @@ void main() {
     final a = scriptedSession('a', [_created]);
 
     switchTo(container, a.connection);
-    await settle();
+    await until(() async => (await store.list()).isEmpty);
 
     expect(a.adapter.requests, hasLength(1));
     expect(await store.list(), isEmpty);

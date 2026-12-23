@@ -159,25 +159,28 @@ class GttSyncClient implements IssueSubmitApi {
     return id;
   }
 
+  /// The current time on the server's clock, which can differ from the
+  /// device's by any amount. Asks the server when it has not answered yet.
+  @override
+  Future<DateTime> serverTime() async {
+    if (!_clock.isKnown) {
+      await capabilities();
+    }
+    return _clock.toServerTime(DateTime.now()).toUtc();
+  }
+
   /// Issues the current user authored in a project since a point in time,
   /// via the stock REST index. Fractional seconds are stripped because
   /// Redmine's `created_on` filter parser rejects them.
   ///
-  /// [since] is device time; it is translated to the server's clock, because
-  /// a phone running fast would otherwise ask for a window that starts after
-  /// the issue it is looking for. Redmine includes subprojects in the answer,
+  /// [since] is server time, see [serverTime]. Redmine includes subprojects in the answer,
   /// which are left out here.
   @override
   Future<List<CreatedIssue>> myIssuesCreatedSince({
     required int projectId,
     required DateTime since,
   }) async {
-    final stamp = _clock
-        .toServerTime(since)
-        .toUtc()
-        .toIso8601String()
-        .split('.')
-        .first;
+    final stamp = since.toUtc().toIso8601String().split('.').first;
     final response = await _dio.get<Map<String, dynamic>>(
       '/issues.json',
       queryParameters: {

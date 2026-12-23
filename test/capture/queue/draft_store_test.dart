@@ -77,11 +77,14 @@ void main() {
   });
 
   test('claimed issue ids persist and stay out of the draft list', () async {
-    await store.claimIssue(7);
-    await store.claimIssue(7);
-    await store.claimIssue(9);
+    await store.claimIssue('a', 7);
+    await store.claimIssue('a', 7);
+    await store.claimIssue('a', 9);
 
-    expect(await store.claimedIssues(), [7, 9]);
+    await store.claimIssue('b', 8);
+
+    expect(await store.claimedIssues('a'), {7, 9});
+    expect(await store.claimedIssues('b'), {8});
     expect(await store.list(), isEmpty);
   });
 

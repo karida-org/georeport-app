@@ -30,6 +30,11 @@ class FakeSubmitApi implements IssueSubmitApi {
   final List<String> uploadedFilenames = [];
   final List<Map<String, dynamic>> createdPayloads = [];
   int lookupCalls = 0;
+  DateTime? lookupSince;
+
+  /// How far the server's clock is ahead of the device's.
+  Duration clockOffset = Duration.zero;
+  Exception? timeError;
 
   int get uploads => uploadedFilenames.length;
   int get creates => createdPayloads.length;
@@ -53,11 +58,20 @@ class FakeSubmitApi implements IssueSubmitApi {
   }
 
   @override
+  Future<DateTime> serverTime() async {
+    if (timeError case final Exception error) {
+      throw error;
+    }
+    return DateTime.now().toUtc().add(clockOffset);
+  }
+
+  @override
   Future<List<CreatedIssue>> myIssuesCreatedSince({
     required int projectId,
     required DateTime since,
   }) async {
     lookupCalls += 1;
+    lookupSince = since;
     if (lookupError case final Exception error) {
       throw error;
     }

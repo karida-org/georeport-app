@@ -154,29 +154,41 @@ class DraftStore {
   /// Issue ids this device already created or adopted. The dedup check for
   /// an interrupted create must never adopt one of these, otherwise two
   /// same-subject drafts could both resolve to the same issue and one
-  /// report would silently vanish.
-  Future<List<int>> claimedIssues() async {
+  /// report would silently vanish. Ids repeat between instances, so each is
+  /// kept with its connection.
+  Future<Set<int>> claimedIssues(String connectionId) async {
+    final prefix = '$connectionId:';
+    return {
+      for (final entry in await _ledger())
+        if (entry.startsWith(prefix))
+          if (int.tryParse(entry.substring(prefix.length)) case final int id)
+            id,
+    };
+  }
+
+  /// Bare numbers, written by earlier versions, do not say whose they are
+  /// and are left out.
+  Future<List<String>> _ledger() async {
     try {
       if (!_claimedFile.existsSync()) {
         return const [];
       }
       final decoded = jsonDecode(await _claimedFile.readAsString());
-      return decoded is List
-          ? decoded.whereType<num>().map((id) => id.toInt()).toList()
-          : const [];
+      return decoded is List ? decoded.whereType<String>().toList() : const [];
     } on Exception {
       return const [];
     }
   }
 
-  Future<void> claimIssue(int issueId) async {
+  Future<void> claimIssue(String connectionId, int issueId) async {
     _root.createSync(recursive: true);
-    final claimed = await claimedIssues();
-    if (claimed.contains(issueId)) {
+    final claimed = await _ledger();
+    final entry = '$connectionId:$issueId';
+    if (claimed.contains(entry)) {
       return;
     }
     // Only recent ids matter (the dedup window is minutes); keep it bounded.
-    final updated = [...claimed, issueId].reversed.take(200).toList().reversed;
+    final updated = [...claimed, entry].reversed.take(200).toList().reversed;
     final temp = File('${_claimedFile.path}.tmp');
     await temp.writeAsString(jsonEncode(updated.toList()), flush: true);
     await temp.rename(_claimedFile.path);

@@ -13,11 +13,15 @@ class ServerClock extends Interceptor {
 
   final DateTime Function() _now;
 
-  Duration _offset = Duration.zero;
+  Duration? _offset;
+
+  /// Whether the server has answered yet.
+  bool get isKnown => _offset != null;
 
   /// [deviceTime] on the server's clock; unchanged until a response has been
   /// seen.
-  DateTime toServerTime(DateTime deviceTime) => deviceTime.add(_offset);
+  DateTime toServerTime(DateTime deviceTime) =>
+      deviceTime.add(_offset ?? Duration.zero);
 
   @override
   void onResponse(
@@ -35,7 +39,12 @@ class ServerClock extends Interceptor {
   }
 
   void _learn(Response<dynamic>? response) {
-    final date = response?.headers.value(HttpHeaders.dateHeader);
+    if (response == null) {
+      return;
+    }
+    // A server that does not tell its time will not do so when asked again.
+    _offset ??= Duration.zero;
+    final date = response.headers.value(HttpHeaders.dateHeader);
     if (date == null) {
       return;
     }

@@ -68,6 +68,43 @@ void main() {
     expect((uploads.single as Map)['token'], 'tok-1');
   });
 
+  test('a retry planned by a clock that ran ahead is due', () {
+    final now = DateTime.utc(2026, 6);
+    QueuedDraft planned(Duration ahead) => QueuedDraft(
+      id: '1',
+      connectionId: 'a',
+      createdAt: now,
+      projectId: 1,
+      trackerId: 1,
+      subject: 's',
+      nextAttemptAt: now.add(ahead),
+    );
+
+    expect(planned(const Duration(minutes: 10)).isDue(now), isFalse);
+    expect(planned(Duration.zero).isDue(now), isTrue);
+    expect(planned(const Duration(days: 1)).isDue(now), isTrue);
+  });
+
+  test('reviving a rejected draft uploads its photos again', () {
+    final revived = QueuedDraft(
+      id: '1',
+      connectionId: 'a',
+      createdAt: DateTime.utc(2026),
+      projectId: 1,
+      trackerId: 1,
+      subject: 's',
+      photos: const [
+        QueuedPhoto(storedName: '0', filename: 'a.jpg', token: 'old'),
+      ],
+      state: QueuedDraftState.failed,
+      tokenResets: 1,
+    ).revived();
+
+    expect(revived.state, QueuedDraftState.pending);
+    expect(revived.photos.single.token, isNull);
+    expect(revived.tokenResets, 0);
+  });
+
   test('withToken(null) clears an uploaded photo back to pending', () {
     final photo = sampleDraft().photos.first.withToken(null);
     expect(photo.token, isNull);

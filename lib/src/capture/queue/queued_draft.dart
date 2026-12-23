@@ -72,6 +72,7 @@ class QueuedDraft {
     this.nextAttemptAt,
     this.lastError,
     this.createdIssueId,
+    this.sentAt,
   });
 
   factory QueuedDraft.fromJson(Map<String, dynamic> json) {
@@ -115,6 +116,7 @@ class QueuedDraft {
           ?.toUtc(),
       lastError: json['last_error'] as String?,
       createdIssueId: (json['created_issue_id'] as num?)?.toInt(),
+      sentAt: DateTime.tryParse(json['sent_at'] as String? ?? '')?.toUtc(),
     );
   }
 
@@ -142,6 +144,31 @@ class QueuedDraft {
   /// result here instead of having to guess.
   final int? createdIssueId;
 
+  /// When the first create request went out, on the server's clock. The
+  /// device clock is no reference for this: it can be wrong, and corrected
+  /// before anybody looks.
+  final DateTime? sentAt;
+
+  /// Whether the next attempt may run. Attempts are never planned further
+  /// ahead than [maxRetryDelay], so a later time was written by a clock that
+  /// has been set back since.
+  bool isDue(DateTime now) {
+    final at = nextAttemptAt;
+    return at == null || !at.isAfter(now) || at.isAfter(now.add(maxRetryDelay));
+  }
+
+  static const maxRetryDelay = Duration(minutes: 15);
+
+  /// A rejected draft on its way out again. Uploads are gone from the server
+  /// after a while, so they are made anew.
+  QueuedDraft revived() => copyWith(
+    photos: [for (final photo in photos) photo.withToken(null)],
+    state: QueuedDraftState.pending,
+    tokenResets: 0,
+    clearNextAttempt: true,
+    clearError: true,
+  );
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'connection_id': connectionId,
@@ -166,6 +193,7 @@ class QueuedDraft {
       'next_attempt_at': at.toUtc().toIso8601String(),
     if (lastError != null) 'last_error': lastError,
     if (createdIssueId != null) 'created_issue_id': createdIssueId,
+    if (sentAt case final DateTime at) 'sent_at': at.toUtc().toIso8601String(),
   };
 
   QueuedDraft copyWith({
@@ -176,6 +204,7 @@ class QueuedDraft {
     DateTime? nextAttemptAt,
     String? lastError,
     int? createdIssueId,
+    DateTime? sentAt,
     bool clearNextAttempt = false,
     bool clearError = false,
   }) => QueuedDraft(
@@ -197,6 +226,7 @@ class QueuedDraft {
         : (nextAttemptAt ?? this.nextAttemptAt),
     lastError: clearError ? null : (lastError ?? this.lastError),
     createdIssueId: createdIssueId ?? this.createdIssueId,
+    sentAt: sentAt ?? this.sentAt,
   );
 
   /// The `POST /issues.json` body, built through [IssueDraft] so queued and

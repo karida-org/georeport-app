@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -56,7 +57,6 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
   @override
   Future<List<QueuedDraft>> build() async {
     final store = await ref.watch(draftStoreProvider.future);
-    _store = store;
     ref.listen(connectivityChangesProvider, (previous, next) {
       final results = next.value;
       if (results != null &&
@@ -79,6 +79,8 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
     ref.onDispose(() => _timer?.cancel());
     await store.sweepOrphans();
     final initial = await store.list();
+    // Only now: a pass during the sweep could lose the file it is writing.
+    _store = store;
     // Entries left over from a previous run start moving right away. An
     // event-queue task runs after Riverpod has committed the build result,
     // so process() never touches state mid-build.
@@ -120,8 +122,15 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
       ),
       draft.photos,
     );
-    await _refresh();
-    final result = await _processOne(entry);
+    final SubmitResult? result;
+    try {
+      await _refresh();
+      result = await _processOne(entry);
+    } on FileSystemException {
+      // The draft is saved. An error would invite the user to send it again.
+      _scheduleNextRun();
+      return null;
+    }
     switch (result) {
       case SubmitCreated(:final issueId):
         return issueId;
@@ -162,7 +171,7 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
       for (final snapshot in await store.list()) {
         if (snapshot.connectionId != activeId ||
             snapshot.state == QueuedDraftState.failed ||
-            (snapshot.nextAttemptAt?.isAfter(now) ?? false)) {
+            !snapshot.isDue(now)) {
           continue;
         }
         // The user can discard an entry from the outbox while this pass
@@ -200,28 +209,36 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
     if (store == null) {
       return;
     }
-    final entry = (await store.list()).where((d) => d.id == id).firstOrNull;
-    // Never submit a draft to a connection it was not captured for.
-    if (entry == null || entry.connectionId != _activeConnectionId) {
-      return;
+    // Taken before reading the entry: a pass that starts in between would
+    // send it, and the older copy written here would lose track of that.
+    final ownsLock = !_processing;
+    _processing = true;
+    try {
+      final entry = (await store.list()).where((d) => d.id == id).firstOrNull;
+      // Never submit a draft to a connection it was not captured for.
+      if (entry == null || entry.connectionId != _activeConnectionId) {
+        return;
+      }
+      final failed = entry.state == QueuedDraftState.failed;
+      if (!ownsLock && !failed) {
+        // The running pass takes care of it. It leaves failed ones alone, so
+        // those can be revived meanwhile.
+        return;
+      }
+      final next = failed
+          ? entry.revived()
+          : entry.copyWith(clearNextAttempt: true);
+      await store.update(next);
+      await _refresh();
+      if (ownsLock) {
+        await _processOne(next, ownsLock: true);
+      }
+    } finally {
+      if (ownsLock) {
+        _processing = false;
+      }
+      _scheduleNextRun();
     }
-    // A pass is running and may be sending this very entry; writing an older
-    // copy over its record would lose track of that. Failed entries are not
-    // touched by a pass, so those can still be revived.
-    if (_processing && entry.state != QueuedDraftState.failed) {
-      return;
-    }
-    final revived = entry.state == QueuedDraftState.failed
-        ? entry.copyWith(
-            state: QueuedDraftState.pending,
-            clearNextAttempt: true,
-            clearError: true,
-          )
-        : entry.copyWith(clearNextAttempt: true);
-    await store.update(revived);
-    await _refresh();
-    await _processOne(revived);
-    _scheduleNextRun();
   }
 
   /// Drops an entry and its photos. Returns true when its create request had
@@ -263,7 +280,12 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
       final submitter = DraftSubmitter(api: active.client, store: store);
       final result = await submitter.process(entry);
       if (result is SubmitCreated) {
-        await store.remove(entry.id);
+        try {
+          await store.remove(entry.id);
+        } on FileSystemException catch (error) {
+          // The draft knows its issue; the next pass removes it.
+          debugPrint('Could not remove a sent draft: $error');
+        }
         if (announceSubmission) {
           ref.read(draftSubmittedProvider.notifier).announce();
         }
@@ -287,18 +309,19 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
   void _scheduleNextRun() {
     _timer?.cancel();
     final activeId = _activeConnectionId;
+    final now = DateTime.now().toUtc();
     final entries = state.value ?? const [];
     final due = [
       for (final entry in entries)
         if (entry.state != QueuedDraftState.failed &&
             entry.connectionId == activeId)
-          entry.nextAttemptAt ?? DateTime.now().toUtc(),
+          entry.isDue(now) ? now : entry.nextAttemptAt!,
     ];
     if (due.isEmpty) {
       return;
     }
     due.sort();
-    var wait = due.first.difference(DateTime.now().toUtc());
+    var wait = due.first.difference(now);
     if (wait < const Duration(seconds: 5)) {
       wait = const Duration(seconds: 5);
     }

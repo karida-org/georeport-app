@@ -67,7 +67,7 @@ void main() {
       expect(api.uploadedFilenames, ['a.jpg', 'b.jpg']);
       expect(api.creates, 1);
       expect(
-        await store.claimedIssues(),
+        await store.claimedIssues('conn-1'),
         contains(100),
         reason: 'a claimed id must not be adopted by another draft later',
       );
@@ -102,7 +102,7 @@ void main() {
       expect(result, isA<SubmitCreated>());
       expect((result as SubmitCreated).issueId, 77);
       expect(api.creates, 0, reason: 'must not create a duplicate');
-      expect(await store.claimedIssues(), contains(77));
+      expect(await store.claimedIssues('conn-1'), contains(77));
     });
 
     test('ignores an issue this device already claimed', () async {
@@ -110,7 +110,7 @@ void main() {
       // for, so the second must create its own rather than adopt it.
       final first = await queue();
       await submitter().process(first);
-      expect(await store.claimedIssues(), contains(100));
+      expect(await store.claimedIssues('conn-1'), contains(100));
 
       final second = await queue();
       final interrupted = second.copyWith(state: QueuedDraftState.creating);
@@ -284,7 +284,7 @@ void main() {
         createdIssueId: 77,
       );
       await store.save(done);
-      await store.claimIssue(77);
+      await store.claimIssue('conn-1', 77);
       api.existing = [(id: 77, subject: draft.subject)];
 
       final result = await submitter().process((await store.list()).single);
@@ -301,6 +301,65 @@ void main() {
 
       expect((await store.list()).single.createdIssueId, 100);
     });
+  });
+
+  group('the time the create request went out', () {
+    test('is kept in server time and used for the check', () async {
+      // The phone is ten minutes fast, and corrected before the check.
+      api
+        ..clockOffset = const Duration(minutes: -10)
+        ..createError = dioError(type: DioExceptionType.receiveTimeout);
+      final draft = await queue(
+        createdAt: DateTime.now().toUtc().add(const Duration(minutes: 10)),
+      );
+      await submitter().process(draft);
+      final sent = (await store.list()).single;
+      expect(sent.state, QueuedDraftState.creating);
+
+      api
+        ..clockOffset = Duration.zero
+        ..existing = [(id: 77, subject: draft.subject)];
+      final result = await submitter().process(sent);
+
+      expect((result as SubmitCreated).issueId, 77);
+      expect(api.lookupSince!.isBefore(sent.sentAt!), isTrue);
+      expect(sent.sentAt!.isBefore(DateTime.now().toUtc()), isTrue);
+    });
+
+    test('has to be known before anything is created', () async {
+      api.timeError = dioError(type: DioExceptionType.receiveTimeout);
+
+      final result = await submitter().process(await queue());
+
+      expect(result, isA<SubmitRetryLater>());
+      expect((await store.list()).single.state, QueuedDraftState.pending);
+      expect(api.creates, 0);
+    });
+  });
+
+  test('a storage error after the create is no failure of the draft', () async {
+    final draft = await queue();
+    // A directory in the place of the ledger makes writing it fail.
+    Directory('${root.path}/claimed_issues.ledger').createSync();
+
+    final result = await submitter().process(draft);
+
+    expect((result as SubmitCreated).issueId, 100);
+    expect((await store.list()).single.createdIssueId, 100);
+  });
+
+  test('an issue claimed on another instance does not count', () async {
+    await store.claimIssue('conn-2', 77);
+    final interrupted = (await queue()).copyWith(
+      state: QueuedDraftState.creating,
+    );
+    await store.save(interrupted);
+    api.existing = [(id: 77, subject: interrupted.subject)];
+
+    final result = await submitter().process(interrupted);
+
+    expect((result as SubmitCreated).issueId, 77);
+    expect(api.creates, 0);
   });
 
   group('a draft discarded while it is being submitted', () {

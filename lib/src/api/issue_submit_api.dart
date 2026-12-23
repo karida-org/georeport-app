@@ -11,7 +11,11 @@ abstract interface class IssueSubmitApi {
   /// Creates an issue and returns its id.
   Future<int> createIssue(Map<String, dynamic> payload);
 
-  /// Issues the current user created in [projectId] on or after [since].
+  /// The current time on the server's clock.
+  Future<DateTime> serverTime();
+
+  /// Issues the current user created in [projectId] on or after [since], a
+  /// time on the server's clock.
   /// Used to resolve an interrupted create without duplicating the issue.
   Future<List<CreatedIssue>> myIssuesCreatedSince({
     required int projectId,
