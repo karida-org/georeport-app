@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../l10n/generated/app_localizations.dart';
+import '../../../api/error_message.dart';
 import '../../../api/models/geojson.dart';
 import '../../../api/models/issue_document.dart';
 import '../../../api/models/project_schema.dart';
@@ -76,7 +77,9 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
   bool _locationChanged = false;
   late final Map<int, Object?> _customValues = {
     for (final field in widget.issue.customFields)
-      field.id: field.values.length > 1
+      // By the field's definition, not by how many values it has right now:
+      // a multiple-choice field with one value is still a list to its editor.
+      field.id: field.multiple
           ? List<String>.of(field.values)
           : field.values.firstOrNull,
   };
@@ -97,14 +100,37 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
     super.dispose();
   }
 
-  bool _can(ProjectSchema schema, String field) =>
-      widget.issue.editable.fields.contains(field) &&
-      schema.writable.contains(field);
+  /// The issue's own contract decides. The project schema describes a new
+  /// issue, for which other workflow rules can apply.
+  bool _can(String field) => widget.issue.editable.fields.contains(field);
+
+  /// The options for a reference field, always including the current value: a
+  /// former member can still be the assignee.
+  List<SchemaOption> _options(
+    ProjectSchema schema,
+    String field,
+    NamedRef? current,
+  ) {
+    final options =
+        widget.issue.editable.references[field] ??
+        schema.references[field] ??
+        const <SchemaOption>[];
+    return [
+      ...options,
+      if (current != null && !options.any((option) => option.id == current.id))
+        SchemaOption(id: current.id, name: current.name),
+    ];
+  }
+
+  /// Fields the server sent along but marks as read-only are left out.
+  bool _isWritable(SchemaCustomField field) => widget.issue.customFields.every(
+    (value) => value.id != field.id || value.writable,
+  );
 
   /// Custom fields travel under either key depending on the contract's
   /// vocabulary; the payload always writes `custom_fields`.
-  bool _canEditCustomFields(ProjectSchema schema) =>
-      _can(schema, 'custom_field_values') || _can(schema, 'custom_fields');
+  bool get _canEditCustomFields =>
+      _can('custom_field_values') || _can('custom_fields');
 
   @override
   Widget build(BuildContext context) {
@@ -139,13 +165,17 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
     ProjectSchema schema,
   ) {
     final dateFormat = DateFormat.yMMMd(l10n.localeName);
-    final priorities = schema.references['priority_id'] ?? const [];
-    final assignees = schema.references['assigned_to_id'] ?? const [];
+    final priorities = _options(schema, 'priority_id', widget.issue.priority);
+    final assignees = _options(
+      schema,
+      'assigned_to_id',
+      widget.issue.assignedTo,
+    );
     final customFields = schema.fieldsForTracker(widget.issue.tracker.id);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (_can(schema, 'subject'))
+        if (_can('subject'))
           TextField(
             controller: _subject,
             decoration: InputDecoration(
@@ -153,7 +183,7 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
               border: const OutlineInputBorder(),
             ),
           ),
-        if (_can(schema, 'description')) ...[
+        if (_can('description')) ...[
           const SizedBox(height: 16),
           TextField(
             controller: _description,
@@ -165,7 +195,7 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
             ),
           ),
         ],
-        if (_can(schema, 'priority_id') && priorities.isNotEmpty) ...[
+        if (_can('priority_id') && priorities.isNotEmpty) ...[
           const SizedBox(height: 16),
           DropdownButtonFormField<int>(
             initialValue: _priorityId,
@@ -180,7 +210,7 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
             onChanged: (value) => setState(() => _priorityId = value),
           ),
         ],
-        if (_can(schema, 'assigned_to_id') && assignees.isNotEmpty) ...[
+        if (_can('assigned_to_id') && assignees.isNotEmpty) ...[
           const SizedBox(height: 16),
           DropdownButtonFormField<int>(
             initialValue: _assigneeId,
@@ -196,7 +226,7 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
             onChanged: (value) => setState(() => _assigneeId = value),
           ),
         ],
-        if (_can(schema, 'due_date')) ...[
+        if (_can('due_date')) ...[
           const SizedBox(height: 16),
           InputDecorator(
             decoration: InputDecoration(
@@ -233,7 +263,7 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
             ),
           ),
         ],
-        if (_can(schema, 'done_ratio')) ...[
+        if (_can('done_ratio')) ...[
           const SizedBox(height: 16),
           InputDecorator(
             decoration: InputDecoration(
@@ -249,7 +279,7 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
             ),
           ),
         ],
-        if (_can(schema, 'geojson') && _initialLocation != null) ...[
+        if (_can('geojson') && _initialLocation != null) ...[
           const SizedBox(height: 16),
           OutlinedButton.icon(
             icon: const Icon(Icons.edit_location_alt_outlined),
@@ -274,9 +304,10 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
             },
           ),
         ],
-        if (_canEditCustomFields(schema))
+        if (_canEditCustomFields)
           for (final field in customFields)
-            if (supportedCustomFieldFormats.contains(field.fieldFormat)) ...[
+            if (supportedCustomFieldFormats.contains(field.fieldFormat) &&
+                _isWritable(field)) ...[
               const SizedBox(height: 16),
               CustomFieldEditor(
                 field: field,
@@ -373,7 +404,7 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
       }
     } on Exception catch (error) {
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.editIssueFailed('$error'))),
+        SnackBar(content: Text(l10n.editIssueFailed(errorMessage(error)))),
       );
     } finally {
       if (mounted) {

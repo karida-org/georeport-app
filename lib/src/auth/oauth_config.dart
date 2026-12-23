@@ -57,7 +57,8 @@ OAuthConfig? oauthConfigFor(String baseUrl, Capabilities capabilities) {
 }
 
 String _sameOriginOrDerived(String advertised, Uri base, String endpoint) {
-  final derived = '${_origin(base)}/oauth/$endpoint';
+  // Below the base, which has a path when Redmine is not at the root.
+  final derived = '$base/oauth/$endpoint';
   final uri = Uri.tryParse(advertised);
   if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
     return derived;
@@ -67,9 +68,4 @@ String _sameOriginOrDerived(String advertised, Uri base, String endpoint) {
       uri.host == base.host &&
       uri.port == base.port;
   return sameOrigin ? advertised : derived;
-}
-
-String _origin(Uri base) {
-  final portPart = base.hasPort ? ':${base.port}' : '';
-  return '${base.scheme}://${base.host}$portPart';
 }

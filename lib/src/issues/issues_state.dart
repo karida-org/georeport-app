@@ -32,6 +32,20 @@ class IssuesState {
     return issues;
   }
 
+  /// Whether [page] says that issues held here are gone.
+  bool wouldRemove(ChangesPage page) {
+    final known = page.knownIds;
+    return known != null && byId.keys.any((id) => !known.contains(id));
+  }
+
+  /// Whether [page] brings issues of a project that is not listed yet.
+  bool hasNewProject(ChangesPage page) {
+    final listed = {for (final project in projects) project.id};
+    return page.issues.any(
+      (issue) => !listed.contains(issue.summary.projectId),
+    );
+  }
+
   /// Upserts the page's issues, reconciles deletions when the page carries
   /// the known-id set, and advances the cursor.
   IssuesState applyPage(ChangesPage page) {

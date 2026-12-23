@@ -61,6 +61,20 @@ void main() {
     expect(config.tokenUrl, 'http://localhost:3000/oauth/token');
   });
 
+  test('derived endpoints stay below an instance that is not at the root', () {
+    final config = oauthConfigFor(
+      'https://example.org/redmine/',
+      _capabilities(
+        authorizeUrl: 'https://evil.example.net/oauth/authorize',
+        tokenUrl: 'https://evil.example.net/oauth/token',
+        mobile: _mobile,
+      ),
+    );
+
+    expect(config!.authorizeUrl, 'https://example.org/redmine/oauth/authorize');
+    expect(config.tokenUrl, 'https://example.org/redmine/oauth/token');
+  });
+
   test('ignores redirect URIs that are not ours', () {
     final config = oauthConfigFor(
       'https://demo.example.org',

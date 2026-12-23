@@ -1,0 +1,162 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:georeport/src/api/gtt_sync_client.dart';
+import 'package:georeport/src/connections/active_client.dart';
+import 'package:georeport/src/features/issues/issues_store.dart';
+import 'package:georeport/src/net/connectivity.dart';
+
+/// Keeping the list right where the change feed alone is not enough.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late _Feed feed;
+  late ProviderContainer container;
+
+  setUp(() async {
+    feed = _Feed();
+    container = ProviderContainer(
+      retry: (_, _) => null,
+      overrides: [
+        activeClientProvider.overrideWithValue(
+          GttSyncClient(
+            baseUrl: 'https://a.example.org',
+            dio: Dio(BaseOptions(baseUrl: 'https://a.example.org'))
+              ..httpClientAdapter = feed,
+          ),
+        ),
+        activeConnectionIdProvider.overrideWithValue('a'),
+        issuesCacheProvider.overrideWith((ref) async => null),
+        isOnlineProvider.overrideWithValue(true),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(issuesProvider, (_, _) {});
+    await container.read(issuesProvider.future);
+  });
+
+  Future<void> refresh() => container.read(issuesProvider.notifier).refresh();
+  Set<int> held() =>
+      container.read(issuesProvider).requireValue.byId.keys.toSet();
+
+  test('an issue that was deleted leaves the list', () async {
+    feed.knownIds = [1];
+    await refresh();
+
+    expect(held(), {1});
+  });
+
+  test('an unrecognized key does not empty the list', () async {
+    // The server answers an unknown key as it answers a visitor.
+    feed
+      ..knownIds = []
+      ..signedIn = false;
+
+    await expectLater(refresh(), throwsA(isA<SignedOutException>()));
+
+    expect(held(), {1, 2});
+  });
+
+  test('an issue of a new project brings the project along', () async {
+    feed
+      ..projects = [7, 8]
+      ..issues = {1: 7, 2: 7, 3: 8}
+      ..knownIds = [1, 2, 3]
+      ..changed = [3];
+    await refresh();
+
+    expect(held(), {1, 2, 3});
+    expect(
+      container.read(issuesProvider).requireValue.projects.map((p) => p.id),
+      [7, 8],
+    );
+  });
+
+  test('the first cursor follows the clock of the server', () async {
+    // The device is an hour ahead of this server; once an answer has told
+    // so, a cursor taken from the device would skip that hour.
+    feed.serverTime = DateTime.now().toUtc().subtract(const Duration(hours: 1));
+    feed.rejectCursor = true;
+    await refresh();
+    feed.rejectCursor = false;
+    await refresh();
+
+    final cursor = DateTime.parse(feed.cursors.last);
+    expect(cursor.isAfter(feed.serverTime!), isFalse);
+  });
+}
+
+class _Feed implements HttpClientAdapter {
+  /// Project id by issue id.
+  Map<int, int> issues = {1: 7, 2: 7};
+  List<int> projects = [7];
+  List<int> knownIds = [1, 2];
+  List<int> changed = [];
+  bool signedIn = true;
+  bool rejectCursor = false;
+  DateTime? serverTime;
+  final cursors = <String>[];
+
+  Map<String, Object> _issue(int id) => {
+    'id': id,
+    'project_id': issues[id]!,
+    'subject': 'Issue $id',
+    'status_id': 1,
+    'tracker_id': 1,
+    'lock_version': 0,
+  };
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    switch (options.uri.path) {
+      case '/gtt_sync/bundle':
+        return _json(200, {
+          'issues': {
+            'unplaced': [for (final id in issues.keys) _issue(id)],
+          },
+          'projects': [
+            for (final id in projects)
+              {'id': id, 'identifier': 'p$id', 'name': 'Project $id'},
+          ],
+        });
+      case '/gtt_sync/changes':
+        cursors.add(options.uri.queryParameters['since']!);
+        if (rejectCursor) {
+          return _json(400, const {});
+        }
+        return _json(200, {
+          'issues': [for (final id in changed) _issue(id)],
+          'next_since': '',
+          'more': false,
+          'known_ids': knownIds,
+        });
+      case '/users/current.json':
+        return signedIn
+            ? _json(200, const {
+                'user': {'id': 5},
+              })
+            : _json(401, const {});
+    }
+    throw StateError('Unexpected request: ${options.uri}');
+  }
+
+  ResponseBody _json(int status, Object body) => ResponseBody.fromString(
+    jsonEncode(body),
+    status,
+    headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+      if (serverTime case final DateTime time)
+        HttpHeaders.dateHeader: [HttpDate.format(time)],
+    },
+  );
+
+  @override
+  void close({bool force = false}) {}
+}

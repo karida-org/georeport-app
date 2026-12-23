@@ -67,7 +67,7 @@ final myTimeSummaryProvider =
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
       final weekStart = today.subtract(Duration(days: today.weekday - 1));
-      final todayPage = await client.timeEntries(from: today);
-      final weekPage = await client.timeEntries(from: weekStart);
+      final todayPage = await client.timeEntries(from: today, to: today);
+      final weekPage = await client.timeEntries(from: weekStart, to: today);
       return (today: todayPage.totalHours, week: weekPage.totalHours);
     });
