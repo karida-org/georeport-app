@@ -104,7 +104,7 @@ class _UpdateSheetState extends ConsumerState<_UpdateSheet> {
           ? await _picker.pickMultiImage()
           : [await _picker.pickImage(source: source)].nonNulls.toList();
       for (final image in images) {
-        final bytes = await takePhotoCopy(image.path);
+        final bytes = await takePickedPhoto(image);
         if (!mounted) {
           return;
         }

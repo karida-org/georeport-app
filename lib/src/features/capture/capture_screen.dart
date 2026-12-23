@@ -109,7 +109,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
         photos.add(
           DraftPhoto(
             filename: image.name,
-            bytes: await takePhotoCopy(image.path),
+            bytes: await takePickedPhoto(image),
             contentType: image.mimeType ?? mimeForFilename(image.name),
           ),
         );

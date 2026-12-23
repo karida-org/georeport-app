@@ -92,14 +92,15 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         # The values come from the environment, so the shell never expands
-        # what is in them.
+        # what is in them. A backslash is doubled because the properties
+        # format reads a single one as an escape.
         run: |
           echo "$ANDROID_KEYSTORE" | base64 -d > android/upload-keystore.jks
           {
             echo "storeFile=../upload-keystore.jks"
-            printf 'storePassword=%s\n' "$STORE_PASSWORD"
-            printf 'keyAlias=%s\n' "$KEY_ALIAS"
-            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+            printf 'storePassword=%s\n' "${STORE_PASSWORD//\\/\\\\}"
+            printf 'keyAlias=%s\n' "${KEY_ALIAS//\\/\\\\}"
+            printf 'keyPassword=%s\n' "${KEY_PASSWORD//\\/\\\\}"
           } > android/key.properties
 
       # The tag names the user-facing version; the run number keeps the

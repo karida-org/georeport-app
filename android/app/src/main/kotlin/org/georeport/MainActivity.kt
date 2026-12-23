@@ -88,9 +88,11 @@ class MainActivity : FlutterActivity() {
      */
     private fun isFromAnotherApp(uri: Uri): Boolean {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
-        // host, not authority: the latter can carry a "user@" prefix.
-        val provider = uri.host?.let { packageManager.resolveContentProvider(it, 0) }
-        return provider?.packageName != packageName
+        // As the resolver reads it: decoded, and without a "user@" prefix.
+        val name = uri.authority?.substringAfterLast('@') ?: return false
+        // An unknown provider is fine: Android hides most other apps, but
+        // never this one.
+        return packageManager.resolveContentProvider(name, 0)?.packageName != packageName
     }
 
     private fun sharedDir() = File(cacheDir, "shared")
