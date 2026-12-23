@@ -13,6 +13,7 @@ import 'models/gtt_style_settings.dart';
 import 'models/issue_document.dart';
 import 'models/project_schema.dart';
 import 'models/time_entry.dart';
+import 'origin_guard.dart';
 import 'server_clock.dart';
 
 /// Thin HTTP client for the `redmine_gtt_sync` contract.
@@ -21,17 +22,25 @@ import 'server_clock.dart';
 /// API key or an OAuth token manager; omit it for the public capabilities
 /// probe.
 class GttSyncClient implements IssueSubmitApi {
-  GttSyncClient({required String baseUrl, ClientAuth? auth, Dio? dio})
-    : _dio =
-          dio ??
-          Dio(
-            BaseOptions(
-              baseUrl: normalizeBaseUrl(baseUrl),
-              headers: {'Accept': 'application/json'},
-              connectTimeout: const Duration(seconds: 15),
-              receiveTimeout: const Duration(seconds: 30),
-            ),
-          ) {
+  /// [dio] and [foreignDio] are seams for tests; [foreignDio] fetches files
+  /// the instance keeps elsewhere, see [OriginGuard].
+  GttSyncClient({
+    required String baseUrl,
+    ClientAuth? auth,
+    Dio? dio,
+    Dio? foreignDio,
+  }) : _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               baseUrl: normalizeBaseUrl(baseUrl),
+               headers: {'Accept': 'application/json'},
+               connectTimeout: const Duration(seconds: 15),
+               receiveTimeout: const Duration(seconds: 30),
+             ),
+           ) {
+    // First, so nothing adds credentials to a request it will refuse.
+    _dio.interceptors.add(OriginGuard(_dio, foreign: foreignDio));
     auth?.install(_dio);
     _dio.interceptors.add(_clock);
   }
@@ -265,6 +274,12 @@ class GttSyncClient implements IssueSubmitApi {
   /// credentials, regardless of the canonical host the server advertises.
   Future<Uint8List> fetchBytes(String urlOrPath) async {
     final uri = Uri.parse(urlOrPath);
+    // The path of a URL with another scheme can itself be an absolute URL.
+    if (uri.hasScheme
+        ? !(uri.isScheme('http') || uri.isScheme('https'))
+        : !uri.path.startsWith('/')) {
+      throw ArgumentError.value(urlOrPath, 'urlOrPath', 'not a file address');
+    }
     // dio concatenates baseUrl + path, so an absolute URL must be reduced to
     // the part BELOW the base. On a Redmine hosted at /redmine, keeping the
     // whole path asked for /redmine/redmine/... and every attachment 404ed.

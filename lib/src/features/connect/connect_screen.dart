@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../api/base_url.dart';
 import '../../api/models/capabilities.dart';
+import '../../api/origin_guard.dart';
 import '../../auth/oauth_config.dart';
 import '../../auth/oauth_flow.dart';
 import '../../connections/connection_manager.dart';
@@ -97,6 +99,13 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
     }
   }
 
+  /// What went wrong, without the HTTP client's wrapping when the cause has a
+  /// message of its own.
+  String _reason(Object error) => switch (error) {
+    DioException(error: final ForeignRedirectException cause) => '$cause',
+    _ => '$error',
+  };
+
   /// Rejects an address that cannot be a URL before any request is made, so a
   /// typo reads as an instruction rather than as a parser diagnostic.
   bool _rejectUnusableUrl(AppLocalizations l10n) {
@@ -118,7 +127,7 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
             .probe(normalizeBaseUrl(_urlController.text));
         setState(() => _probed = capabilities);
       },
-      failureMessage: (error) => l10n.connectFailed('$error'),
+      failureMessage: (error) => l10n.connectFailed(_reason(error)),
       timeoutMessage: l10n.connectTimedOut,
       timeout: ConnectScreen.probeTimeout,
     );
@@ -137,7 +146,7 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
               capabilities: _probed!,
             );
       },
-      failureMessage: (error) => l10n.connectFailed('$error'),
+      failureMessage: (error) => l10n.connectFailed(_reason(error)),
       timeoutMessage: l10n.connectTimedOut,
       timeout: ConnectScreen.oauthConnectTimeout,
     );
@@ -156,7 +165,7 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
               apiKey: _apiKeyController.text.trim(),
             );
       },
-      failureMessage: (error) => l10n.connectFailed('$error'),
+      failureMessage: (error) => l10n.connectFailed(_reason(error)),
       timeoutMessage: l10n.connectTimedOut,
       timeout: ConnectScreen.apiKeyConnectTimeout,
     );

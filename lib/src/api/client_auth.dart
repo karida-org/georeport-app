@@ -62,7 +62,10 @@ class _BearerInterceptor extends Interceptor {
     if (err.response?.statusCode != 401 || options.extra[_retried] == true) {
       return handler.next(err);
     }
-    if (!await _manager.forceRefresh()) {
+    final sent = options.headers['Authorization'];
+    if (!await _manager.forceRefresh(
+      rejected: sent is String ? sent.replaceFirst('Bearer ', '') : null,
+    )) {
       return handler.next(err);
     }
     options.extra[_retried] = true;

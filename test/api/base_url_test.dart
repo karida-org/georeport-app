@@ -106,6 +106,15 @@ void main() {
       }
     });
 
+    test('rejects a user name or password in the address', () {
+      expect(isUsableBaseUrl('https://user:secret@example.org'), isFalse);
+      expect(isUsableBaseUrl('user@example.org'), isFalse);
+      expect(
+        withoutUserInfo('https://user:secret@example.org/redmine'),
+        'https://example.org/redmine',
+      );
+    });
+
     test('does not reject an unlikely but legal address', () {
       // The check exists to catch typos, not to police hostnames. Refusing
       // these would lock out exactly the local setups the app is developed

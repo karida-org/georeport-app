@@ -374,6 +374,24 @@ void main() {
       );
     });
 
+    test('refuses an address that is not a file on the instance', () async {
+      final t = _client();
+      for (final address in [
+        // The path of this one is itself an absolute URL.
+        'x:https://other.example/a.jpg',
+        'file:///etc/hosts',
+        'attachments/9/a.jpg',
+        '',
+      ]) {
+        await expectLater(
+          t.client.fetchBytes(address),
+          throwsArgumentError,
+          reason: 'for "$address"',
+        );
+      }
+      expect(t.adapter.requests, isEmpty);
+    });
+
     test('carries the query string of an absolute URL', () async {
       // Thumbnails are a size query on the same path; dropping it returns the
       // full-size image.
