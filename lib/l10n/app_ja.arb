@@ -126,6 +126,7 @@
   "timerStartTooltip": "タイマーを開始",
   "timerPauseTooltip": "タイマーを一時停止",
   "timerPausedPrevious": "#{id} のタイマーを一時停止しました。",
+  "timerOnConnection": "接続先: {connection}",
   "@timerPausedPrevious": {
     "placeholders": {
       "id": {

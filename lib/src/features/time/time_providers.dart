@@ -30,6 +30,27 @@ final activeTimersProvider = Provider.autoDispose<List<IssueTimer>>((ref) {
   ];
 });
 
+/// The running timer when it belongs to another saved connection, with that
+/// connection's name. It keeps counting, so the user has to be able to see
+/// and pause it here.
+final runningElsewhereProvider =
+    Provider.autoDispose<({IssueTimer timer, String? connection})?>((ref) {
+      final connectionId = ref.watch(activeConnectionIdProvider);
+      final running = (ref.watch(timersProvider).value ?? const <IssueTimer>[])
+          .where((timer) => timer.isRunning && !timer.belongsTo(connectionId))
+          .firstOrNull;
+      if (running == null) {
+        return null;
+      }
+      final owner = ref
+          .watch(connectionManagerProvider)
+          .value
+          ?.connections
+          .where((connection) => connection.id == running.connectionId)
+          .firstOrNull;
+      return (timer: running, connection: owner?.label);
+    });
+
 /// One tick per second while watched; drives the running timer display.
 final tickerProvider = StreamProvider.autoDispose<DateTime>(
   (ref) => Stream<DateTime>.periodic(

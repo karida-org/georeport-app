@@ -85,7 +85,9 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
       _error = null;
     });
     // Read before the request: the entry and the timer it closes belong to
-    // the same connection.
+    // the same connection, and the sheet can be gone when the answer comes.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final timers = ref.read(timersProvider.notifier);
     final connectionId = ref.read(activeConnectionIdProvider);
     final activityId = _activityId ?? section.defaultActivity?.id;
     try {
@@ -95,10 +97,8 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
         'spent_on': _spentOn.toIso8601String().split('T').first,
         if (_comment.text.trim().isNotEmpty) 'comments': _comment.text.trim(),
       });
-      await ref
-          .read(timersProvider.notifier)
-          .stop(connectionId, widget.issueId);
-      ref.invalidate(myTimeSummaryProvider);
+      await timers.stop(connectionId, widget.issueId);
+      container.invalidate(myTimeSummaryProvider);
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(l10n.timeLogged)));

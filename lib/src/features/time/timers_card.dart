@@ -18,12 +18,13 @@ class TimersCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final timers = ref.watch(activeTimersProvider);
-    if (timers.isEmpty) {
+    final elsewhere = ref.watch(runningElsewhereProvider);
+    if (timers.isEmpty && elsewhere == null) {
       return const SizedBox.shrink();
     }
     final l10n = AppLocalizations.of(context);
     // Tick only while something runs; a paused card is static.
-    final now = timers.any((timer) => timer.isRunning)
+    final now = elsewhere != null || timers.any((timer) => timer.isRunning)
         ? (ref.watch(tickerProvider).value ?? DateTime.now().toUtc())
         : DateTime.now().toUtc();
     return Card(
@@ -37,6 +38,8 @@ class TimersCard extends ConsumerWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             for (final timer in timers) _TimerRow(timer: timer, now: now),
+            if (elsewhere case (:final timer, :final connection))
+              _ElsewhereRow(timer: timer, connection: connection, now: now),
           ],
         ),
       ),
@@ -104,6 +107,42 @@ class _TimerRow extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A timer running on another connection: its issue cannot be opened from
+/// here, but it can be paused.
+class _ElsewhereRow extends ConsumerWidget {
+  const _ElsewhereRow({
+    required this.timer,
+    required this.connection,
+    required this.now,
+  });
+
+  final IssueTimer timer;
+  final String? connection;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final elapsed = formatElapsed(timer.elapsed(now));
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(timer.subject, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        connection == null
+            ? elapsed
+            : '$elapsed\n${l10n.timerOnConnection(connection!)}',
+      ),
+      trailing: IconButton(
+        icon: const Icon(Icons.pause),
+        tooltip: l10n.timerPauseTooltip,
+        onPressed: () => ref
+            .read(timersProvider.notifier)
+            .pause(timer.connectionId, timer.issueId),
       ),
     );
   }
