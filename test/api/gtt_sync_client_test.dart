@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -190,16 +191,73 @@ void main() {
       expect(issues.last.subject, '', reason: 'a missing subject is not null');
     });
 
-    test('returns nothing when the payload has no issues list', () async {
+    test('refuses a payload without an issues list', () async {
+      // "Nothing found" is what allows the outbox to create the issue again.
       final t = _client(replies: [const ScriptedReply(200)]);
 
-      expect(
-        await t.client.myIssuesCreatedSince(
-          projectId: 4,
-          since: DateTime.utc(2026),
-        ),
-        isEmpty,
+      await expectLater(
+        t.client.myIssuesCreatedSince(projectId: 4, since: DateTime.utc(2026)),
+        throwsFormatException,
       );
+    });
+
+    test('leaves out issues of subprojects', () async {
+      final t = _client(
+        replies: [
+          const ScriptedReply(200, {
+            'issues': [
+              {
+                'id': 1,
+                'subject': 'Pothole',
+                'project': {'id': 9},
+              },
+              {
+                'id': 2,
+                'subject': 'Pothole',
+                'project': {'id': 4},
+              },
+            ],
+          }),
+        ],
+      );
+
+      final found = await t.client.myIssuesCreatedSince(
+        projectId: 4,
+        since: DateTime.utc(2026),
+      );
+
+      expect(found.map((issue) => issue.id), [2]);
+    });
+
+    test('asks in server time when the device clock is off', () async {
+      // The server is an hour behind this device.
+      final serverNow = DateTime.now().toUtc().subtract(
+        const Duration(hours: 1),
+      );
+      final t = _client(
+        replies: [
+          ScriptedReply(
+            200,
+            const {'issues': <Object>[]},
+            {
+              'date': [HttpDate.format(serverNow)],
+            },
+          ),
+        ],
+      );
+      final since = DateTime.now().toUtc();
+      Future<void> ask() =>
+          t.client.myIssuesCreatedSince(projectId: 4, since: since);
+
+      await ask();
+      await ask();
+
+      DateTime asked(SeenRequest request) => DateTime.parse(
+        request.uri.queryParameters['created_on']!.substring(2),
+      );
+      final shift = asked(t.adapter.requests.last)
+          .difference(asked(t.adapter.requests.first));
+      expect(shift.inSeconds, closeTo(-3600, 3));
     });
   });
 

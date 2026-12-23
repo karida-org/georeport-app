@@ -67,11 +67,17 @@ class FakeSubmitApi implements IssueSubmitApi {
 
 /// A [DioException] of the given shape, since the submitter classifies on
 /// exception type and status code rather than on message text.
-DioException dioError({int? status, DioExceptionType? type, Object? data}) {
+DioException dioError({
+  int? status,
+  DioExceptionType? type,
+  Object? data,
+  Object? cause,
+}) {
   final options = RequestOptions(path: '/issues.json');
   return DioException(
     requestOptions: options,
     type: type ?? DioExceptionType.badResponse,
+    error: cause,
     response: status == null
         ? null
         : Response<Object?>(

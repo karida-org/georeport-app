@@ -231,6 +231,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
       _submitting = true;
       _error = null;
     });
+    final queue = ref.read(uploadQueueProvider.notifier);
     try {
       final draft = IssueDraft(
         projectId: projectId,
@@ -244,9 +245,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
       final defaults = ref.read(captureDefaultsProvider);
       // The queue persists the draft before trying, so from here on nothing
       // the user entered can be lost, online or not.
-      final issueId = await ref
-          .read(uploadQueueProvider.notifier)
-          .submit(draft);
+      final issueId = await queue.submit(draft);
       // Next capture starts from what was just used.
       await defaults.remember(projectId: projectId, trackerId: trackerId);
       if (mounted) {
@@ -265,6 +264,15 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
           );
           context.go('/home');
         }
+      }
+    } on QueueSubmitException catch (rejection) {
+      // The server said no. This form still holds everything, so the copy in
+      // the outbox goes; if the user has left, that copy is what remains.
+      if (mounted) {
+        await queue.discard(rejection.draftId);
+      }
+      if (mounted) {
+        setState(() => _error = l10n.captureSubmitFailed('$rejection'));
       }
     } on StateError {
       // The queue refuses to enqueue without an active session; the guard

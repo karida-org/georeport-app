@@ -28,6 +28,10 @@ class ScriptedAdapter implements HttpClientAdapter {
     final reply = requests.length <= replies.length
         ? replies[requests.length - 1]
         : replies.last;
+    if (reply.failure case final DioException Function(RequestOptions) fail) {
+      throw fail(options);
+    }
+    await reply.before?.call();
     final rawBytes = reply.rawBytes;
     if (rawBytes != null) {
       return ResponseBody.fromBytes(
@@ -43,6 +47,7 @@ class ScriptedAdapter implements HttpClientAdapter {
       reply.statusCode,
       headers: {
         Headers.contentTypeHeader: [Headers.jsonContentType],
+        ...reply.headers,
       },
     );
   }
@@ -74,8 +79,28 @@ class SeenRequest {
 
 class ScriptedReply {
   /// A JSON reply: [body] is encoded and served as `application/json`.
-  const ScriptedReply(this.statusCode, [this.body = const {}])
-    : rawBytes = null;
+  const ScriptedReply(
+    this.statusCode, [
+    this.body = const {},
+    this.headers = const {},
+  ]) : rawBytes = null,
+       failure = null,
+       before = null;
+
+  /// A JSON reply that is served only once [before] has completed, for tests
+  /// about what happens while a request is in flight.
+  const ScriptedReply.after(this.before, this.statusCode, this.body)
+    : rawBytes = null,
+      headers = const {},
+      failure = null;
+
+  /// No reply at all: the transport failed the way [failure] says.
+  const ScriptedReply.failing(this.failure)
+    : statusCode = 0,
+      body = const <String, dynamic>{},
+      headers = const {},
+      rawBytes = null,
+      before = null;
 
   /// A reply served as raw bytes, for the binary path.
   ///
@@ -84,9 +109,15 @@ class ScriptedReply {
   /// is exactly that kind of payload, so a test asserting the bytes arrive
   /// intact has to be able to send ones that text could not represent.
   const ScriptedReply.bytes(this.statusCode, List<int> this.rawBytes)
-    : body = const <String, dynamic>{};
+    : body = const <String, dynamic>{},
+      headers = const {},
+      failure = null,
+      before = null;
 
   final int statusCode;
   final Object body;
   final List<int>? rawBytes;
+  final Map<String, List<String>> headers;
+  final DioException Function(RequestOptions options)? failure;
+  final Future<void> Function()? before;
 }

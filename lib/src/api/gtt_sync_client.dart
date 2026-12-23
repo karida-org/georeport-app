@@ -13,6 +13,7 @@ import 'models/gtt_style_settings.dart';
 import 'models/issue_document.dart';
 import 'models/project_schema.dart';
 import 'models/time_entry.dart';
+import 'server_clock.dart';
 
 /// Thin HTTP client for the `redmine_gtt_sync` contract.
 ///
@@ -32,9 +33,11 @@ class GttSyncClient implements IssueSubmitApi {
             ),
           ) {
     auth?.install(_dio);
+    _dio.interceptors.add(_clock);
   }
 
   final Dio _dio;
+  final _clock = ServerClock();
 
   String get baseUrl => _dio.options.baseUrl;
 
@@ -159,12 +162,22 @@ class GttSyncClient implements IssueSubmitApi {
   /// Issues the current user authored in a project since a point in time,
   /// via the stock REST index. Fractional seconds are stripped because
   /// Redmine's `created_on` filter parser rejects them.
+  ///
+  /// [since] is device time; it is translated to the server's clock, because
+  /// a phone running fast would otherwise ask for a window that starts after
+  /// the issue it is looking for. Redmine includes subprojects in the answer,
+  /// which are left out here.
   @override
   Future<List<CreatedIssue>> myIssuesCreatedSince({
     required int projectId,
     required DateTime since,
   }) async {
-    final stamp = since.toUtc().toIso8601String().split('.').first;
+    final stamp = _clock
+        .toServerTime(since)
+        .toUtc()
+        .toIso8601String()
+        .split('.')
+        .first;
     final response = await _dio.get<Map<String, dynamic>>(
       '/issues.json',
       queryParameters: {
@@ -177,13 +190,20 @@ class GttSyncClient implements IssueSubmitApi {
     );
     final issues = response.data?['issues'];
     if (issues is! List) {
-      return const [];
+      // Not "no issues": the caller would take that as permission to create.
+      throw const FormatException('Unexpected answer from the issue list');
     }
-    return [
-      for (final issue in issues.whereType<Map<String, dynamic>>())
-        if ((issue['id'] as num?)?.toInt() case final int id)
-          (id: id, subject: issue['subject'] as String? ?? ''),
-    ];
+    final created = <CreatedIssue>[];
+    for (final issue in issues.whereType<Map<String, dynamic>>()) {
+      final id = (issue['id'] as num?)?.toInt();
+      final project = issue['project'];
+      final sameProject =
+          project is! Map<String, dynamic> || project['id'] == projectId;
+      if (id != null && sameProject) {
+        created.add((id: id, subject: issue['subject'] as String? ?? ''));
+      }
+    }
+    return created;
   }
 
   /// Updates an issue through the stock Redmine REST API. The payload must

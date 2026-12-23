@@ -45,6 +45,9 @@ DioException dioError(DioExceptionType type, {int? status, Object? data}) =>
     DioException(
       requestOptions: RequestOptions(path: '/issues.json'),
       type: type,
+      error: type == DioExceptionType.connectionError
+          ? const SocketException('Connection refused')
+          : null,
       response: status == null
           ? null
           : Response(
@@ -91,6 +94,16 @@ void main() {
         ),
     ],
   );
+
+  /// A draft whose photos went up in an earlier attempt.
+  Future<QueuedDraft> uploadedEarlier() async {
+    final draft = await queued();
+    final uploaded = draft.copyWith(
+      photos: [for (final photo in draft.photos) photo.withToken('old')],
+    );
+    await store.save(uploaded);
+    return uploaded;
+  }
 
   test(
     'happy path uploads every photo, creates once, reports the id',
@@ -223,7 +236,7 @@ void main() {
         },
       );
 
-      final result = await submitter.process(await queued());
+      final result = await submitter.process(await uploadedEarlier());
       expect(result, isA<SubmitRetryLater>());
 
       final persisted = (await store.list()).single;
@@ -244,7 +257,7 @@ void main() {
         },
       );
 
-      final first = await submitter.process(await queued());
+      final first = await submitter.process(await uploadedEarlier());
       expect(first, isA<SubmitRetryLater>());
 
       final second = await submitter.process((await store.list()).single);

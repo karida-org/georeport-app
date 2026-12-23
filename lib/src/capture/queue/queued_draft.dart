@@ -71,6 +71,7 @@ class QueuedDraft {
     this.tokenResets = 0,
     this.nextAttemptAt,
     this.lastError,
+    this.createdIssueId,
   });
 
   factory QueuedDraft.fromJson(Map<String, dynamic> json) {
@@ -113,6 +114,7 @@ class QueuedDraft {
       nextAttemptAt: DateTime.tryParse(json['next_attempt_at'] as String? ?? '')
           ?.toUtc(),
       lastError: json['last_error'] as String?,
+      createdIssueId: (json['created_issue_id'] as num?)?.toInt(),
     );
   }
 
@@ -134,6 +136,11 @@ class QueuedDraft {
   final int tokenResets;
   final DateTime? nextAttemptAt;
   final String? lastError;
+
+  /// The issue this draft became, recorded as soon as the server named it.
+  /// Whatever interrupts the cleanup after that, the next pass finds its own
+  /// result here instead of having to guess.
+  final int? createdIssueId;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -158,6 +165,7 @@ class QueuedDraft {
     if (nextAttemptAt case final DateTime at)
       'next_attempt_at': at.toUtc().toIso8601String(),
     if (lastError != null) 'last_error': lastError,
+    if (createdIssueId != null) 'created_issue_id': createdIssueId,
   };
 
   QueuedDraft copyWith({
@@ -167,6 +175,7 @@ class QueuedDraft {
     int? tokenResets,
     DateTime? nextAttemptAt,
     String? lastError,
+    int? createdIssueId,
     bool clearNextAttempt = false,
     bool clearError = false,
   }) => QueuedDraft(
@@ -187,6 +196,7 @@ class QueuedDraft {
         ? null
         : (nextAttemptAt ?? this.nextAttemptAt),
     lastError: clearError ? null : (lastError ?? this.lastError),
+    createdIssueId: createdIssueId ?? this.createdIssueId,
   );
 
   /// The `POST /issues.json` body, built through [IssueDraft] so queued and

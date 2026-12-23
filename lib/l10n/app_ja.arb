@@ -102,6 +102,7 @@
   "outboxRetry": "今すぐ再試行",
   "outboxDiscard": "破棄",
   "outboxDiscardTitle": "このレポートを破棄しますか?",
+  "outboxDiscardMayExist": "このレポートはすでにサーバーに届いている可能性があります。チケット一覧をご確認ください。",
   "outboxDiscardBody": "このレポートの写真と入力内容は失われます。",
   "navHome": "ホーム",
   "navIssues": "チケット",

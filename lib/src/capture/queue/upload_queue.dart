@@ -64,6 +64,18 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
         unawaited(process());
       }
     });
+    // Drafts wait on disk until their connection is active again, which is
+    // also how a restart begins: the session usually comes up after this.
+    ref.listen(
+      connectionManagerProvider.select(
+        (state) => state.value?.active?.connection.id,
+      ),
+      (previous, next) {
+        if (next != null) {
+          unawaited(process());
+        }
+      },
+    );
     ref.onDispose(() => _timer?.cancel());
     await store.sweepOrphans();
     final initial = await store.list();
@@ -79,10 +91,16 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
 
   /// Submits a fresh draft: persist first, then try immediately.
   /// Returns the new issue id when it went through right now, or null when
-  /// the entry stays parked in the outbox for automatic retry. Permanent
-  /// rejections throw with the server's message and leave nothing queued,
-  /// so the capture form keeps the draft for the user to fix.
+  /// the entry stays parked in the outbox for automatic retry.
+  ///
+  /// Permanent rejections throw a [QueueSubmitException]. The rejected entry
+  /// stays in the outbox: the user may have left the form while the report
+  /// was being sent, and then this is the only copy. A form that is still
+  /// open holds the draft itself and discards the entry.
   Future<int?> submit(IssueDraft draft) async {
+    // Building sweeps leftovers from the outbox directory; adding photos
+    // before that is done would have them swept away too.
+    await future;
     final store = _store;
     final active = ref.read(connectionManagerProvider).value?.active;
     if (store == null || active == null) {
@@ -111,9 +129,12 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
         _scheduleNextRun();
         return null;
       case SubmitFailed(draft: final rejected):
-        await store.remove(rejected.id);
-        await _refresh();
-        throw QueueSubmitException(rejected.lastError ?? 'Rejected');
+        throw QueueSubmitException(
+          rejected.lastError ?? 'Rejected',
+          draftId: rejected.id,
+        );
+      case SubmitDiscarded():
+        return null;
       case null:
         // Another pass holds the lock; it works from an older snapshot, so
         // make sure this new entry gets a timer of its own.
@@ -184,6 +205,12 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
     if (entry == null || entry.connectionId != _activeConnectionId) {
       return;
     }
+    // A pass is running and may be sending this very entry; writing an older
+    // copy over its record would lose track of that. Failed entries are not
+    // touched by a pass, so those can still be revived.
+    if (_processing && entry.state != QueuedDraftState.failed) {
+      return;
+    }
     final revived = entry.state == QueuedDraftState.failed
         ? entry.copyWith(
             state: QueuedDraftState.pending,
@@ -191,15 +218,23 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
             clearError: true,
           )
         : entry.copyWith(clearNextAttempt: true);
-    await store.save(revived);
+    await store.update(revived);
     await _refresh();
     await _processOne(revived);
     _scheduleNextRun();
   }
 
-  Future<void> discard(String id) async {
-    await _store?.remove(id);
+  /// Drops an entry and its photos. Returns true when its create request had
+  /// already been sent, so the issue may exist on the server anyway.
+  Future<bool> discard(String id) async {
+    final store = _store;
+    if (store == null) {
+      return false;
+    }
+    final entry = (await store.list()).where((d) => d.id == id).firstOrNull;
+    await store.remove(id);
     await _refresh();
+    return entry?.state == QueuedDraftState.creating;
   }
 
   Future<SubmitResult?> _processOne(
@@ -210,8 +245,12 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
     bool announceSubmission = true,
   }) async {
     final store = _store;
-    final client = ref.read(connectionManagerProvider).value?.active?.client;
-    if (store == null || client == null) {
+    final active = ref.read(connectionManagerProvider).value?.active;
+    // The active connection can change while a pass is running; a draft only
+    // ever goes to the instance it was captured for.
+    if (store == null ||
+        active == null ||
+        active.connection.id != entry.connectionId) {
       return null;
     }
     if (!ownsLock) {
@@ -221,7 +260,7 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
       _processing = true;
     }
     try {
-      final submitter = DraftSubmitter(api: client, store: store);
+      final submitter = DraftSubmitter(api: active.client, store: store);
       final result = await submitter.process(entry);
       if (result is SubmitCreated) {
         await store.remove(entry.id);
@@ -269,8 +308,11 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
 
 /// A permanent server-side rejection of a submitted draft.
 class QueueSubmitException implements Exception {
-  const QueueSubmitException(this.message);
+  const QueueSubmitException(this.message, {required this.draftId});
   final String message;
+
+  /// The rejected entry, still in the outbox.
+  final String draftId;
 
   @override
   String toString() => message;
