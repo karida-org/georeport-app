@@ -156,25 +156,32 @@ class DraftStore {
   /// same-subject drafts could both resolve to the same issue and one
   /// report would silently vanish. Ids repeat between instances, so each is
   /// kept with its connection.
-  Future<Set<int>> claimedIssues(String connectionId) async {
+  ///
+  /// Earlier versions wrote bare ids that do not say whose they are. They
+  /// count only with [includeUnowned], for drafts of that time.
+  Future<Set<int>> claimedIssues(
+    String connectionId, {
+    bool includeUnowned = false,
+  }) async {
     final prefix = '$connectionId:';
     return {
       for (final entry in await _ledger())
         if (entry.startsWith(prefix))
-          if (int.tryParse(entry.substring(prefix.length)) case final int id)
-            id,
+          ?int.tryParse(entry.substring(prefix.length))
+        else if (includeUnowned)
+          ?int.tryParse(entry),
     };
   }
 
-  /// Bare numbers, written by earlier versions, do not say whose they are
-  /// and are left out.
   Future<List<String>> _ledger() async {
     try {
       if (!_claimedFile.existsSync()) {
         return const [];
       }
       final decoded = jsonDecode(await _claimedFile.readAsString());
-      return decoded is List ? decoded.whereType<String>().toList() : const [];
+      return decoded is List
+          ? [for (final entry in decoded) '$entry']
+          : const [];
     } on Exception {
       return const [];
     }

@@ -123,7 +123,17 @@ class DraftSubmitter {
       final payload = current.payload();
       final DateTime sentAt;
       try {
-        sentAt = current.sentAt ?? await _api.serverTime();
+        // The time of an earlier attempt counts only while its outcome is
+        // open. One that never left the device would widen the search to
+        // issues that have nothing to do with this draft.
+        sentAt = switch (current) {
+          QueuedDraft(
+            state: QueuedDraftState.creating,
+            sentAt: final DateTime earlier,
+          ) =>
+            earlier,
+          _ => await _api.serverTime(),
+        };
         // Whatever this says about the server, it is not about the draft.
         // ignore: avoid_catches_without_on_clauses
       } catch (error) {
@@ -196,7 +206,10 @@ class DraftSubmitter {
     );
     // Ids this device already created or adopted are spoken for; without
     // this, two same-subject drafts could both resolve to one issue.
-    final claimed = await _store.claimedIssues(draft.connectionId);
+    final claimed = await _store.claimedIssues(
+      draft.connectionId,
+      includeUnowned: draft.sentAt == null,
+    );
     for (final candidate in candidates) {
       if (candidate.subject == draft.subject &&
           !claimed.contains(candidate.id)) {

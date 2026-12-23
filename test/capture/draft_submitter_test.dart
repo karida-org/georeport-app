@@ -326,6 +326,24 @@ void main() {
       expect(sent.sentAt!.isBefore(DateTime.now().toUtc()), isTrue);
     });
 
+    test('starts anew when the first request never went out', () async {
+      api.createError = dioError(
+        type: DioExceptionType.connectionError,
+        cause: const SocketException('offline'),
+      );
+      await submitter().process(await queue());
+      final waiting = (await store.list()).single;
+      expect(waiting.state, QueuedDraftState.pending);
+
+      api
+        ..clockOffset = const Duration(hours: 3)
+        ..createError = dioError(type: DioExceptionType.receiveTimeout);
+      await submitter().process(waiting);
+
+      final sent = (await store.list()).single.sentAt!;
+      expect(sent.difference(waiting.sentAt!).inHours, greaterThanOrEqualTo(2));
+    });
+
     test('has to be known before anything is created', () async {
       api.timeError = dioError(type: DioExceptionType.receiveTimeout);
 

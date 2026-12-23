@@ -88,6 +88,14 @@ void main() {
     expect(await store.list(), isEmpty);
   });
 
+  test('ids of earlier versions are kept, and count when asked for', () async {
+    File('${root.path}/claimed_issues.ledger').writeAsStringSync('[5,6]');
+    await store.claimIssue('a', 7);
+
+    expect(await store.claimedIssues('a'), {7});
+    expect(await store.claimedIssues('a', includeUnowned: true), {5, 6, 7});
+  });
+
   test('remove deletes the record and its photo directory', () async {
     final queued = await store.add(entry('gone'), [
       DraftPhoto(filename: 'x.jpg', bytes: Uint8List.fromList([9])),
