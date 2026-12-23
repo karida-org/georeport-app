@@ -70,7 +70,7 @@ class CaptureDetailsStep extends StatelessWidget {
         if (optional.isNotEmpty) ...[
           const SizedBox(height: 8),
           TextButton.icon(
-            onPressed: onToggleOptional,
+            onPressed: enabled ? onToggleOptional : null,
             icon: Icon(showOptional ? Icons.expand_less : Icons.expand_more),
             label: Text(l10n.captureMoreFields),
           ),
@@ -92,6 +92,7 @@ class CaptureDetailsStep extends StatelessWidget {
       field: field,
       value: values[field.id],
       onChanged: (value) => onFieldChanged(field.id, value),
+      enabled: enabled,
     );
   }
 }

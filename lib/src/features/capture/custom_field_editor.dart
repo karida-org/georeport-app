@@ -27,12 +27,17 @@ class CustomFieldEditor extends StatelessWidget {
     required this.field,
     required this.value,
     required this.onChanged,
+    this.enabled = true,
     super.key,
   });
 
   final SchemaCustomField field;
   final Object? value;
   final ValueChanged<Object?> onChanged;
+
+  /// False while the value is being sent: an edit made then would be shown
+  /// but not submitted.
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +51,7 @@ class CustomFieldEditor extends StatelessWidget {
         return InputDecorator(
           decoration: InputDecoration(
             labelText: label,
+            enabled: enabled,
             border: const OutlineInputBorder(),
           ),
           child: Wrap(
@@ -56,11 +62,13 @@ class CustomFieldEditor extends StatelessWidget {
                 FilterChip(
                   label: Text(option),
                   selected: selected.contains(option),
-                  onSelected: (on) {
-                    final next = {...selected};
-                    on ? next.add(option) : next.remove(option);
-                    onChanged(next.isEmpty ? null : next.toList());
-                  },
+                  onSelected: enabled
+                      ? (on) {
+                          final next = {...selected};
+                          on ? next.add(option) : next.remove(option);
+                          onChanged(next.isEmpty ? null : next.toList());
+                        }
+                      : null,
                 ),
             ],
           ),
@@ -78,14 +86,14 @@ class CustomFieldEditor extends StatelessWidget {
             for (final option in field.possibleValues)
               DropdownMenuItem(value: option, child: Text(option)),
           ],
-          onChanged: onChanged,
+          onChanged: enabled ? onChanged : null,
         );
       case 'bool' when field.required:
         return SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(label),
           value: value == '1',
-          onChanged: (on) => onChanged(on ? '1' : '0'),
+          onChanged: enabled ? (on) => onChanged(on ? '1' : '0') : null,
         );
       case 'bool':
         // Optional bools are tristate so "not set" stays expressible; the
@@ -95,18 +103,22 @@ class CustomFieldEditor extends StatelessWidget {
           title: Text(label),
           tristate: true,
           value: value == null ? null : value == '1',
-          onChanged: (on) => onChanged(on == null ? null : (on ? '1' : '0')),
+          onChanged: enabled
+              ? (on) => onChanged(on == null ? null : (on ? '1' : '0'))
+              : null,
         );
       case 'date':
         return _DateField(
           label: label,
           value: value as String?,
           clearable: !field.required,
+          enabled: enabled,
           onChanged: onChanged,
         );
       case 'int' || 'float':
         return TextFormField(
           initialValue: value as String?,
+          enabled: enabled,
           decoration: InputDecoration(
             labelText: label,
             border: const OutlineInputBorder(),
@@ -120,6 +132,7 @@ class CustomFieldEditor extends StatelessWidget {
       default:
         return TextFormField(
           initialValue: value as String?,
+          enabled: enabled,
           decoration: InputDecoration(
             labelText: label,
             border: const OutlineInputBorder(),
@@ -136,12 +149,14 @@ class _DateField extends StatelessWidget {
     required this.label,
     required this.value,
     required this.clearable,
+    required this.enabled,
     required this.onChanged,
   });
 
   final String label;
   final String? value;
   final bool clearable;
+  final bool enabled;
   final ValueChanged<Object?> onChanged;
 
   @override
@@ -150,30 +165,33 @@ class _DateField extends StatelessWidget {
     final locale = Localizations.localeOf(context).toString();
     final parsed = value == null ? null : DateTime.tryParse(value!);
     return InkWell(
-      onTap: () async {
-        final picked = await showDatePicker(
-          context: context,
-          initialDate: parsed ?? DateTime.now(),
-          firstDate: DateTime(2000),
-          lastDate: DateTime(2100),
-        );
-        if (picked != null) {
-          onChanged(
-            '${picked.year.toString().padLeft(4, '0')}-'
-            '${picked.month.toString().padLeft(2, '0')}-'
-            '${picked.day.toString().padLeft(2, '0')}',
-          );
-        }
-      },
+      onTap: !enabled
+          ? null
+          : () async {
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: parsed ?? DateTime.now(),
+                firstDate: DateTime(2000),
+                lastDate: DateTime(2100),
+              );
+              if (picked != null) {
+                onChanged(
+                  '${picked.year.toString().padLeft(4, '0')}-'
+                  '${picked.month.toString().padLeft(2, '0')}-'
+                  '${picked.day.toString().padLeft(2, '0')}',
+                );
+              }
+            },
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
+          enabled: enabled,
           border: const OutlineInputBorder(),
           suffixIcon: clearable && parsed != null
               ? IconButton(
                   icon: const Icon(Icons.clear),
                   tooltip: l10n.captureFieldNone,
-                  onPressed: () => onChanged(null),
+                  onPressed: enabled ? () => onChanged(null) : null,
                 )
               : const Icon(Icons.calendar_today),
         ),
