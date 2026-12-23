@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +14,7 @@ import '../../capture/custom_field_values.dart';
 import '../../capture/device_location.dart';
 import '../../capture/exif_location.dart';
 import '../../capture/issue_draft.dart';
+import '../../capture/photo_copies.dart';
 import '../../capture/queue/upload_queue.dart';
 import '../../media/mime.dart';
 import '../../shell/session_guard.dart';
@@ -85,7 +85,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
         photos.add(
           DraftPhoto(
             filename: name,
-            bytes: await File(path).readAsBytes(),
+            bytes: await takePhotoCopy(path),
             contentType: mimeForFilename(name),
           ),
         );
@@ -109,7 +109,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
         photos.add(
           DraftPhoto(
             filename: image.name,
-            bytes: await image.readAsBytes(),
+            bytes: await takePhotoCopy(image.path),
             contentType: image.mimeType ?? mimeForFilename(image.name),
           ),
         );

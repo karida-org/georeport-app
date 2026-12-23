@@ -76,12 +76,16 @@ final locationSharingProvider = Provider<void>((ref) {
   String? activeConnectionId() =>
       ref.read(connectionManagerProvider).value?.active?.connection.id;
 
+  bool inForeground() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return lifecycle == null || lifecycle == AppLifecycleState.resumed;
+  }
+
   Future<void> publish({required bool force}) async {
     if (sending || !ref.read(isOnlineProvider)) {
       return;
     }
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
-    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+    if (!inForeground()) {
       return;
     }
     // Everything below is bound to THIS connection: getting a fix takes
@@ -91,11 +95,7 @@ final locationSharingProvider = Provider<void>((ref) {
       return;
     }
     final preference = ref.read(locationSharingPreferenceProvider);
-    if (!await preference.isEnabled(connectionId)) {
-      return;
-    }
-    final client = ref.read(connectionManagerProvider).value?.active?.client;
-    if (client == null || !ref.mounted) {
+    if (!await preference.isEnabled(connectionId) || !ref.mounted) {
       return;
     }
     final now = DateTime.now();
@@ -111,15 +111,21 @@ final locationSharingProvider = Provider<void>((ref) {
       // Never prompts: sharing is only ever published from a permission the
       // user already granted, and the settings toggle is where the ask
       // happens.
-      final point = await currentDeviceLocation();
+      final point = await ref.read(deviceLocationProvider)();
       if (point == null || !ref.mounted) {
         return;
       }
-      // Re-checked after the await: opting out, or switching instances,
-      // while a fix was in flight must cancel the publish entirely.
-      if (activeConnectionId() != connectionId ||
-          !await preference.isEnabled(connectionId) ||
-          !ref.mounted) {
+      // Re-checked after the last await: opting out, switching instances or
+      // leaving the app while a fix was in flight must cancel the publish
+      // entirely. The client is read together with the connection it belongs
+      // to, so a position can only go where its opt-in was given.
+      if (!await preference.isEnabled(connectionId) || !ref.mounted) {
+        return;
+      }
+      final active = ref.read(connectionManagerProvider).value?.active;
+      if (active == null ||
+          active.connection.id != connectionId ||
+          !inForeground()) {
         return;
       }
       final previous = sameConnection ? lastSentPoint : null;
@@ -128,7 +134,7 @@ final locationSharingProvider = Provider<void>((ref) {
           distance.as(LengthUnit.Meter, previous, point) < minMoveMeters) {
         return;
       }
-      await client.publishLocation(point.latitude, point.longitude);
+      await active.client.publishLocation(point.latitude, point.longitude);
       if (!ref.mounted) {
         return;
       }
