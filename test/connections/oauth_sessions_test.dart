@@ -1,0 +1,137 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:georeport/src/api/gtt_sync_client.dart';
+import 'package:georeport/src/auth/oauth_config.dart';
+import 'package:georeport/src/auth/oauth_tokens.dart';
+import 'package:georeport/src/connections/connection.dart';
+import 'package:georeport/src/connections/connection_gate.dart';
+import 'package:georeport/src/connections/connection_sessions.dart';
+import 'package:georeport/src/connections/connection_store.dart';
+import 'package:georeport/src/storage/documents.dart';
+
+import '../helpers/in_memory_secret_store.dart';
+import '../helpers/instance_adapter.dart';
+
+const _id = '7';
+const _connection = Connection(
+  id: _id,
+  label: 'a',
+  baseUrl: 'https://a.example.org',
+  authKind: ConnectionAuthKind.oauth,
+);
+const _config = OAuthConfig(
+  authorizeUrl: '',
+  tokenUrl: 'https://a.example.org/oauth/token',
+  clientId: 'c',
+  redirectUri: '',
+  scopes: [],
+);
+
+final _refProvider = Provider<Ref>((ref) => ref);
+
+/// Real sessions of an OAuth connection whose token is due for renewal, with
+/// the token endpoint in the hands of the test.
+void main() {
+  late Directory documents;
+  late InMemorySecretStore secrets;
+  late ConnectionStore store;
+  late ProviderContainer container;
+  late ConnectionSessions sessions;
+  late Completer<OAuthTokens> answer;
+  late Completer<void> asked;
+  var refreshes = 0;
+
+  setUp(() async {
+    documents = Directory.systemTemp.createTempSync('oauth_sessions_test');
+    secrets = InMemorySecretStore();
+    store = ConnectionStore(secrets);
+    answer = Completer();
+    asked = Completer();
+    refreshes = 0;
+    container = ProviderContainer(
+      overrides: [
+        documentsDirectoryProvider.overrideWith((ref) async => documents),
+        tokenRefresherProvider.overrideWithValue(({
+          required dio,
+          required tokenUrl,
+          required clientId,
+          required refreshToken,
+        }) {
+          refreshes += 1;
+          if (!asked.isCompleted) {
+            asked.complete();
+          }
+          return answer.future;
+        }),
+        clientFactoryProvider.overrideWithValue(
+          (baseUrl, {auth}) => GttSyncClient(
+            baseUrl: baseUrl,
+            auth: auth,
+            dio: Dio(BaseOptions(baseUrl: baseUrl))
+              ..httpClientAdapter = InstanceAdapter(),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    sessions = ConnectionSessions(container.read(_refProvider), store);
+    await sessions.storeTokens(
+      _id,
+      _config,
+      OAuthTokens(
+        accessToken: 'old',
+        refreshToken: 'r1',
+        expiresAt: DateTime.utc(2026),
+      ),
+    );
+  });
+
+  tearDown(() => documents.deleteSync(recursive: true));
+
+  Future<Object?> storedToken() async =>
+      ((await store.readSecret(_id))?['tokens']
+          as Map<String, dynamic>?)?['access_token'];
+
+  test('opening twice renews once', () async {
+    final both = [sessions.open(_connection), sessions.open(_connection)];
+    await asked.future;
+    answer.complete(const OAuthTokens(accessToken: 'new'));
+    await Future.wait(both);
+
+    expect(refreshes, 1);
+    expect(await storedToken(), 'new');
+  });
+
+  test('a renewal that ends after the removal stores nothing', () async {
+    final opening = sessions.open(_connection);
+    final failed = expectLater(opening, throwsA(anything));
+    await asked.future;
+    await container.read(connectionGateProvider).close(_id);
+    await store.deleteSecret(_id);
+    sessions.forget(_id);
+    answer.complete(const OAuthTokens(accessToken: 'new'));
+    await failed;
+
+    expect(await store.readSecret(_id), isNull);
+    expect(documents.listSync(), isEmpty);
+  });
+
+  test('a renewal does not overwrite a newer sign-in', () async {
+    final opening = sessions.open(_connection);
+    final failed = expectLater(opening, throwsA(anything));
+    await asked.future;
+    await sessions.storeTokens(
+      _id,
+      _config,
+      const OAuthTokens(accessToken: 'signed-in-again', refreshToken: 'r9'),
+    );
+    answer.complete(const OAuthTokens(accessToken: 'new'));
+    await failed;
+
+    expect(await storedToken(), 'signed-in-again');
+  });
+}

@@ -7,6 +7,7 @@ import '../api/models/capabilities.dart';
 import '../api/models/current_user.dart';
 import '../api/models/gtt_style_settings.dart';
 import '../auth/oauth_config.dart';
+import '../auth/oauth_flow.dart';
 import '../auth/oauth_tokens.dart';
 import '../auth/token_manager.dart';
 import '../storage/documents.dart';
@@ -27,6 +28,9 @@ final clientFactoryProvider = Provider<ClientFactory>(
   (ref) =>
       (baseUrl, {auth}) => GttSyncClient(baseUrl: baseUrl, auth: auth),
 );
+
+/// Renews tokens at the token endpoint; a seam for tests.
+final tokenRefresherProvider = Provider<TokenRefresher>((ref) => refreshTokens);
 
 /// Turns stored credentials into live sessions, and keeps the stored ones
 /// current when a session renews its tokens.
@@ -149,6 +153,7 @@ class ConnectionSessions {
       tokenUrl: config.tokenUrl,
       clientId: config.clientId,
       tokens: tokens,
+      refresher: _ref.read(tokenRefresherProvider),
       onTokensChanged: (fresh) => _gate.write(connectionId, () async {
         if (!identical(_tokens[connectionId], manager)) {
           throw const SessionReplacedException();

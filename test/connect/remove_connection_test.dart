@@ -56,7 +56,7 @@ class _Queue extends UploadQueue {
 class _Timers extends TimersNotifier {
   _Timers(this.connectionIds);
 
-  final List<String> connectionIds;
+  final List<String?> connectionIds;
 
   @override
   Future<List<IssueTimer>> build() async => [
@@ -81,7 +81,7 @@ void main() {
   Future<_Manager> openDialog(
     WidgetTester tester, {
     List<String> drafts = const [],
-    List<String> timers = const [],
+    List<String?> timers = const [],
     bool complete = true,
   }) async {
     final manager = _Manager(complete: complete);
@@ -123,6 +123,13 @@ void main() {
     await tester.tap(find.text(l10n.cancelButton));
     await tester.pumpAndSettle();
     expect(manager.removed, isEmpty);
+  });
+
+  testWidgets('counts timers without a connection for the last one', (
+    tester,
+  ) async {
+    await openDialog(tester, timers: [null, 'b']);
+    expect(find.textContaining('1 timer '), findsOneWidget);
   });
 
   testWidgets('keeps the question short when nothing is lost', (tester) async {

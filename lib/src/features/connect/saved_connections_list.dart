@@ -6,6 +6,7 @@ import '../../capture/queue/upload_queue.dart';
 import '../../connections/connection.dart';
 import '../../connections/connection_manager.dart';
 import '../../time/timers_notifier.dart';
+import '../../widgets/error_text.dart';
 
 enum _ConnectionAction { rename, reauthenticate, remove }
 
@@ -85,7 +86,7 @@ class _ConnectionTile extends ConsumerWidget {
     } catch (error) {
       messenger.showSnackBar(
         SnackBar(
-          content: Text(l10n.connectFailed('$error')),
+          content: Text(l10n.connectFailed(errorText(l10n, error))),
           action: SnackBarAction(
             label: l10n.connectReauthAction,
             onPressed: () {
@@ -117,7 +118,7 @@ class _ConnectionTile extends ConsumerWidget {
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.connectFailed('$error'))),
+        SnackBar(content: Text(l10n.connectFailed(errorText(l10n, error)))),
       );
     }
   }
@@ -196,9 +197,18 @@ class _ConnectionTile extends ConsumerWidget {
     try {
       final drafts = await ref.read(uploadQueueProvider.future);
       final timers = await ref.read(timersProvider.future);
+      // Timers of earlier versions name no connection and go with the last.
+      final connections = ref.read(connectionManagerProvider).value;
+      final isLast = (connections?.connections.length ?? 0) <= 1;
       return (
         reports: drafts.where((d) => d.connectionId == connection.id).length,
-        timers: timers.where((t) => t.connectionId == connection.id).length,
+        timers: timers
+            .where(
+              (t) =>
+                  t.connectionId == connection.id ||
+                  (isLast && t.connectionId == null),
+            )
+            .length,
       );
       // ignore: avoid_catches_without_on_clauses
     } catch (_) {

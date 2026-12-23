@@ -6,6 +6,8 @@
   "connectApiKeyLabel": "API キー",
   "connectFieldRequired": "必須です",
   "connectButton": "接続",
+  "errorForeignRedirect": "サーバーが別のアドレス（{origin}）を案内しています。正しいアドレスであれば、そのアドレスに直接接続してください。",
+  "errorSignInAgain": "サインインの有効期限が切れています。もう一度サインインしてください。",
   "connectFailed": "接続できませんでした: {message}",
   "connectInvalidUrl": "ウェブアドレスの形式ではないようです。例: https://redmine.example.org",
   "connectTimedOut": "インスタンスから時間内に応答がありませんでした。アドレスと通信状況を確認して、もう一度お試しください。",

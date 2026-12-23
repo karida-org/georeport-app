@@ -247,11 +247,14 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
         state.value ??
         ConnectionsState(connections: await _store.loadConnections());
     final next = change(current);
-    await _store.saveConnections(next.connections);
+    // The list goes last, since saving it is what adds or removes a
+    // connection. When it fails, the active id at worst names one that is not
+    // listed, which the next start ignores.
     if (next.active?.connection.id != current.active?.connection.id ||
         next.active == null) {
       await _store.saveActiveId(next.active?.connection.id);
     }
+    await _store.saveConnections(next.connections);
     state = AsyncData(next);
   });
 
@@ -341,7 +344,13 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
     Map<String, dynamic>? secret;
     var complete = true;
     try {
+      // Only to revoke the grant; one that cannot be read has to go as well.
       secret = await _store.readSecret(connectionId);
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      debugPrint('Could not read the credentials of a connection: $error');
+    }
+    try {
       await _store.deleteSecret(connectionId);
       // The platform's own failures and ours alike: keep going, try again at
       // the next start.

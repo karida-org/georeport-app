@@ -97,6 +97,21 @@ void main() {
     expect(t.own.requests.last.uri.scheme, 'https');
   });
 
+  test('sends writes to https once the server has pointed there', () async {
+    final t = setUp([
+      _redirect('https://redmine.example.org/users/current.json'),
+      _user,
+      const ScriptedReply(201, {
+        'issue': {'id': 1},
+      }),
+    ], baseUrl: 'http://redmine.example.org');
+
+    await t.client.validateAuth();
+    await t.client.createIssue(const {});
+
+    expect(t.own.requests.last.uri.scheme, 'https');
+  });
+
   test('a file kept elsewhere is fetched without credentials', () async {
     final t = setUp([
       _redirect('https://storage.example.com/a.jpg?signature=s'),

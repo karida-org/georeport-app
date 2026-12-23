@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../capture/capture_defaults.dart';
 import '../capture/queue/draft_store.dart';
 import '../capture/schema_cache.dart';
 import '../issues/issues_cache.dart';
@@ -42,6 +43,9 @@ class ConnectionLocalData {
           .removeFor(connectionId, includeUnowned: isLast),
       'dismissed prompts': () =>
           _ref.read(scopeDriftDismissalsProvider).clear(connectionId),
+      // Project and tracker numbers, not kept per connection; they mean
+      // something else on every instance.
+      'capture defaults': () => _ref.read(captureDefaultsProvider).clear(),
       'location choice': () =>
           _ref.read(locationSharingPreferenceProvider).clear(connectionId),
     };

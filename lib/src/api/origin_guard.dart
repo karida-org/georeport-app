@@ -50,28 +50,49 @@ class OriginGuard extends Interceptor {
     if (target == null || hops >= _maxHops) {
       return handler.next(err);
     }
-    try {
-      if (_mayCarryCredentials(target)) {
-        final next = options.copyWith(
-          path: target.toString(),
-          queryParameters: const {},
-          extra: {...options.extra, _hops: hops + 1},
-        );
+    if (_mayCarryCredentials(target)) {
+      _followUpgrade(target);
+      final next = options.copyWith(
+        path: target.toString(),
+        queryParameters: const {},
+        extra: {...options.extra, _hops: hops + 1},
+      );
+      try {
         return handler.resolve(await _dio.fetch<dynamic>(next));
+      } on DioException catch (error) {
+        return handler.next(error);
       }
-      if (options.responseType == ResponseType.bytes &&
-          (target.isScheme('https') || options.uri.isScheme('http'))) {
+    }
+    if (options.responseType == ResponseType.bytes &&
+        (target.isScheme('https') || options.uri.isScheme('http'))) {
+      try {
         return handler.resolve(
           await _foreign.getUri<List<int>>(
             target,
             options: Options(responseType: ResponseType.bytes),
           ),
         );
+      } on DioException catch (error) {
+        // Past the other interceptors: what that server says is neither
+        // about the credentials nor about the instance's clock.
+        return handler.reject(error);
       }
-    } on DioException catch (error) {
-      return handler.next(error);
     }
     handler.next(_refused(options, target, err.response));
+  }
+
+  /// An address saved as http whose server moves everything to https: go
+  /// there directly from now on. Writes do not follow redirects, so they
+  /// would never arrive otherwise, and the key travels encrypted.
+  void _followUpgrade(Uri target) {
+    final base = Uri.parse(_dio.options.baseUrl);
+    if (base.isScheme('http') && target.isScheme('https')) {
+      _dio.options.baseUrl = Uri(
+        scheme: 'https',
+        host: base.host,
+        path: base.path,
+      ).toString();
+    }
   }
 
   /// Where [response] redirects a GET, or null when it does not. Writes are

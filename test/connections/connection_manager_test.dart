@@ -241,6 +241,40 @@ void main() {
     );
   });
 
+  test('a removal that fails half-way changes nothing', () async {
+    final container = start();
+    final id = await connect(container, 'a.example.org');
+    await fill(container, id);
+    final manager = await managerOf(container);
+    for (final failing in [
+      ('delete', 'georeport.active_connection'),
+      ('write', 'georeport.connections'),
+    ]) {
+      secrets.fails = (operation, key) => (operation, key) == failing;
+      await expectLater(
+        manager.remove(id),
+        throwsException,
+        reason: failing.$2,
+      );
+      secrets.fails = (_, _) => false;
+
+      final restarted = await start().read(connectionManagerProvider.future);
+      expect(restarted.connections.single.id, id);
+      expect(secrets.values.keys, contains('georeport.secret.$id'));
+      expect(File('${documents.path}/issues-$id.json').existsSync(), isTrue);
+    }
+  });
+
+  test('credentials that cannot be read are deleted all the same', () async {
+    final container = start();
+    final id = await connect(container, 'a.example.org');
+    secrets.fails = (operation, key) =>
+        operation == 'read' && key.contains('secret');
+
+    expect(await (await managerOf(container)).remove(id), isTrue);
+    expect(tracesOf(id), isEmpty);
+  });
+
   test('a write that is under way does not survive the removal', () async {
     final container = start();
     final id = await connect(container, 'a.example.org');

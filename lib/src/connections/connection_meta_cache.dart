@@ -126,10 +126,15 @@ class ConnectionMetaCache {
       if (entity is! File || !name.startsWith('connection-meta-')) {
         continue;
       }
-      if (name.endsWith('.json')) {
-        await _dropStoredKey(entity);
-      } else {
-        await entity.delete();
+      try {
+        if (name.endsWith('.json')) {
+          await _dropStoredKey(entity);
+        } else {
+          await entity.delete();
+        }
+      } on FileSystemException catch (error) {
+        // The others still have to go; the next start tries this one again.
+        debugPrint('Could not clean a session cache: $error');
       }
     }
   }
