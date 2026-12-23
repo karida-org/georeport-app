@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../api/client_auth.dart';
 import '../../api/gtt_sync_client.dart';
 import '../../api/models/bundle.dart';
 import '../../api/models/changes_page.dart';
@@ -56,6 +57,10 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
   /// Starts over with each build: ids mean something else on another instance.
   MissingIssues _missing = MissingIssues();
 
+  /// Full loads that make up for what the feed leaves out keep this distance.
+  static const _completeInterval = Duration(minutes: 10);
+  DateTime? _completeAfter;
+
   bool _refreshing = false;
 
   late ConnectionGate _gate;
@@ -69,6 +74,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
   Future<IssuesState> build() async {
     _gate = ref.watch(connectionGateProvider);
     _missing = MissingIssues();
+    _completeAfter = null;
     final timer = Timer.periodic(autoRefreshInterval, (_) => _autoRefresh());
     // Coming back to the app is the moment fresh data matters most.
     final lifecycle = AppLifecycleListener(onResume: _autoRefresh);
@@ -114,7 +120,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
 
     // The cursor is taken before the bundle loads: the feed is at-least-once
     // and applied idempotently, so overlap is safe while a gap would not be.
-    final cursor = _firstCursor(client);
+    final asked = DateTime.now();
     final Bundle bundle;
     try {
       bundle = await client.bundle();
@@ -131,7 +137,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     final fresh = IssuesState(
       byId: {for (final issue in bundle.issues) issue.summary.id: issue},
       projects: bundle.projects,
-      cursor: cursor,
+      cursor: _cursorAt(client, asked),
     );
     await _persist(fresh);
     return fresh;
@@ -150,7 +156,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
       var next = current;
       var pages = 0;
       Set<int>? visible;
-      var newProject = false;
+      var incomplete = false;
       while (true) {
         final ChangesPage page;
         try {
@@ -174,21 +180,16 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
           await _requireSignedIn(client);
         }
         visible ??= page.knownIds;
-        newProject = newProject || next.hasNewProject(page);
         next = next.applyPage(page);
         pages += 1;
         if (!page.more) {
-          final stale =
+          incomplete =
               visible != null &&
               _missing.needReload(
                 visible: visible,
                 held: next.byId.keys,
                 now: DateTime.now(),
               );
-          if (stale || newProject) {
-            await _reloadFromBundle(client);
-            return;
-          }
           break;
         }
         if (pages >= _maxFeedPages) {
@@ -203,6 +204,9 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
       state = AsyncData(next);
       _recordSync(healthy: true);
       await _persist(next);
+      if (incomplete || next.lacksProject) {
+        await _complete(client);
+      }
       // Same reasoning as build(): a malformed page must not leave the
       // status claiming health.
       // ignore: avoid_catches_without_on_clauses
@@ -231,21 +235,42 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     }
   }
 
-  /// Where the feed starts after a full load, on the server's clock: with a
-  /// device clock that runs ahead, changes in between would never be seen.
-  String _firstCursor(GttSyncClient client) =>
-      client.serverNow().subtract(_cursorMargin).toIso8601String();
+  /// Where the feed starts after a full load that was [asked] for at that
+  /// device time. It has to be on the server's clock: with a device clock
+  /// that runs ahead, changes in between would never be seen. So it is worked
+  /// out after the answer, which tells the server's time.
+  String _cursorAt(GttSyncClient client, DateTime asked) =>
+      client.toServerTime(asked).subtract(_cursorMargin).toIso8601String();
+
+  /// Loads everything again because the feed left something out. What the
+  /// feed did bring is shown by now, so a failure here can wait, and does:
+  /// for a large instance this is not a small request.
+  Future<void> _complete(GttSyncClient client) async {
+    final now = DateTime.now();
+    if (_completeAfter?.isAfter(now) ?? false) {
+      return;
+    }
+    _completeAfter = now.add(_completeInterval);
+    try {
+      await _reloadFromBundle(client);
+      if (ref.mounted && !(state.value?.lacksProject ?? true)) {
+        _completeAfter = null;
+      }
+    } on DioException catch (error) {
+      debugPrint('Could not complete the issue list: $error');
+    }
+  }
 
   Future<void> _requireSignedIn(GttSyncClient client) async {
     if (!await client.isSignedIn()) {
-      throw const SignedOutException();
+      throw const SignInExpiredException();
     }
   }
 
   /// Replaces state and cursor from a fresh bundle: the recovery for a
   /// cursor the server no longer accepts, and for what the feed cannot tell.
   Future<void> _reloadFromBundle(GttSyncClient client) async {
-    final cursor = _firstCursor(client);
+    final asked = DateTime.now();
     final bundle = await client.bundle();
     if (bundle.issues.isEmpty) {
       await _requireSignedIn(client);
@@ -257,7 +282,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     final fresh = IssuesState(
       byId: {for (final issue in bundle.issues) issue.summary.id: issue},
       projects: bundle.projects,
-      cursor: cursor,
+      cursor: _cursorAt(client, asked),
     );
     state = AsyncData(fresh);
     _recordSync(healthy: true);
@@ -318,12 +343,4 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
       healthy ? status.recordSuccess(DateTime.now()) : status.recordFailure();
     });
   }
-}
-
-/// The server answers, but no longer as this user.
-class SignedOutException implements Exception {
-  const SignedOutException();
-
-  @override
-  String toString() => 'The instance no longer accepts these credentials.';
 }

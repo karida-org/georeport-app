@@ -38,10 +38,11 @@ class IssuesState {
     return known != null && byId.keys.any((id) => !known.contains(id));
   }
 
-  /// Whether [page] brings issues of a project that is not listed yet.
-  bool hasNewProject(ChangesPage page) {
+  /// Whether issues are held whose project is not listed. The feed brings
+  /// issues of new projects, but not the projects.
+  bool get lacksProject {
     final listed = {for (final project in projects) project.id};
-    return page.issues.any(
+    return byId.values.any(
       (issue) => !listed.contains(issue.summary.projectId),
     );
   }

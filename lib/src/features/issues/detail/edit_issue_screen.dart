@@ -4,10 +4,10 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../l10n/generated/app_localizations.dart';
-import '../../../api/error_message.dart';
 import '../../../api/models/geojson.dart';
 import '../../../api/models/issue_document.dart';
 import '../../../api/models/project_schema.dart';
+import '../../../widgets/error_text.dart';
 import '../../capture/capture_providers.dart';
 import '../../capture/custom_field_editor.dart';
 import '../../capture/location_picker_screen.dart';
@@ -47,7 +47,7 @@ Future<void> showEditIssueScreen(
   );
 }
 
-/// Edits what the per-user contract and the project schema both allow:
+/// Edits what the server says this user may change on this issue:
 /// subject, description, priority, assignee, due date, progress, the
 /// supported custom field formats, and a point issue's location through the
 /// existing picker (line/polygon redrawing needs a drawing tool and stays a
@@ -404,7 +404,7 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
       }
     } on Exception catch (error) {
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.editIssueFailed(errorMessage(error)))),
+        SnackBar(content: Text(l10n.editIssueFailed(errorText(l10n, error)))),
       );
     } finally {
       if (mounted) {

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:georeport/src/api/client_auth.dart';
 import 'package:georeport/src/api/gtt_sync_client.dart';
 import 'package:georeport/src/connections/active_client.dart';
 import 'package:georeport/src/features/issues/issues_store.dart';
@@ -16,9 +17,8 @@ void main() {
   late _Feed feed;
   late ProviderContainer container;
 
-  setUp(() async {
-    feed = _Feed();
-    container = ProviderContainer(
+  ProviderContainer open() {
+    final container = ProviderContainer(
       retry: (_, _) => null,
       overrides: [
         activeClientProvider.overrideWithValue(
@@ -35,6 +35,12 @@ void main() {
     );
     addTearDown(container.dispose);
     container.listen(issuesProvider, (_, _) {});
+    return container;
+  }
+
+  setUp(() async {
+    feed = _Feed();
+    container = open();
     await container.read(issuesProvider.future);
   });
 
@@ -55,7 +61,7 @@ void main() {
       ..knownIds = []
       ..signedIn = false;
 
-    await expectLater(refresh(), throwsA(isA<SignedOutException>()));
+    await expectLater(refresh(), throwsA(isA<SignInExpiredException>()));
 
     expect(held(), {1, 2});
   });
@@ -75,9 +81,35 @@ void main() {
     );
   });
 
-  test('the first cursor follows the clock of the server', () async {
-    // The device is an hour ahead of this server; once an answer has told
-    // so, a cursor taken from the device would skip that hour.
+  test('a full load that fails does not hold up the feed', () async {
+    feed
+      ..issues = {1: 7, 2: 7, 3: 8}
+      ..knownIds = [1, 2, 3]
+      ..changed = [3]
+      ..failBundle = true;
+    final before = feed.bundles;
+
+    await refresh();
+    await refresh();
+
+    expect(held(), {1, 2, 3});
+    expect(feed.bundles - before, 1, reason: 'not again with every poll');
+  });
+
+  test('the first cursor of all follows the clock of the server', () async {
+    feed.serverTime = DateTime.now().toUtc().subtract(const Duration(hours: 1));
+    final fresh = open();
+    await fresh.read(issuesProvider.future);
+
+    final cursor = DateTime.parse(
+      fresh.read(issuesProvider).requireValue.cursor,
+    );
+    expect(cursor.isAfter(feed.serverTime!), isFalse);
+  });
+
+  test('the cursor after a reload follows the clock of the server', () async {
+    // The device is an hour ahead of this server; a cursor taken from the
+    // device would skip that hour.
     feed.serverTime = DateTime.now().toUtc().subtract(const Duration(hours: 1));
     feed.rejectCursor = true;
     await refresh();
@@ -97,6 +129,8 @@ class _Feed implements HttpClientAdapter {
   List<int> changed = [];
   bool signedIn = true;
   bool rejectCursor = false;
+  bool failBundle = false;
+  int bundles = 0;
   DateTime? serverTime;
   final cursors = <String>[];
 
@@ -117,6 +151,10 @@ class _Feed implements HttpClientAdapter {
   ) async {
     switch (options.uri.path) {
       case '/gtt_sync/bundle':
+        bundles += 1;
+        if (failBundle) {
+          return _json(500, const {});
+        }
         return _json(200, {
           'issues': {
             'unplaced': [for (final id in issues.keys) _issue(id)],

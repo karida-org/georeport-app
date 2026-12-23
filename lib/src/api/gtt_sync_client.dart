@@ -302,7 +302,8 @@ class GttSyncClient implements IssueSubmitApi {
   }
 
   /// The current time on the server's clock, as far as it is known.
-  DateTime serverNow() => _clock.toServerTime(DateTime.now()).toUtc();
+  DateTime toServerTime(DateTime deviceTime) =>
+      _clock.toServerTime(deviceTime).toUtc();
 
   /// Whether the server still recognizes the credentials. A key it does not
   /// know makes the caller anonymous rather than failing, and an anonymous

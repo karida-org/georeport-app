@@ -3,11 +3,11 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../l10n/generated/app_localizations.dart';
-import '../../../api/error_message.dart';
 import '../../../api/models/issue_document.dart';
 import '../../../capture/issue_draft.dart';
 import '../../../capture/photo_copies.dart';
 import '../../../media/mime.dart';
+import '../../../widgets/error_text.dart';
 import '../issue_providers.dart';
 import '../issue_update.dart';
 
@@ -179,7 +179,7 @@ class _UpdateSheetState extends ConsumerState<_UpdateSheet> {
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
       if (mounted) {
-        setState(() => _error = l10n.issueUpdateFailed(errorMessage(error)));
+        setState(() => _error = l10n.issueUpdateFailed(errorText(l10n, error)));
       }
     } finally {
       if (mounted) {
