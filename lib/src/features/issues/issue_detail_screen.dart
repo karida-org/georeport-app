@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../api/models/issue_document.dart';
+import '../../connections/active_client.dart';
 import '../../connections/connection_manager.dart';
 import '../../map/issue_style.dart';
 import '../../shell/session_guard.dart';
@@ -112,7 +113,10 @@ class _IssueDetailScreenState extends ConsumerState<IssueDetailScreen> {
     // ask the notifier for this issue's timer. Watching the notifier itself
     // would not rebuild, which is why these are two calls and not one.
     ref.watch(timersProvider);
-    final timer = ref.read(timersProvider.notifier).timerFor(issueId);
+    final connectionId = ref.watch(activeConnectionIdProvider);
+    final timer = ref
+        .read(timersProvider.notifier)
+        .timerFor(connectionId, issueId);
     return Scaffold(
       appBar: AppBar(
         title: Text('#$issueId'),
@@ -129,9 +133,10 @@ class _IssueDetailScreenState extends ConsumerState<IssueDetailScreen> {
               onPressed: () async {
                 final notifier = ref.read(timersProvider.notifier);
                 if (timer?.isRunning ?? false) {
-                  await notifier.pause(issueId);
+                  await notifier.pause(connectionId, issueId);
                 } else {
                   final paused = await notifier.start(
+                    connectionId: connectionId,
                     issueId: issueId,
                     projectId: issue.project.id,
                     subject: issue.subject,

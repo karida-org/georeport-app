@@ -43,29 +43,33 @@ class TimersNotifier extends AsyncNotifier<List<IssueTimer>> {
   IssueTimer? get running =>
       _timers.where((timer) => timer.isRunning).firstOrNull;
 
-  IssueTimer? timerFor(int issueId) =>
-      _timers.where((timer) => timer.issueId == issueId).firstOrNull;
+  IssueTimer? timerFor(String? connectionId, int issueId) =>
+      _timers.where((timer) => _is(timer, connectionId, issueId)).firstOrNull;
 
-  /// Starts (or resumes) the timer for an issue. Returns the issue id of the
-  /// timer that was auto-paused to keep the one-running rule, so the UI can
-  /// offer undo; null when nothing was running.
-  Future<int?> start({
+  static bool _is(IssueTimer timer, String? connectionId, int issueId) =>
+      timer.issueId == issueId && timer.belongsTo(connectionId);
+
+  /// Starts (or resumes) the timer for an issue. Returns the timer
+  /// that was auto-paused to keep the one-running rule, so the UI can offer
+  /// undo; null when nothing was running. That timer can belong to another
+  /// connection.
+  Future<IssueTimer?> start({
+    required String? connectionId,
     required int issueId,
     required int projectId,
     required String subject,
   }) async {
     final now = _now;
     final previous = running;
-    if (previous?.issueId == issueId) {
+    if (previous != null && _is(previous, connectionId, issueId)) {
       return null; // already running
     }
     var timers = _pauseAll(now);
-    final existing = timers.where((t) => t.issueId == issueId).firstOrNull;
-    if (existing != null) {
+    if (timerFor(connectionId, issueId) != null) {
       timers = [
         for (final timer in timers)
-          if (timer.issueId == issueId)
-            timer.copyWith(runningSince: now)
+          if (_is(timer, connectionId, issueId))
+            timer.copyWith(connectionId: connectionId, runningSince: now)
           else
             timer,
       ];
@@ -73,6 +77,7 @@ class TimersNotifier extends AsyncNotifier<List<IssueTimer>> {
       timers = [
         ...timers,
         IssueTimer(
+          connectionId: connectionId,
           issueId: issueId,
           projectId: projectId,
           subject: subject,
@@ -82,14 +87,14 @@ class TimersNotifier extends AsyncNotifier<List<IssueTimer>> {
       ];
     }
     await _commit(timers);
-    return previous?.issueId;
+    return previous;
   }
 
-  Future<void> pause(int issueId) async {
+  Future<void> pause(String? connectionId, int issueId) async {
     final now = _now;
     await _commit([
       for (final timer in _timers)
-        if (timer.issueId == issueId && timer.isRunning)
+        if (_is(timer, connectionId, issueId) && timer.isRunning)
           timer.copyWith(accumulated: timer.elapsed(now), clearRunning: true)
         else
           timer,
@@ -98,15 +103,15 @@ class TimersNotifier extends AsyncNotifier<List<IssueTimer>> {
 
   /// Removes the timer and returns its total tracked time, for the quick
   /// log prefill. Null when no timer exists for the issue.
-  Future<Duration?> stop(int issueId) async {
-    final timer = timerFor(issueId);
+  Future<Duration?> stop(String? connectionId, int issueId) async {
+    final timer = timerFor(connectionId, issueId);
     if (timer == null) {
       return null;
     }
     final elapsed = timer.elapsed(_now);
     await _commit([
       for (final t in _timers)
-        if (t.issueId != issueId) t,
+        if (!identical(t, timer)) t,
     ]);
     return elapsed;
   }

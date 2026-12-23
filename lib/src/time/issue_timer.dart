@@ -9,6 +9,7 @@ class IssueTimer {
     required this.projectId,
     required this.subject,
     required this.startedAt,
+    this.connectionId,
     this.accumulated = Duration.zero,
     this.runningSince,
   });
@@ -17,6 +18,7 @@ class IssueTimer {
     issueId: (json['issue_id'] as num?)?.toInt() ?? 0,
     projectId: (json['project_id'] as num?)?.toInt() ?? 0,
     subject: json['subject'] as String? ?? '',
+    connectionId: json['connection_id'] as String?,
     startedAt:
         DateTime.tryParse(json['started_at'] as String? ?? '')?.toUtc() ??
         DateTime.now().toUtc(),
@@ -26,6 +28,11 @@ class IssueTimer {
     runningSince: DateTime.tryParse(json['running_since'] as String? ?? '')
         ?.toUtc(),
   );
+
+  /// The saved connection the issue lives on. Issue numbers repeat between
+  /// instances, so the number alone does not name an issue. Null only for a
+  /// timer written by an older version, which did not record it.
+  final String? connectionId;
 
   final int issueId;
   final int projectId;
@@ -40,6 +47,10 @@ class IssueTimer {
   /// Start of the current running stretch, null while paused.
   final DateTime? runningSince;
 
+  /// Whether this timer may be shown and logged on connection [id]. A timer
+  /// without a recorded connection is offered everywhere rather than lost.
+  bool belongsTo(String? id) => connectionId == null || connectionId == id;
+
   bool get isRunning => runningSince != null;
 
   /// Total tracked time as of [now].
@@ -53,6 +64,7 @@ class IssueTimer {
   }
 
   IssueTimer copyWith({
+    String? connectionId,
     Duration? accumulated,
     DateTime? runningSince,
     bool clearRunning = false,
@@ -61,11 +73,13 @@ class IssueTimer {
     projectId: projectId,
     subject: subject,
     startedAt: startedAt,
+    connectionId: connectionId ?? this.connectionId,
     accumulated: accumulated ?? this.accumulated,
     runningSince: clearRunning ? null : (runningSince ?? this.runningSince),
   );
 
   Map<String, dynamic> toJson() => {
+    'connection_id': ?connectionId,
     'issue_id': issueId,
     'project_id': projectId,
     'subject': subject,

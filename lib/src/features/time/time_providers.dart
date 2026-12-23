@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../connections/active_client.dart';
 import '../../connections/connection_manager.dart';
+import '../../time/issue_timer.dart';
+import '../../time/timers_notifier.dart';
 
 /// What the connected server offers for time tracking, so every entry point
 /// degrades cleanly against servers without the contract.
@@ -17,6 +19,16 @@ final timeCapabilitiesProvider =
         canCreate: capabilities?.supports('time_entry_create') ?? false,
       );
     });
+
+/// The timers of the active connection. Another connection's timers keep
+/// their time, but they name issues this one does not have.
+final activeTimersProvider = Provider.autoDispose<List<IssueTimer>>((ref) {
+  final connectionId = ref.watch(activeConnectionIdProvider);
+  return [
+    for (final timer in ref.watch(timersProvider).value ?? const <IssueTimer>[])
+      if (timer.belongsTo(connectionId)) timer,
+  ];
+});
 
 /// One tick per second while watched; drives the running timer display.
 final tickerProvider = StreamProvider.autoDispose<DateTime>(
