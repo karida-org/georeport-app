@@ -1,0 +1,60 @@
+import 'package:dio/dio.dart';
+
+import 'oauth_tokens.dart';
+
+class OAuthFlowException implements Exception {
+  const OAuthFlowException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// The HTTP client for the token endpoint. Bounded, because a refresh holds
+/// up every request that waits for it, and without redirects, because the
+/// request body carries the grant.
+Dio tokenEndpointDio() => Dio(
+  BaseOptions(
+    connectTimeout: const Duration(seconds: 15),
+    sendTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 30),
+    followRedirects: false,
+  ),
+);
+
+/// Exchanges a refresh token for a fresh token set. Shared by the token
+/// manager; kept top-level so it has no flow/browser dependencies.
+Future<OAuthTokens> refreshTokens({
+  required Dio dio,
+  required String tokenUrl,
+  required String clientId,
+  required String refreshToken,
+}) async {
+  final response = await dio.post<dynamic>(
+    tokenUrl,
+    data: {
+      'grant_type': 'refresh_token',
+      'refresh_token': refreshToken,
+      'client_id': clientId,
+    },
+    options: Options(contentType: Headers.formUrlEncodedContentType),
+  );
+  return tokensFromResponseBody(response.data);
+}
+
+/// The token endpoint's body as tokens, tolerating a non-map body (wrong
+/// content type, HTML error page) by failing with a typed exception instead
+/// of a TypeError that would bypass Exception-based handling.
+OAuthTokens tokensFromResponseBody(Object? body) {
+  if (body is! Map<String, dynamic>) {
+    throw const OAuthFlowException(
+      'The server returned an unexpected token response.',
+    );
+  }
+  final tokens = OAuthTokens.fromTokenResponse(body);
+  if (tokens.accessToken.isEmpty) {
+    throw const OAuthFlowException('The server returned no access token.');
+  }
+  return tokens;
+}

@@ -1,8 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
-import 'oauth_flow.dart';
 import 'oauth_tokens.dart';
+import 'token_endpoint.dart';
 
 /// Tells the server to end the grant of a removed connection, so that no
 /// live token is left behind. Best effort: the device has forgotten the

@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'oauth_config.dart';
 import 'oauth_tokens.dart';
 import 'pkce.dart';
+import 'token_endpoint.dart';
 
 /// Opens [uri] outside the app, returning false when nothing could handle it.
 ///
@@ -21,15 +22,6 @@ typedef UrlOpener = Future<bool> Function(Uri uri);
 /// A function rather than a stream because it is subscribed to per attempt,
 /// matching how the underlying platform stream is consumed.
 typedef CallbackLinks = Stream<Uri> Function();
-
-class OAuthFlowException implements Exception {
-  const OAuthFlowException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
 
 /// Runs the OAuth2 authorization-code + PKCE flow: opens the system browser
 /// on the authorize URL, waits for the custom-scheme redirect back into the
@@ -157,52 +149,4 @@ class OAuthFlow {
     final rng = Random.secure();
     return List.generate(32, (_) => rng.nextInt(16).toRadixString(16)).join();
   }
-}
-
-/// The HTTP client for the token endpoint. Bounded, because a refresh holds
-/// up every request that waits for it, and without redirects, because the
-/// request body carries the grant.
-Dio tokenEndpointDio() => Dio(
-  BaseOptions(
-    connectTimeout: const Duration(seconds: 15),
-    sendTimeout: const Duration(seconds: 15),
-    receiveTimeout: const Duration(seconds: 30),
-    followRedirects: false,
-  ),
-);
-
-/// Exchanges a refresh token for a fresh token set. Shared by the token
-/// manager; kept top-level so it has no flow/browser dependencies.
-Future<OAuthTokens> refreshTokens({
-  required Dio dio,
-  required String tokenUrl,
-  required String clientId,
-  required String refreshToken,
-}) async {
-  final response = await dio.post<dynamic>(
-    tokenUrl,
-    data: {
-      'grant_type': 'refresh_token',
-      'refresh_token': refreshToken,
-      'client_id': clientId,
-    },
-    options: Options(contentType: Headers.formUrlEncodedContentType),
-  );
-  return tokensFromResponseBody(response.data);
-}
-
-/// The token endpoint's body as tokens, tolerating a non-map body (wrong
-/// content type, HTML error page) by failing with a typed exception instead
-/// of a TypeError that would bypass Exception-based handling.
-OAuthTokens tokensFromResponseBody(Object? body) {
-  if (body is! Map<String, dynamic>) {
-    throw const OAuthFlowException(
-      'The server returned an unexpected token response.',
-    );
-  }
-  final tokens = OAuthTokens.fromTokenResponse(body);
-  if (tokens.accessToken.isEmpty) {
-    throw const OAuthFlowException('The server returned no access token.');
-  }
-  return tokens;
 }

@@ -50,4 +50,40 @@ void main() {
           'subscribes (see draftSubmittedProvider for that shape).',
     );
   });
+
+  test('the live check runs without Flutter', () {
+    // `dart run` has no Flutter engine, so one import too many anywhere
+    // below the tool stops it from starting, and nothing else notices.
+    const pure = {'dio', 'crypto', 'latlong2', 'intl'};
+    final seen = <String>{};
+    final violations = <String>[];
+
+    void visit(Uri file) {
+      if (!seen.add('$file')) {
+        return;
+      }
+      final source = File.fromUri(file).readAsStringSync();
+      for (final match in _import.allMatches(source)) {
+        final target = Uri.parse(match.group(1)!);
+        if (target.isScheme('dart')) {
+          if (target.path == 'ui') {
+            violations.add('$file imports $target');
+          }
+        } else if (target.isScheme('package') &&
+            target.pathSegments.first != 'georeport') {
+          if (!pure.contains(target.pathSegments.first)) {
+            violations.add('$file imports $target');
+          }
+        } else if (target.isScheme('package')) {
+          visit(Uri.file('lib/${target.pathSegments.skip(1).join('/')}'));
+        } else {
+          visit(file.resolveUri(target));
+        }
+      }
+    }
+
+    visit(Uri.file('tool/live_check.dart'));
+    expect(seen.length, greaterThan(5));
+    expect(violations, isEmpty);
+  });
 }
