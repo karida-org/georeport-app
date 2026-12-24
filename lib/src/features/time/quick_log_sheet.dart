@@ -88,29 +88,23 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     unawaited(_findUnanswered());
   }
 
-  /// The entry of this issue that is stored, if any.
-  Future<UnansweredTimeEntry?> _stored() async {
+  Future<void> _findUnanswered() async {
     final connectionId = ref.read(activeConnectionIdProvider);
-    final accountId = _session?.currentUser?.id;
+    UnansweredTimeEntry? found;
     try {
       final store = await ref.read(unansweredTimeEntryStoreProvider.future);
-      return connectionId == null
+      found = connectionId == null
           ? null
           : await store.find(
               connectionId,
               widget.issueId,
-              accountId: accountId,
+              accountId: _session?.currentUser?.id,
             );
       // Unreadable storage must not keep anyone from logging time.
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
       debugPrint('Could not look for unanswered time entries: $error');
-      return null;
     }
-  }
-
-  Future<void> _findUnanswered() async {
-    final found = await _stored();
     if (!mounted) {
       return;
     }
@@ -141,11 +135,8 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
 
   /// Opens the form again after an entry that is not on the server. Logging it
   /// closes the timer, so time tracked since the first attempt has to be in.
-  /// The next one [replaces] what is stored: [entry], or the one that came
-  /// back because [entry] was itself a refused correction.
-  void _unlock(UnansweredTimeEntry entry, {UnansweredTimeEntry? replaces}) {
+  void _unlock(UnansweredTimeEntry entry) {
     _unanswered = null;
-    _replaces = replaces ?? entry;
     final timer = ref
         .read(timersProvider.notifier)
         .timerFor(entry.connectionId, entry.issueId);
@@ -176,6 +167,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     if (!isThere && hasForm) {
       setState(() {
         _unlock(entry);
+        _replaces = entry;
         _error = null;
       });
       return;
@@ -284,13 +276,15 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
       // the sheet stays open so nothing typed is lost.
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
-      final stored = mounted && _unanswered != null ? await _stored() : null;
       if (mounted) {
         setState(() {
-          // The server refused it, so the user can correct it. With any other
-          // error an unconfirmed entry stays one.
-          if (_unanswered case final entry? when error is DioException) {
-            _unlock(entry, replaces: stored);
+          // The server refused it, so nothing is stored any more and the user
+          // can correct it. With any other error an unconfirmed entry stays.
+          if (error is DioException) {
+            _replaces = null;
+            if (_unanswered case final entry?) {
+              _unlock(entry);
+            }
           }
           _error = l10n.timeLogFailed(errorText(l10n, error));
         });

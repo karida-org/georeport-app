@@ -50,10 +50,9 @@ class TimeEntryLogger {
   /// server, where nobody can tell.
   ///
   /// It takes the place of [replaces], an entry the user did not find on the
-  /// server. That one is kept until then: the app can be closed before. It
-  /// comes back when the server refuses the new one. An older server gets the
-  /// new one without a key, so it is never repeated, but it is stored:
-  /// otherwise the old one would be shown in its place.
+  /// server. That one is kept until then: the app can be closed before. An
+  /// older server gets the new one without a key, so it is never repeated, but
+  /// it is stored: otherwise the old one would be shown in its place.
   Future<TimeEntryOutcome> log(
     ActiveConnection session, {
     required int issueId,
@@ -93,7 +92,6 @@ class TimeEntryLogger {
         session,
         entry,
         repeated: false,
-        replaces: replaces,
         stretch: timer?.runningSince,
       );
     });
@@ -159,34 +157,12 @@ class TimeEntryLogger {
     _ref.invalidate(unansweredTimeEntriesProvider);
   }
 
-  /// Stores [entry] again [instead] of its refused correction, unless the
-  /// connection was removed meanwhile, with all that was kept for it.
-  Future<void> _restore(
-    UnansweredTimeEntry entry, {
-    required UnansweredTimeEntry instead,
-  }) async {
-    final store = await _store;
-    try {
-      await _ref
-          .read(connectionGateProvider)
-          .write(
-            entry.connectionId,
-            () => store.put(entry, replaces: instead.key),
-          );
-    } on ConnectionRemovedException {
-      return;
-    }
-  }
-
-  /// [replaces] is stored again when the server refuses [entry].
-  ///
   /// [stretch] is when the timer was started that the user is logging now. It
   /// ends with this entry; a timer started since then is other work.
   Future<TimeEntryOutcome> _send(
     ActiveConnection session,
     UnansweredTimeEntry entry, {
     required bool repeated,
-    UnansweredTimeEntry? replaces,
     DateTime? stretch,
   }) async {
     try {
@@ -195,9 +171,7 @@ class TimeEntryLogger {
       return outcome;
     } on DioException catch (error) {
       if (_notLogged(error.response?.statusCode, repeated: repeated)) {
-        await (replaces == null
-            ? discard(entry)
-            : _restore(replaces, instead: entry));
+        await discard(entry);
         rethrow;
       }
       await _pauseTimer(entry, stretch);

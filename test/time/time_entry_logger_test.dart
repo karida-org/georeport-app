@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/src/api/models/current_user.dart';
 import 'package:georeport/src/connections/active_connection.dart';
-import 'package:georeport/src/connections/connection_gate.dart';
 import 'package:georeport/src/storage/documents.dart';
 import 'package:georeport/src/time/time_entry_logger.dart';
 import 'package:georeport/src/time/timers_notifier.dart';
@@ -657,43 +656,11 @@ void main() {
       throwsA(isA<DioException>()),
     );
 
-    expect((await stored())?.key, first.key);
+    expect(await stored(), isNull);
     expect(container.read(timersProvider).value, hasLength(1));
   });
 
-  test('a refusal after the connection was removed stores nothing', () async {
-    final first = await unanswered(
-      scriptedSession('a', [_lost()], features: _keyed).connection,
-    );
-    final store = await container.read(unansweredTimeEntryStoreProvider.future);
-    final server = scriptedSession('a', [
-      ScriptedReply.after(
-        () async {
-          await container.read(connectionGateProvider).close('a');
-          await store.removeFor('a');
-        },
-        422,
-        const {},
-      ),
-    ], features: _keyed);
-
-    await expectLater(
-      container
-          .read(timeEntryLoggerProvider)
-          .log(
-            server.connection,
-            issueId: 1,
-            projectId: 4,
-            payload: _payload,
-            replaces: first,
-          ),
-      throwsA(isA<DioException>()),
-    );
-
-    expect(await store.list(), isEmpty);
-  });
-
-  test('a refused correction leaves the entry it was for', () async {
+  test('a refused correction ends like any refused entry', () async {
     final server = scriptedSession('a', [
       _lost(),
       const ScriptedReply(422),
@@ -714,7 +681,7 @@ void main() {
     );
 
     final store = await container.read(unansweredTimeEntryStoreProvider.future);
-    expect((await store.list()).single.toJson(), first.toJson());
+    expect(await store.list(), isEmpty);
   });
 
   test('a request on its way is joined, not sent twice', () async {

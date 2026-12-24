@@ -237,7 +237,7 @@ void main() {
     expect(server.requests, hasLength(1));
   });
 
-  testWidgets('a correction refused in between is for the same entry', (
+  testWidgets('a correction refused in between can be corrected', (
     tester,
   ) async {
     // Of an older version, which did not keep the account.
@@ -268,7 +268,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     answer.complete();
     await tester.pumpAndSettle();
-    expect(store.entries.single.key, 'first');
+    expect(store.entries, isEmpty);
+    expect(tester.widget<TextField>(hours()).controller!.text, '200.0');
 
     await tester.enterText(hours(), '3');
     await tester.ensureVisible(button(l10n.timeLogButton));
