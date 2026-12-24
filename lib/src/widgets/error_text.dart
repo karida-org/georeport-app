@@ -1,10 +1,15 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
 import '../../l10n/generated/app_localizations.dart';
 import '../errors/failure.dart';
 
 /// What to tell the user about [error]: in their language where the app knows
 /// what went wrong, otherwise in the server's own words (Redmine lists what is
-/// wrong with a value). Any other failed request gets a sentence of its own;
-/// what did not come from a request is shown as it is.
+/// wrong with a value). The text of any other error is for developers, so it
+/// is never shown.
 String errorText(AppLocalizations l10n, Object error) =>
     failureText(l10n, Failure.of(error));
 
@@ -28,8 +33,15 @@ String failureText(AppLocalizations l10n, Failure failure) =>
       FailureKind.connection => l10n.errorConnection,
       FailureKind.timeout => l10n.errorTimeout,
       FailureKind.notPrepared => l10n.reportNotPrepared,
-      FailureKind.server ||
-      FailureKind.other when failure.text != null => failure.text!,
+      FailureKind.notConnected => l10n.errorNotConnected,
+      FailureKind.storage => l10n.errorStorage,
+      FailureKind.signInNotOffered => l10n.errorSignInNotOffered,
+      FailureKind.signInNotOpened => l10n.errorSignInNotOpened,
+      FailureKind.signInTimedOut => l10n.errorSignInTimedOut,
+      FailureKind.signInDeclined => l10n.errorSignInDeclined,
+      FailureKind.signInIncomplete => l10n.errorSignInIncomplete,
+      FailureKind.other => l10n.errorUnexpected,
+      FailureKind.server when failure.text != null => failure.text!,
       _ => l10n.errorUnusableAnswer,
     };
 
@@ -43,3 +55,19 @@ String reportFailureText(AppLocalizations l10n, Failure failure) =>
       Failure(kind: FailureKind.status, status: 413) => l10n.reportTooLarge,
       _ => failureText(l10n, failure),
     };
+
+/// Why a photo could not be added. The codes are those of the image_picker
+/// plugin, which gives no other way to tell a denied permission.
+String photoErrorText(AppLocalizations l10n, Object error) {
+  debugPrint('Could not add a photo: $error');
+  return switch (error) {
+    PlatformException(code: 'camera_access_denied') =>
+      l10n.photoCameraNotAllowed,
+    PlatformException(code: 'photo_access_denied') =>
+      l10n.photoLibraryNotAllowed,
+    PlatformException(code: 'no_available_camera') => l10n.photoNoCamera,
+    PlatformException(code: 'invalid_image') ||
+    FileSystemException() => l10n.photoUnreadable,
+    _ => errorText(l10n, error),
+  };
+}

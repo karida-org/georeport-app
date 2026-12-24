@@ -5,6 +5,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../api/client_errors.dart';
 import '../../connections/connection_gate.dart';
 import '../../connections/connection_manager.dart';
 import '../../errors/failure.dart';
@@ -101,7 +102,7 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
     final store = _store;
     final active = ref.read(connectionManagerProvider).value?.active;
     if (store == null || active == null) {
-      throw StateError('Not connected');
+      throw NotConnectedError();
     }
     final queued = QueuedDraft(
       id: DraftStore.newId(),

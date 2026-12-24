@@ -319,6 +319,7 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
     if (config == null) {
       throw const OAuthFlowException(
         'This instance does not offer app sign-in.',
+        problem: SignInProblem.notOffered,
       );
     }
     final tokens = await ref.read(oauthFlowProvider).authorize(config);

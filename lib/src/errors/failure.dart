@@ -1,8 +1,10 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../api/client_auth.dart';
+import '../api/client_errors.dart';
 import '../api/models/answered_user.dart';
 import '../api/origin_guard.dart';
 import '../api/transport.dart';
@@ -35,8 +37,17 @@ enum FailureKind {
 
   /// A report could not be put together on this device.
   notPrepared,
+  notConnected,
 
-  /// Anything else, with the error as the text.
+  /// This device could not read or write its own files.
+  storage,
+  signInNotOffered,
+  signInNotOpened,
+  signInTimedOut,
+  signInDeclined,
+  signInIncomplete,
+
+  /// Anything else. The error itself goes to the log, not to the user.
   other,
 }
 
@@ -70,14 +81,31 @@ class Failure {
       UnusableTokenAnswerException() => const Failure(
         FailureKind.unusableAnswer,
       ),
+      OAuthFlowException(:final problem, :final message) => switch (problem) {
+        SignInProblem.notOffered => const Failure(FailureKind.signInNotOffered),
+        SignInProblem.notOpened => const Failure(FailureKind.signInNotOpened),
+        SignInProblem.timedOut => const Failure(FailureKind.signInTimedOut),
+        SignInProblem.declined => const Failure(FailureKind.signInDeclined),
+        SignInProblem.saidByServer => Failure(
+          FailureKind.server,
+          text: message,
+        ),
+        SignInProblem.incomplete => const Failure(FailureKind.signInIncomplete),
+      },
+      CredentialsRefusedError() => const Failure(FailureKind.notSignedIn),
+      UnusableAnswerError() => const Failure(FailureKind.unusableAnswer),
+      NotConnectedError() => const Failure(FailureKind.notConnected),
+      FileSystemException() => const Failure(FailureKind.storage),
       OtherAccountException() => const Failure(FailureKind.otherAccount),
       SessionReplacedException() || ConnectionRemovedException() =>
         const Failure(FailureKind.connectionReplaced),
-      _ =>
-        _saidByServer(error) ??
-            _ofConnection(error) ??
-            Failure(FailureKind.other, text: '$error'),
+      _ => _saidByServer(error) ?? _ofConnection(error) ?? _unknown(error),
     };
+  }
+
+  static Failure _unknown(Object error) {
+    debugPrint('Shown without details: $error');
+    return const Failure(FailureKind.other);
   }
 
   /// Null when [json] is not a failure this version knows.
@@ -155,8 +183,8 @@ class Failure {
       _ => switch (error.error) {
         // An answer that is not what it claims to be.
         FormatException() => unusable,
-        // The app stopped the request itself and says why.
-        final Exception reason => Failure(FailureKind.other, text: '$reason'),
+        // The app stopped the request itself.
+        final Exception reason => _unknown(reason),
         _ => unusable,
       },
     };

@@ -198,11 +198,38 @@ void main() {
       await expectLater(
         t.result,
         throwsA(
-          isA<OAuthFlowException>().having(
-            (e) => e.message,
-            'message',
-            'The user declined the request',
-          ),
+          isA<OAuthFlowException>()
+              .having((e) => e.problem, 'problem', SignInProblem.declined)
+              .having(
+                (e) => e.message,
+                'message',
+                'The user declined the request',
+              ),
+        ),
+      );
+    });
+
+    test('keeps what the server says about any other error', () async {
+      final t = run(
+        respond: (uri) => Uri.parse('georeport://oauth/callback').replace(
+          queryParameters: {
+            'error': 'invalid_scope',
+            'error_description': 'The requested scope is invalid.',
+            'state': uri.queryParameters['state']!,
+          },
+        ),
+      );
+
+      await expectLater(
+        t.result,
+        throwsA(
+          isA<OAuthFlowException>()
+              .having((e) => e.problem, 'problem', SignInProblem.saidByServer)
+              .having(
+                (e) => e.message,
+                'message',
+                'The requested scope is invalid.',
+              ),
         ),
       );
     });
@@ -220,11 +247,9 @@ void main() {
       await expectLater(
         t.result,
         throwsA(
-          isA<OAuthFlowException>().having(
-            (e) => e.message,
-            'message',
-            'invalid_scope',
-          ),
+          isA<OAuthFlowException>()
+              .having((e) => e.problem, 'problem', SignInProblem.incomplete)
+              .having((e) => e.message, 'message', 'invalid_scope'),
         ),
       );
     });
@@ -244,11 +269,13 @@ void main() {
         await expectLater(
           t.result,
           throwsA(
-            isA<OAuthFlowException>().having(
-              (e) => e.message,
-              'message',
-              allOf(contains('state mismatch'), isNot(contains('number'))),
-            ),
+            isA<OAuthFlowException>()
+                .having((e) => e.problem, 'problem', SignInProblem.incomplete)
+                .having(
+                  (e) => e.message,
+                  'message',
+                  allOf(contains('state mismatch'), isNot(contains('number'))),
+                ),
           ),
         );
       },
@@ -316,11 +343,9 @@ void main() {
       await expectLater(
         t.result,
         throwsA(
-          isA<OAuthFlowException>().having(
-            (e) => e.message,
-            'message',
-            contains('Could not open'),
-          ),
+          isA<OAuthFlowException>()
+              .having((e) => e.problem, 'problem', SignInProblem.notOpened)
+              .having((e) => e.message, 'message', contains('Could not open')),
         ),
       );
     });
@@ -334,11 +359,9 @@ void main() {
       await expectLater(
         t.result,
         throwsA(
-          isA<OAuthFlowException>().having(
-            (e) => e.message,
-            'message',
-            contains('timed out'),
-          ),
+          isA<OAuthFlowException>()
+              .having((e) => e.problem, 'problem', SignInProblem.timedOut)
+              .having((e) => e.message, 'message', contains('timed out')),
         ),
       );
     });

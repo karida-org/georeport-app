@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import 'base_url.dart';
 import 'client_auth.dart';
+import 'client_errors.dart';
 import 'issue_submit_api.dart';
 import 'models/bundle.dart';
 import 'models/capabilities.dart';
@@ -148,7 +149,7 @@ class GttSyncClient implements IssueSubmitApi {
         ? upload['token'] as String?
         : null;
     if (token == null || token.isEmpty) {
-      throw StateError('Upload returned no token');
+      throw UnusableAnswerError('Upload returned no token');
     }
     return token;
   }
@@ -167,7 +168,7 @@ class GttSyncClient implements IssueSubmitApi {
         ? (issue['id'] as num?)?.toInt()
         : null;
     if (id == null) {
-      throw StateError('Issue creation returned no id');
+      throw UnusableAnswerError('Issue creation returned no id');
     }
     return id;
   }
@@ -364,7 +365,7 @@ class GttSyncClient implements IssueSubmitApi {
     final user = response.data?['user'];
     final id = user is Map<String, dynamic> ? user['id'] : null;
     if (id is! num || id <= 0) {
-      throw StateError('These credentials were not accepted by the instance.');
+      throw CredentialsRefusedError();
     }
     return id.toInt();
   }

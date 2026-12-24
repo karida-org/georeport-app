@@ -124,7 +124,10 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
       if (mounted) {
-        setState(() => _error = l10n.capturePhotoAddFailed('$error'));
+        setState(
+          () =>
+              _error = l10n.capturePhotoAddFailed(photoErrorText(l10n, error)),
+        );
       }
     }
   }

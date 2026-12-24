@@ -74,10 +74,6 @@ class _OutboxTile extends ConsumerWidget {
                 failed
                     ? reportFailureText(l10n, failure)
                     : failureText(l10n, failure),
-                maxLines: failure.kind == FailureKind.other ? 3 : null,
-                overflow: failure.kind == FailureKind.other
-                    ? TextOverflow.ellipsis
-                    : null,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
