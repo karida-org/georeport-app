@@ -1,8 +1,13 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:georeport/l10n/generated/app_localizations_en.dart';
 import 'package:georeport/src/api/client_auth.dart';
+import 'package:georeport/src/api/gtt_sync_client.dart';
+import 'package:georeport/src/api/never_sent.dart';
 import 'package:georeport/src/auth/oauth_tokens.dart';
+import 'package:georeport/src/auth/token_endpoint.dart';
 import 'package:georeport/src/auth/token_manager.dart';
+import 'package:georeport/src/widgets/error_text.dart';
 
 import '../helpers/scripted_adapter.dart';
 
@@ -13,6 +18,7 @@ TokenManager _manager({
   String? refreshToken = 'r1',
   OAuthTokens? refreshedTo,
   Exception? refreshFails,
+  Duration expiresIn = const Duration(hours: 1),
   void Function()? onRefresh,
 }) {
   return TokenManager(
@@ -21,7 +27,7 @@ TokenManager _manager({
     tokens: OAuthTokens(
       accessToken: accessToken,
       refreshToken: refreshToken,
-      expiresAt: DateTime.now().add(const Duration(hours: 1)),
+      expiresAt: DateTime.now().add(expiresIn),
     ),
     onTokensChanged: (_) async {},
     refresher:
@@ -65,9 +71,10 @@ void main() {
     });
   });
 
-  for (final status in [400, 401, 403]) {
+  final l10n = AppLocalizationsEn();
+  for (final status in [400, 401, 403, 502]) {
     test(
-      'a renewal refused with $status is no answer to the request',
+      'a renewal answered with $status is no answer to the request',
       () async {
         final options = RequestOptions(path: '/oauth/token');
         final dio = _dioWith(
@@ -106,7 +113,13 @@ void main() {
           throwsA(
             isA<DioException>()
                 .having((e) => e.response, 'response', isNull)
-                .having((e) => e.error, 'error', isA<SignInExpiredException>()),
+                .having(
+                  (e) => errorText(l10n, e),
+                  'text',
+                  status == 502
+                      ? l10n.errorServerStatus(502)
+                      : l10n.errorSignInAgain,
+                ),
           ),
         );
       },
@@ -206,6 +219,110 @@ void main() {
         hasLength(1),
         reason: 'no point replaying without a new token',
       );
+    });
+
+    final options = RequestOptions(path: '/oauth/token');
+    DioException answered(int status) => DioException.badResponse(
+      statusCode: status,
+      requestOptions: options,
+      response: Response<dynamic>(requestOptions: options, statusCode: status),
+    );
+    for (final (what, failure, text) in [
+      ('refused', answered(400), l10n.errorSignInAgain),
+      ('answered with 503', answered(503), l10n.errorServerStatus(503)),
+      (
+        'not answered',
+        DioException.receiveTimeout(
+          timeout: const Duration(seconds: 30),
+          requestOptions: options,
+        ),
+        l10n.errorTimeout,
+      ),
+      (
+        'not possible',
+        DioException.connectionError(requestOptions: options, reason: 'lost'),
+        l10n.errorConnection,
+      ),
+      (
+        'answered without tokens',
+        const UnusableTokenAnswerException('no access token'),
+        l10n.errorUnusableAnswer,
+      ),
+      ('not saved', const SignInNotSavedException(), l10n.errorSignInNotSaved),
+    ]) {
+      test('says why before a request when the renewal was $what', () async {
+        final adapter = ScriptedAdapter([const ScriptedReply(200)]);
+        final dio = _dioWith(
+          OAuthAuth(
+            _manager(
+              accessToken: 'old',
+              expiresIn: Duration.zero,
+              refreshFails: failure,
+            ),
+          ),
+          adapter,
+        );
+
+        await expectLater(
+          dio.get<dynamic>('/gtt_sync/bundle'),
+          throwsA(
+            isA<DioException>()
+                .having((e) => e.response, 'response', isNull)
+                .having(neverSent, 'never sent', isTrue)
+                .having((e) => errorText(l10n, e), 'text', text),
+          ),
+        );
+        expect(adapter.requests, isEmpty);
+      });
+
+      test('says why after a 401 when the renewal was $what', () async {
+        final dio = _dioWith(
+          OAuthAuth(_manager(accessToken: 'expired', refreshFails: failure)),
+          ScriptedAdapter([const ScriptedReply(401)]),
+        );
+
+        await expectLater(
+          dio.get<dynamic>('/gtt_sync/bundle'),
+          throwsA(
+            isA<DioException>()
+                .having((e) => e.response?.statusCode, 'statusCode', 401)
+                .having((e) => errorText(l10n, e), 'text', text),
+          ),
+        );
+      });
+    }
+
+    test('the account check keeps why the renewal failed', () async {
+      Future<int?> check(Exception? failure, {String? refreshToken = 'r1'}) =>
+          GttSyncClient(
+            baseUrl: 'https://demo.example.org',
+            dio: _dioWith(
+              OAuthAuth(
+                _manager(
+                  accessToken: 'expired',
+                  refreshToken: refreshToken,
+                  refreshFails: failure,
+                ),
+              ),
+              ScriptedAdapter([const ScriptedReply(401)]),
+            ),
+          ).signedInUserId();
+
+      await expectLater(
+        check(answered(503)),
+        throwsA(
+          isA<DioException>()
+              .having((e) => e.response?.statusCode, 'statusCode', 401)
+              .having(
+                (e) => errorText(l10n, e),
+                'text',
+                l10n.errorServerStatus(503),
+              ),
+        ),
+      );
+      final expired = throwsA(isA<SignInExpiredException>());
+      await expectLater(check(answered(400)), expired);
+      await expectLater(check(null, refreshToken: null), expired);
     });
 
     test('surfaces the 401 when there is no refresh token at all', () async {

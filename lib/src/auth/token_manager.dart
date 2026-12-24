@@ -47,7 +47,8 @@ class TokenManager {
   }
 
   /// Forces a refresh (the 401 retry path). Returns false when there is no
-  /// refresh token or the refresh fails; the caller then surfaces re-auth.
+  /// refresh token; the caller then surfaces re-auth. Throws when the refresh
+  /// fails.
   ///
   /// [rejected] is the access token the server refused. When another request
   /// has renewed it in the meantime there is nothing left to refresh.
@@ -58,12 +59,8 @@ class TokenManager {
     if (_tokens.refreshToken == null) {
       return false;
     }
-    try {
-      await _refresh();
-      return true;
-    } on Exception {
-      return false;
-    }
+    await _refresh();
+    return true;
   }
 
   /// One refresh at a time, saving included: a second one started before the

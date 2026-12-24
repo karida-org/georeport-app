@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/base_url.dart';
+import '../api/never_sent.dart';
 import '../connections/active_connection.dart';
 import '../connections/connection_gate.dart';
 import 'timers_notifier.dart';
@@ -46,7 +47,7 @@ class TimeEntryLogger {
 
   /// Logs a new entry and closes the issue's timer. Throws a
   /// [TimeEntryUnansweredException] when it is not known whether the time was
-  /// logged. A [DioException] means that it was not, except from an older
+  /// logged, or when the entry was not sent and is kept for a repeat. A [DioException] means that it was not, except from an older
   /// server, where nobody can tell.
   ///
   /// It takes the place of [replaces], an entry the user did not find on the
@@ -165,24 +166,53 @@ class TimeEntryLogger {
     required bool repeated,
     DateTime? stretch,
   }) async {
+    if (entry.notSent) {
+      // Not certain any more from here on, also when the app is closed now.
+      await (await _store).update(entry.withNotSent(notSent: false));
+      _ref.invalidate(unansweredTimeEntriesProvider);
+    }
+    final first = !repeated || entry.notSent;
     try {
       final outcome = await _deliver(session, entry);
       await _settle(entry, stretch: stretch);
       return outcome;
     } on DioException catch (error) {
-      if (_notLogged(error.response?.statusCode, repeated: repeated)) {
+      if (_notLogged(error.response?.statusCode, first: first)) {
         await discard(entry);
         rethrow;
       }
       await _pauseTimer(entry, stretch);
-      throw TimeEntryUnansweredException(entry, error);
+      throw TimeEntryUnansweredException(
+        await _noteWhetherSent(entry, sent: !first || !neverSent(error)),
+        error,
+      );
       // An answer that cannot be read (a login page of the network, say) or a
       // failure after it: only the server knows, and repeating is safe.
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
       await _pauseTimer(entry, stretch);
-      throw TimeEntryUnansweredException(entry, error);
+      throw TimeEntryUnansweredException(
+        entry.withNotSent(notSent: false),
+        error,
+      );
     }
+  }
+
+  /// [entry] as it is after an attempt that was not answered. If this cannot
+  /// be stored, the entry counts as sent the next time, which is safe.
+  Future<UnansweredTimeEntry> _noteWhetherSent(
+    UnansweredTimeEntry entry, {
+    required bool sent,
+  }) async {
+    final noted = entry.withNotSent(notSent: !sent);
+    if (!sent) {
+      try {
+        await (await _store).update(noted);
+      } on Exception catch (error) {
+        debugPrint('Could not note that an entry was not sent: $error');
+      }
+    }
+    return noted;
   }
 
   /// 201 for the first attempt that arrives, 200 for a repeated one, and 410
@@ -213,9 +243,9 @@ class TimeEntryLogger {
   /// one about a key used for something else. Other refusals speak only for
   /// their own request, not for an earlier one without an answer. A 503 says
   /// that the server cannot look at the key now, so it settles nothing.
-  static bool _notLogged(int? status, {required bool repeated}) =>
+  static bool _notLogged(int? status, {required bool first}) =>
       status == 422 ||
-      (!repeated &&
+      (first &&
           status != null &&
           status >= 400 &&
           status < 500 &&
@@ -264,7 +294,8 @@ class TimeEntryLogger {
   }
 }
 
-/// The server has not said what became of [entry]; it is kept for a repeat.
+/// The server has not said what became of [entry], or it was not sent at all
+/// ([UnansweredTimeEntry.notSent]); it is kept for a repeat.
 class TimeEntryUnansweredException implements Exception {
   const TimeEntryUnansweredException(this.entry, this.cause);
 

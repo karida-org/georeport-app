@@ -8,6 +8,7 @@ import '../../../api/models/geojson.dart';
 import '../../../api/models/issue_document.dart';
 import '../../../api/models/project_schema.dart';
 import '../../../widgets/error_text.dart';
+import '../../../widgets/load_error.dart';
 import '../../capture/capture_providers.dart';
 import '../../capture/custom_field_editor.dart';
 import '../../capture/location_picker_screen.dart';
@@ -152,8 +153,7 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
       ),
       body: schema.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) =>
-            Center(child: Text(l10n.issuesLoadFailed('$error'))),
+        error: (error, _) => LoadError(error),
         data: (schema) => _form(context, l10n, schema),
       ),
     );

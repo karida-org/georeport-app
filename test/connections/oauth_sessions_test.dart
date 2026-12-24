@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:georeport/src/api/client_auth.dart';
 import 'package:georeport/src/api/gtt_sync_client.dart';
 import 'package:georeport/src/auth/oauth_config.dart';
 import 'package:georeport/src/auth/oauth_tokens.dart';
@@ -33,21 +34,35 @@ const _config = OAuthConfig(
 
 final _refProvider = Provider<Ref>((ref) => ref);
 
+class _FailingSecretStore extends InMemorySecretStore {
+  bool writeFails = false;
+
+  @override
+  Future<void> write(String key, String value) async {
+    if (writeFails) {
+      throw Exception('storage unavailable');
+    }
+    return super.write(key, value);
+  }
+}
+
 /// Real sessions of an OAuth connection whose token is due for renewal, with
 /// the token endpoint in the hands of the test.
 void main() {
   late Directory documents;
-  late InMemorySecretStore secrets;
+  late _FailingSecretStore secrets;
   late ConnectionStore store;
   late ProviderContainer container;
   late ConnectionSessions sessions;
   late Completer<OAuthTokens> answer;
   late Completer<void> asked;
+  late InstanceAdapter instance;
   var refreshes = 0;
 
   setUp(() async {
+    instance = InstanceAdapter();
     documents = Directory.systemTemp.createTempSync('oauth_sessions_test');
-    secrets = InMemorySecretStore();
+    secrets = _FailingSecretStore();
     store = ConnectionStore(secrets);
     answer = Completer();
     asked = Completer();
@@ -72,7 +87,7 @@ void main() {
             baseUrl: baseUrl,
             auth: auth,
             dio: Dio(BaseOptions(baseUrl: baseUrl))
-              ..httpClientAdapter = InstanceAdapter(),
+              ..httpClientAdapter = instance,
           ),
         ),
       ],
@@ -143,6 +158,47 @@ void main() {
       expect((await opening).listOwnerId, isNull);
     },
   );
+
+  for (final (status, account) in [(503, 5), (400, null)]) {
+    test('a renewal answered with $status after a 401 leaves the last known '
+        'account at $account', () async {
+      answer.complete(const OAuthTokens(accessToken: 'new'));
+      expect((await sessions.open(_connection)).currentUser?.id, 5);
+
+      sessions = ConnectionSessions(container.read(_refProvider), store);
+      instance
+        ..failing.add('/users/current.json')
+        ..failingStatus = 401;
+      final options = RequestOptions(path: '/oauth/token');
+      answer = Completer()
+        ..future.ignore()
+        ..completeError(
+          DioException(
+            requestOptions: options,
+            response: Response(requestOptions: options, statusCode: status),
+          ),
+        );
+
+      expect((await sessions.open(_connection)).listOwnerId, account);
+    });
+  }
+
+  test('says when the renewed sign-in cannot be saved', () async {
+    secrets.writeFails = true;
+    answer.complete(const OAuthTokens(accessToken: 'new'));
+
+    await expectLater(
+      sessions.open(_connection),
+      throwsA(
+        isA<DioException>().having(
+          (e) => e.error,
+          'error',
+          isA<SignInNotSavedException>(),
+        ),
+      ),
+    );
+    expect(await storedToken(), 'old');
+  });
 
   test('a renewal that ends after the removal stores nothing', () async {
     final opening = sessions.open(_connection);

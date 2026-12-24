@@ -129,9 +129,16 @@ class _UnansweredRow extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.sync_problem),
       title: Text(
-        l10n.timeUnansweredRow(entry.issueId, '${entry.payload['hours']}'),
+        entry.notSent
+            ? l10n.timeNotSentRow(entry.issueId, '${entry.payload['hours']}')
+            : l10n.timeUnansweredRow(
+                entry.issueId,
+                '${entry.payload['hours']}',
+              ),
       ),
-      subtitle: Text(l10n.timeUnansweredRowHint),
+      subtitle: Text(
+        entry.notSent ? l10n.timeNotSentRowHint : l10n.timeUnansweredRowHint,
+      ),
       onTap: () => showQuickLogSheet(
         context,
         issueId: entry.issueId,

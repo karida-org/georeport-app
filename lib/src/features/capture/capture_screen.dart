@@ -18,6 +18,8 @@ import '../../capture/photo_copies.dart';
 import '../../capture/queue/upload_queue.dart';
 import '../../media/mime.dart';
 import '../../shell/session_guard.dart';
+import '../../widgets/error_text.dart';
+import '../../widgets/load_error.dart';
 import '../issues/issues_store.dart';
 import 'capture_providers.dart';
 import 'capture_steps.dart';
@@ -292,7 +294,9 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
       if (mounted) {
-        setState(() => _error = l10n.captureSubmitFailed('$error'));
+        setState(
+          () => _error = l10n.captureSubmitFailed(errorText(l10n, error)),
+        );
       }
     } finally {
       if (mounted) {
@@ -339,12 +343,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
           Expanded(
             child: schemaState.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(l10n.issuesLoadFailed('$error')),
-                ),
-              ),
+              error: (error, _) => LoadError(error),
               data: (schema) => _buildStep(l10n, schema, projectId, projects),
             ),
           ),

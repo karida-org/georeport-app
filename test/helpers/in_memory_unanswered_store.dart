@@ -25,6 +25,14 @@ class InMemoryUnansweredStore extends UnansweredTimeEntryStore {
         ..add(entry);
 
   @override
+  Future<void> update(UnansweredTimeEntry entry) async {
+    final at = entries.indexWhere((other) => other.key == entry.key);
+    if (at >= 0) {
+      entries[at] = entry;
+    }
+  }
+
+  @override
   Future<bool> remove(String key) async {
     final before = entries.length;
     entries.removeWhere((entry) => entry.key == key);

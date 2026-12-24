@@ -237,7 +237,12 @@ class ConnectionSessions {
         if (!identical(_tokens[connectionId], manager)) {
           throw const SessionReplacedException();
         }
-        await _store.writeSecret(connectionId, _oauthSecret(config, fresh));
+        try {
+          await _store.writeSecret(connectionId, _oauthSecret(config, fresh));
+        } on Exception catch (error) {
+          debugPrint('Could not save a renewed sign-in: $error');
+          throw const SignInNotSavedException();
+        }
       }),
     );
   }
@@ -255,10 +260,14 @@ class ConnectionSessions {
   Future<ConnectionMetaCache> _metaCache() async =>
       ConnectionMetaCache(await _ref.read(documentsDirectoryProvider.future));
 
-  static bool _refusesCredentials(Exception error) =>
-      error is DioException &&
-      (error.error is SignInExpiredException ||
-          const [401, 403].contains(error.response?.statusCode));
+  static bool _refusesCredentials(Object error) => switch (error) {
+    // Why the sign-in could not be renewed says more than the 401 before it.
+    DioException(error: final DioException cause) => _refusesCredentials(cause),
+    DioException() =>
+      error.error is SignInExpiredException ||
+          const [401, 403].contains(error.response?.statusCode),
+    _ => false,
+  };
 
   /// The account that the credentials of [signIn] had the last time. A sign-in
   /// forgets it before it stores new ones, so it cannot be another one's.

@@ -46,6 +46,7 @@ void main() {
       String connectionId,
       int issueId, {
       int? account,
+      bool notSent = false,
     }) => UnansweredTimeEntry(
       key: '$issueId',
       connectionId: connectionId,
@@ -54,6 +55,7 @@ void main() {
       payload: const {'hours': 1.5},
       createdAt: DateTime.utc(2026, 12, 24),
       accountId: account,
+      notSent: notSent,
     );
     await tester.pumpWidget(
       ProviderScope(
@@ -63,6 +65,7 @@ void main() {
             (ref) async => [
               entry('a', 7, account: 5),
               entry('b', 8),
+              entry('a', 10, account: 5, notSent: true),
               entry('a', 9, account: 6),
             ],
           ),
@@ -86,6 +89,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('#7: 1.5 h, not confirmed'), findsOneWidget);
+    expect(find.text('#10: 1.5 h, not sent'), findsOneWidget);
     expect(find.textContaining('#8'), findsNothing);
     expect(find.textContaining('#9'), findsNothing);
   });

@@ -314,9 +314,13 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(l10n.timeLogFailed('$error')),
+            Text(l10n.timeLogFailed(errorText(l10n, error))),
             if (_unanswered case final entry?)
-              ..._settling(l10n, entry, hasForm: false),
+              ..._settling(l10n, entry, hasForm: false)
+            else if (_error case final error?) ...[
+              const SizedBox(height: 12),
+              Text(error),
+            ],
           ],
         ),
         data: (data) => _looking
@@ -337,13 +341,23 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     final canRepeat = logger.canRepeat(session, entry);
     return [
       const SizedBox(height: 16),
-      UnansweredNotice(
-        canRepeat: canRepeat,
-        movedFrom: logger.movedFrom(session, entry),
-        onResolved: _submitting
-            ? null
-            : (isThere) => _resolve(entry, isThere: isThere, hasForm: hasForm),
-      ),
+      if (entry.notSent) ...[
+        // Not certain any more while it is being sent.
+        if (!_submitting)
+          NotSentNotice(
+            canRepeat: canRepeat,
+            canChange: hasForm,
+            onDropped: () => _resolve(entry, isThere: false, hasForm: hasForm),
+          ),
+      ] else
+        UnansweredNotice(
+          canRepeat: canRepeat,
+          movedFrom: logger.movedFrom(session, entry),
+          onResolved: _submitting
+              ? null
+              : (isThere) =>
+                    _resolve(entry, isThere: isThere, hasForm: hasForm),
+        ),
       ..._sending(
         l10n.timeSendAgainButton,
         canRepeat ? () => _sendAgain(entry) : null,

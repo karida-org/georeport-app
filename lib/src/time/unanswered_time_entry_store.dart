@@ -56,6 +56,14 @@ class UnansweredTimeEntryStore {
         ]),
       );
 
+  /// Stores [entry] in the place of its earlier version, if that is still
+  /// there.
+  Future<void> update(UnansweredTimeEntry entry) => _changes.run(
+    () async => _save([
+      for (final other in await _load()) other.key == entry.key ? entry : other,
+    ]),
+  );
+
   /// Returns whether the entry with this [key] was still there.
   Future<bool> remove(String key) => _removeWhere((entry) => entry.key == key);
 

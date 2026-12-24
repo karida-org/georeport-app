@@ -1,6 +1,7 @@
 import '../api/transport.dart';
 
-/// A time entry that was handed to the network and not answered yet.
+/// A time entry without an answer of the server yet, or one that could not
+/// even be sent ([notSent]).
 ///
 /// A request without an answer says nothing about whether the time was logged.
 /// The entry is therefore repeated exactly as it was first sent, with the same
@@ -19,6 +20,7 @@ class UnansweredTimeEntry {
     this.accountId,
     this.timerId,
     this.timed,
+    this.notSent = false,
   });
 
   factory UnansweredTimeEntry.fromJson(Map<String, dynamic> json) =>
@@ -37,6 +39,7 @@ class UnansweredTimeEntry {
           final num seconds => Duration(seconds: seconds.toInt()),
           _ => null,
         },
+        notSent: json['not_sent'] as bool? ?? false,
       );
 
   /// The server keeps a key for at least 90 days; this leaves some room.
@@ -70,6 +73,26 @@ class UnansweredTimeEntry {
 
   /// What the issue's timer showed when the entry was sent; null without one.
   final Duration? timed;
+
+  /// Whether it is certain that no attempt has left the device, so the time
+  /// cannot be logged.
+  final bool notSent;
+
+  UnansweredTimeEntry withNotSent({required bool notSent}) =>
+      UnansweredTimeEntry(
+        key: key,
+        connectionId: connectionId,
+        issueId: issueId,
+        projectId: projectId,
+        payload: payload,
+        createdAt: createdAt,
+        server: server,
+        keyed: keyed,
+        accountId: accountId,
+        timerId: timerId,
+        timed: timed,
+        notSent: notSent,
+      );
 
   /// Whether it concerns the account signed in on [connectionId]. One that
   /// nobody can tell the account of is shown rather than forgotten.
@@ -109,5 +132,6 @@ class UnansweredTimeEntry {
     'account_id': ?accountId,
     'timer_id': ?timerId,
     'timed_s': ?timed?.inSeconds,
+    if (notSent) 'not_sent': true,
   };
 }

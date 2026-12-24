@@ -8,6 +8,7 @@ import '../../api/models/current_user.dart';
 import '../../connections/connection_manager.dart';
 import '../../issues/issues_state.dart';
 import '../../map/map_style.dart';
+import '../../widgets/error_text.dart';
 import '../home/today_providers.dart';
 import '../outbox/outbox_banner.dart';
 import 'assignee_match.dart';
@@ -72,7 +73,7 @@ class _IssuesViewState extends ConsumerState<IssuesView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                l10n.issuesLoadFailed('$error'),
+                l10n.issuesLoadFailed(errorText(l10n, error)),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),

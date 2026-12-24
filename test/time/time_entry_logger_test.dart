@@ -28,6 +28,14 @@ ScriptedReply _lost() => ScriptedReply.failing(
   ),
 );
 
+ScriptedReply _offline() => ScriptedReply.failing(
+  (options) => DioException.connectionError(
+    requestOptions: options,
+    reason: 'no network',
+    error: const SocketException('no network'),
+  ),
+);
+
 void main() {
   late Directory documents;
   late ProviderContainer container;
@@ -195,6 +203,105 @@ void main() {
       expect((await stored())?.key, entry.key);
     });
   }
+
+  group('an entry that was not sent', () {
+    test('is known as such after a restart, until it is sent', () async {
+      UnansweredTimeEntry? whileSending;
+      UnansweredTimeEntry? shown;
+      final server = scriptedSession('a', [
+        _offline(),
+        _offline(),
+        ScriptedReply.after(
+          () async {
+            whileSending = await stored();
+            shown = (await container.read(unansweredTimeEntriesProvider.future))
+                .single;
+          },
+          201,
+          const {'id': 31},
+        ),
+      ], features: _keyed);
+      expect((await unanswered(server.connection)).notSent, isTrue);
+      container = start();
+      expect((await stored())!.notSent, isTrue);
+
+      await expectLater(
+        repeat(server.connection),
+        throwsA(
+          isA<TimeEntryUnansweredException>().having(
+            (e) => e.entry.notSent,
+            'notSent',
+            isTrue,
+          ),
+        ),
+      );
+      expect((await stored())!.notSent, isTrue);
+      final showing = container.listen(
+        unansweredTimeEntriesProvider,
+        (_, _) {},
+      );
+      expect(
+        (await container.read(unansweredTimeEntriesProvider.future))
+            .single
+            .notSent,
+        isTrue,
+      );
+
+      expect(await repeat(server.connection), TimeEntryOutcome.logged);
+      showing.close();
+      expect(whileSending!.notSent, isFalse);
+      expect(shown!.notSent, isFalse);
+      expect(await stored(), isNull);
+    });
+
+    test('can be logged once a later attempt has left', () async {
+      final server = scriptedSession('a', [
+        _offline(),
+        _lost(),
+        _offline(),
+      ], features: _keyed);
+      await unanswered(server.connection);
+      for (var attempt = 0; attempt < 2; attempt++) {
+        await expectLater(
+          repeat(server.connection),
+          throwsA(
+            isA<TimeEntryUnansweredException>().having(
+              (e) => e.entry.notSent,
+              'notSent',
+              isFalse,
+            ),
+          ),
+        );
+        expect((await stored())!.notSent, isFalse);
+      }
+    });
+
+    test('is settled by any refusal', () async {
+      final server = scriptedSession('a', [
+        _offline(),
+        const ScriptedReply(403),
+      ], features: _keyed);
+      await unanswered(server.connection);
+
+      await expectLater(
+        repeat(server.connection),
+        throwsA(isA<DioException>()),
+      );
+      expect(await stored(), isNull);
+    });
+
+    test('does not come back when it was removed meanwhile', () async {
+      final server = scriptedSession('a', [_offline()], features: _keyed);
+      final entry = await unanswered(server.connection);
+      final store = await container.read(
+        unansweredTimeEntryStoreProvider.future,
+      );
+      await store.remove(entry.key);
+      await store.update(entry);
+
+      expect(await stored(), isNull);
+    });
+  });
 
   test('an answer that is not a time entry does not settle one', () async {
     final server = scriptedSession('a', [
