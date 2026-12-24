@@ -231,6 +231,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
       _submitting = true;
       _error = null;
     });
+    final queue = ref.read(uploadQueueProvider.notifier);
     try {
       final draft = IssueDraft(
         projectId: projectId,
@@ -244,11 +245,16 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
       final defaults = ref.read(captureDefaultsProvider);
       // The queue persists the draft before trying, so from here on nothing
       // the user entered can be lost, online or not.
-      final issueId = await ref
-          .read(uploadQueueProvider.notifier)
-          .submit(draft);
+      final issueId = await queue.submit(draft);
       // Next capture starts from what was just used.
-      await defaults.remember(projectId: projectId, trackerId: trackerId);
+      try {
+        await defaults.remember(projectId: projectId, trackerId: trackerId);
+        // A convenience; the report is saved, and an error here would invite
+        // the user to send it again.
+        // ignore: avoid_catches_without_on_clauses
+      } catch (error) {
+        debugPrint('Could not remember the last project: $error');
+      }
       if (mounted) {
         ref
           ..invalidate(lastProjectProvider)
@@ -265,6 +271,16 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
           );
           context.go('/home');
         }
+      }
+    } on QueueSubmitException catch (rejection) {
+      // The server said no. This form still holds everything, so the copy in
+      // the outbox goes; if the user has left, that copy is what remains.
+      // A form on its way out is still mounted, but no longer on top.
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        await queue.discard(rejection.draftId);
+      }
+      if (mounted) {
+        setState(() => _error = l10n.captureSubmitFailed('$rejection'));
       }
     } on StateError {
       // The queue refuses to enqueue without an active session; the guard

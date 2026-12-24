@@ -30,6 +30,11 @@ class FakeSubmitApi implements IssueSubmitApi {
   final List<String> uploadedFilenames = [];
   final List<Map<String, dynamic>> createdPayloads = [];
   int lookupCalls = 0;
+  DateTime? lookupSince;
+
+  /// How far the server's clock is ahead of the device's.
+  Duration clockOffset = Duration.zero;
+  Exception? timeError;
 
   int get uploads => uploadedFilenames.length;
   int get creates => createdPayloads.length;
@@ -53,11 +58,20 @@ class FakeSubmitApi implements IssueSubmitApi {
   }
 
   @override
+  Future<DateTime> serverTime() async {
+    if (timeError case final Exception error) {
+      throw error;
+    }
+    return DateTime.now().toUtc().add(clockOffset);
+  }
+
+  @override
   Future<List<CreatedIssue>> myIssuesCreatedSince({
     required int projectId,
     required DateTime since,
   }) async {
     lookupCalls += 1;
+    lookupSince = since;
     if (lookupError case final Exception error) {
       throw error;
     }
@@ -67,11 +81,17 @@ class FakeSubmitApi implements IssueSubmitApi {
 
 /// A [DioException] of the given shape, since the submitter classifies on
 /// exception type and status code rather than on message text.
-DioException dioError({int? status, DioExceptionType? type, Object? data}) {
+DioException dioError({
+  int? status,
+  DioExceptionType? type,
+  Object? data,
+  Object? cause,
+}) {
   final options = RequestOptions(path: '/issues.json');
   return DioException(
     requestOptions: options,
     type: type ?? DioExceptionType.badResponse,
+    error: cause,
     response: status == null
         ? null
         : Response<Object?>(

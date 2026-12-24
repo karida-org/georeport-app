@@ -192,6 +192,7 @@
   "outboxRetry": "Retry now",
   "outboxDiscard": "Discard",
   "outboxDiscardTitle": "Discard this report?",
+  "outboxDiscardMayExist": "This report may already have reached the server. Check the issue list.",
   "outboxDiscardBody": "The photos and details of this report will be lost.",
   "navHome": "Home",
   "navIssues": "Issues",

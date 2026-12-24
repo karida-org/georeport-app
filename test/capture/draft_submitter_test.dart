@@ -67,7 +67,7 @@ void main() {
       expect(api.uploadedFilenames, ['a.jpg', 'b.jpg']);
       expect(api.creates, 1);
       expect(
-        await store.claimedIssues(),
+        await store.claimedIssues('conn-1'),
         contains(100),
         reason: 'a claimed id must not be adopted by another draft later',
       );
@@ -102,7 +102,7 @@ void main() {
       expect(result, isA<SubmitCreated>());
       expect((result as SubmitCreated).issueId, 77);
       expect(api.creates, 0, reason: 'must not create a duplicate');
-      expect(await store.claimedIssues(), contains(77));
+      expect(await store.claimedIssues('conn-1'), contains(77));
     });
 
     test('ignores an issue this device already claimed', () async {
@@ -110,7 +110,7 @@ void main() {
       // for, so the second must create its own rather than adopt it.
       final first = await queue();
       await submitter().process(first);
-      expect(await store.claimedIssues(), contains(100));
+      expect(await store.claimedIssues('conn-1'), contains(100));
 
       final second = await queue();
       final interrupted = second.copyWith(state: QueuedDraftState.creating);
@@ -161,7 +161,10 @@ void main() {
   group('classifying a failure', () {
     test('a connection error goes back to pending, provably unsent', () async {
       final draft = await queue();
-      api.createError = dioError(type: DioExceptionType.connectionError);
+      api.createError = dioError(
+        type: DioExceptionType.connectionError,
+        cause: const SocketException('Connection refused'),
+      );
 
       final result = await submitter().process(draft);
 
@@ -174,6 +177,53 @@ void main() {
       );
       expect(retried.attempts, 1);
       expect(retried.nextAttemptAt, isNotNull);
+    });
+
+    test('a connection closed before the answer leaves the outcome open, '
+        'so the next pass adopts the issue', () async {
+      // dio files this under connectionError as well, but by then the server
+      // has received the whole request.
+      final draft = await queue();
+      api.createError = dioError(
+        type: DioExceptionType.connectionError,
+        cause: const HttpException(
+          'Connection closed before full header was received',
+        ),
+      );
+
+      final result = await submitter().process(draft);
+      final retried = (result as SubmitRetryLater).draft;
+      expect(retried.state, QueuedDraftState.creating);
+
+      api
+        ..createError = null
+        ..existing = [(id: 42, subject: draft.subject)];
+      final second = await submitter().process(retried);
+
+      expect((second as SubmitCreated).issueId, 42);
+      expect(api.creates, 1);
+    });
+
+    test('an unreadable answer to the create is not a rejection', () async {
+      final draft = await queue();
+      api.createError = const FormatException('no id');
+
+      final result = await submitter().process(draft);
+
+      expect(
+        (result as SubmitRetryLater).draft.state,
+        QueuedDraftState.creating,
+      );
+    });
+
+    test('an unreadable answer to the probe never leads to a create', () async {
+      final draft = await queue();
+      final interrupted = draft.copyWith(state: QueuedDraftState.creating);
+      await store.save(interrupted);
+      api.lookupError = const FormatException('not a list');
+
+      expect(await submitter().process(interrupted), isA<SubmitRetryLater>());
+      expect(api.creates, 0);
     });
 
     test('a 500 stays in creating, since the outcome is unknown', () async {
@@ -191,7 +241,7 @@ void main() {
     });
 
     test('403, 404, 400 and 410 fail rather than retrying forever', () async {
-      for (final status in [400, 403, 404, 410]) {
+      for (final status in [400, 403, 404, 410, 413]) {
         api = FakeSubmitApi(createError: dioError(status: status));
         final draft = await queue(subject: 'Subject $status');
 
@@ -224,21 +274,180 @@ void main() {
     });
   });
 
+  group('interruptions after the issue exists', () {
+    test('a draft that knows its issue is never created again', () async {
+      // The app died after the id was recorded and claimed, but before the
+      // draft left the outbox. Its own issue is in the ledger by now.
+      final draft = await queue();
+      final done = draft.copyWith(
+        state: QueuedDraftState.creating,
+        createdIssueId: 77,
+      );
+      await store.save(done);
+      await store.claimIssue('conn-1', 77);
+      api.existing = [(id: 77, subject: draft.subject)];
+
+      final result = await submitter().process((await store.list()).single);
+
+      expect((result as SubmitCreated).issueId, 77);
+      expect(api.creates, 0);
+      expect(api.lookupCalls, 0);
+    });
+
+    test('the id is on the record before the queue removes it', () async {
+      final draft = await queue();
+
+      await submitter().process(draft);
+
+      expect((await store.list()).single.createdIssueId, 100);
+    });
+  });
+
+  group('the time the create request went out', () {
+    test('is kept in server time and used for the check', () async {
+      // The phone is ten minutes fast, and corrected before the check.
+      api
+        ..clockOffset = const Duration(minutes: -10)
+        ..createError = dioError(type: DioExceptionType.receiveTimeout);
+      final draft = await queue(
+        createdAt: DateTime.now().toUtc().add(const Duration(minutes: 10)),
+      );
+      await submitter().process(draft);
+      final sent = (await store.list()).single;
+      expect(sent.state, QueuedDraftState.creating);
+
+      api
+        ..clockOffset = Duration.zero
+        ..existing = [(id: 77, subject: draft.subject)];
+      final result = await submitter().process(sent);
+
+      expect((result as SubmitCreated).issueId, 77);
+      expect(api.lookupSince!.isBefore(sent.sentAt!), isTrue);
+      expect(sent.sentAt!.isBefore(DateTime.now().toUtc()), isTrue);
+    });
+
+    test('starts anew when the first request never went out', () async {
+      api.createError = dioError(
+        type: DioExceptionType.connectionError,
+        cause: const SocketException('offline'),
+      );
+      await submitter().process(await queue());
+      final waiting = (await store.list()).single;
+      expect(waiting.state, QueuedDraftState.pending);
+
+      api
+        ..clockOffset = const Duration(hours: 3)
+        ..createError = dioError(type: DioExceptionType.receiveTimeout);
+      await submitter().process(waiting);
+
+      final sent = (await store.list()).single.sentAt!;
+      expect(sent.difference(waiting.sentAt!).inHours, greaterThanOrEqualTo(2));
+    });
+
+    test('has to be known before anything is created', () async {
+      api.timeError = dioError(type: DioExceptionType.receiveTimeout);
+
+      final result = await submitter().process(await queue());
+
+      expect(result, isA<SubmitRetryLater>());
+      expect((await store.list()).single.state, QueuedDraftState.pending);
+      expect(api.creates, 0);
+    });
+  });
+
+  test('a storage error after the create is no failure of the draft', () async {
+    final draft = await queue();
+    // A directory in the place of the ledger makes writing it fail.
+    Directory('${root.path}/claimed_issues.ledger').createSync();
+
+    final result = await submitter().process(draft);
+
+    expect((result as SubmitCreated).issueId, 100);
+    expect((await store.list()).single.createdIssueId, 100);
+  });
+
+  test('an issue claimed on another instance does not count', () async {
+    await store.claimIssue('conn-2', 77);
+    final interrupted = (await queue()).copyWith(
+      state: QueuedDraftState.creating,
+    );
+    await store.save(interrupted);
+    api.existing = [(id: 77, subject: interrupted.subject)];
+
+    final result = await submitter().process(interrupted);
+
+    expect((result as SubmitCreated).issueId, 77);
+    expect(api.creates, 0);
+  });
+
+  group('a draft discarded while it is being submitted', () {
+    test('is not created and does not come back', () async {
+      final draft = await queue(photos: [photo('a.jpg'), photo('b.jpg')]);
+      final discarding = DraftSubmitter(
+        api: api,
+        store: store,
+        shrink: (bytes, _) async {
+          await store.remove(draft.id);
+          return bytes;
+        },
+      );
+
+      expect(await discarding.process(draft), isA<SubmitDiscarded>());
+      expect(api.creates, 0);
+      expect(await store.list(), isEmpty);
+    });
+
+    test('stays discarded when the create fails afterwards', () async {
+      final draft = await queue();
+      final slow = _DiscardingApi(() => store.remove(draft.id));
+
+      final result = await DraftSubmitter(
+        api: slow,
+        store: store,
+      ).process(draft);
+
+      expect(result, isA<SubmitDiscarded>());
+      expect(await store.list(), isEmpty);
+    });
+  });
+
   group('stale upload tokens', () {
     test('a 422 with tokens resets them and retries once', () async {
       // Redmine purges unattached uploads, so a 422 on a payload carrying
       // tokens may just mean they expired. Validation messages are localized,
       // so the condition is detected structurally rather than by text.
       final draft = await queue(photos: [photo('a.jpg')]);
+      final uploadedEarlier = draft.copyWith(
+        photos: [draft.photos.single.withToken('old')],
+      );
+      await store.save(uploadedEarlier);
       api.createError = dioError(status: 422);
 
-      final result = await submitter().process(draft);
+      final result = await submitter().process(uploadedEarlier);
 
       expect(result, isA<SubmitRetryLater>());
       final reset = (result as SubmitRetryLater).draft;
       expect(reset.photos.single.token, isNull, reason: 'upload again');
       expect(reset.tokenResets, 1);
       expect(reset.state, QueuedDraftState.pending);
+    });
+
+    test('a 422 right after uploading is a real rejection', () async {
+      final draft = await queue(photos: [photo('a.jpg')]);
+      api.createError = dioError(
+        status: 422,
+        data: {
+          'errors': ['Inspector cannot be blank'],
+        },
+      );
+
+      final result = await submitter().process(draft);
+
+      expect(
+        (result as SubmitFailed).draft.lastError,
+        'Inspector cannot be blank',
+      );
+      expect(api.uploads, 1);
     });
 
     test('a second 422 is a real rejection', () async {
@@ -307,4 +516,18 @@ void main() {
       expect(retryDelay(0), const Duration(seconds: 30));
     });
   });
+}
+
+/// Discards the draft while its create request is on the way, then loses the
+/// response.
+class _DiscardingApi extends FakeSubmitApi {
+  _DiscardingApi(this.discard);
+
+  final Future<void> Function() discard;
+
+  @override
+  Future<int> createIssue(Map<String, dynamic> payload) async {
+    await discard();
+    throw dioError(type: DioExceptionType.receiveTimeout);
+  }
 }

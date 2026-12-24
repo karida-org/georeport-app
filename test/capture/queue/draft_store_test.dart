@@ -77,12 +77,23 @@ void main() {
   });
 
   test('claimed issue ids persist and stay out of the draft list', () async {
-    await store.claimIssue(7);
-    await store.claimIssue(7);
-    await store.claimIssue(9);
+    await store.claimIssue('a', 7);
+    await store.claimIssue('a', 7);
+    await store.claimIssue('a', 9);
 
-    expect(await store.claimedIssues(), [7, 9]);
+    await store.claimIssue('b', 8);
+
+    expect(await store.claimedIssues('a'), {7, 9});
+    expect(await store.claimedIssues('b'), {8});
     expect(await store.list(), isEmpty);
+  });
+
+  test('ids of earlier versions are kept, and count when asked for', () async {
+    File('${root.path}/claimed_issues.ledger').writeAsStringSync('[5,6]');
+    await store.claimIssue('a', 7);
+
+    expect(await store.claimedIssues('a'), {7});
+    expect(await store.claimedIssues('a', includeUnowned: true), {5, 6, 7});
   });
 
   test('remove deletes the record and its photo directory', () async {

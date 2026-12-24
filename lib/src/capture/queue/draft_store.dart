@@ -43,7 +43,10 @@ class DraftStore {
         if (decoded is Map<String, dynamic>) {
           drafts.add(QueuedDraft.fromJson(decoded));
         }
-      } on Exception {
+        // Catch-all on purpose: a record of an unexpected shape throws
+        // TypeError from the casts, and one bad file must not hide the rest.
+        // ignore: avoid_catches_without_on_clauses
+      } catch (_) {
         continue;
       }
     }
@@ -86,6 +89,29 @@ class DraftStore {
     await temp.rename(target.path);
   }
 
+  /// Like [save], but only while the entry is still in the outbox: a draft
+  /// the user discarded in the meantime must not come back. Returns whether
+  /// the record was written.
+  ///
+  /// The check and the rename run without an await in between, so no discard
+  /// can slip in there.
+  Future<bool> update(QueuedDraft draft) async {
+    final target = _jsonFile(draft.id);
+    if (!target.existsSync()) {
+      return false;
+    }
+    final temp = File('${target.path}.tmp');
+    await temp.writeAsString(jsonEncode(draft.toJson()), flush: true);
+    if (!target.existsSync()) {
+      if (temp.existsSync()) {
+        temp.deleteSync();
+      }
+      return false;
+    }
+    temp.renameSync(target.path);
+    return true;
+  }
+
   Future<Uint8List> readPhoto(QueuedDraft draft, QueuedPhoto photo) =>
       File('${_photoDir(draft.id).path}/${photo.storedName}').readAsBytes();
 
@@ -94,9 +120,10 @@ class DraftStore {
   bool exists(String id) => _jsonFile(id).existsSync();
 
   Future<void> remove(String id) async {
+    // Synchronous, so an [update] sees either the record or its absence.
     final json = _jsonFile(id);
     if (json.existsSync()) {
-      await json.delete();
+      json.deleteSync();
     }
     final photos = _photoDir(id);
     if (photos.existsSync()) {
@@ -104,8 +131,9 @@ class DraftStore {
     }
   }
 
-  /// Reclaims photo directories left behind by an interrupted [add] or
-  /// [remove]; photos are large, so orphans must not accumulate.
+  /// Reclaims photo directories and half-written records left behind by an
+  /// interrupted [add], [save] or [remove]; photos are large, so orphans must
+  /// not accumulate. Only safe while nothing is being written.
   Future<void> sweepOrphans() async {
     if (!_root.existsSync()) {
       return;
@@ -115,6 +143,8 @@ class DraftStore {
           !_jsonFile(entity.path.split(Platform.pathSeparator).last)
               .existsSync()) {
         await entity.delete(recursive: true);
+      } else if (entity is File && entity.path.endsWith('.tmp')) {
+        await entity.delete();
       }
     }
   }
@@ -124,29 +154,48 @@ class DraftStore {
   /// Issue ids this device already created or adopted. The dedup check for
   /// an interrupted create must never adopt one of these, otherwise two
   /// same-subject drafts could both resolve to the same issue and one
-  /// report would silently vanish.
-  Future<List<int>> claimedIssues() async {
+  /// report would silently vanish. Ids repeat between instances, so each is
+  /// kept with its connection.
+  ///
+  /// Earlier versions wrote bare ids that do not say whose they are. They
+  /// count only with [includeUnowned], for drafts of that time.
+  Future<Set<int>> claimedIssues(
+    String connectionId, {
+    bool includeUnowned = false,
+  }) async {
+    final prefix = '$connectionId:';
+    return {
+      for (final entry in await _ledger())
+        if (entry.startsWith(prefix))
+          ?int.tryParse(entry.substring(prefix.length))
+        else if (includeUnowned)
+          ?int.tryParse(entry),
+    };
+  }
+
+  Future<List<String>> _ledger() async {
     try {
       if (!_claimedFile.existsSync()) {
         return const [];
       }
       final decoded = jsonDecode(await _claimedFile.readAsString());
       return decoded is List
-          ? decoded.whereType<num>().map((id) => id.toInt()).toList()
+          ? [for (final entry in decoded) '$entry']
           : const [];
     } on Exception {
       return const [];
     }
   }
 
-  Future<void> claimIssue(int issueId) async {
+  Future<void> claimIssue(String connectionId, int issueId) async {
     _root.createSync(recursive: true);
-    final claimed = await claimedIssues();
-    if (claimed.contains(issueId)) {
+    final claimed = await _ledger();
+    final entry = '$connectionId:$issueId';
+    if (claimed.contains(entry)) {
       return;
     }
     // Only recent ids matter (the dedup window is minutes); keep it bounded.
-    final updated = [...claimed, issueId].reversed.take(200).toList().reversed;
+    final updated = [...claimed, entry].reversed.take(200).toList().reversed;
     final temp = File('${_claimedFile.path}.tmp');
     await temp.writeAsString(jsonEncode(updated.toList()), flush: true);
     await temp.rename(_claimedFile.path);
