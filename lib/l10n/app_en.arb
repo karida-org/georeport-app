@@ -28,6 +28,16 @@
       }
     }
   },
+  "errorConnection": "The connection to the server failed. Check your internet connection.",
+  "errorTimeout": "The server did not answer in time.",
+  "errorServerStatus": "The server answered with an error (code {status}).",
+  "@errorServerStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
   "errorSignInAgain": "Your sign-in is no longer valid. Please sign in again.",
   "errorOtherAccount": "The server answered for a different account, so the list was not updated. Try again later. If this message stays, sign in again.",
   "connectInvalidUrl": "That does not look like a web address. Example: https://redmine.example.org",

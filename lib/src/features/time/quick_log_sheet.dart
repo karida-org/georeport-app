@@ -298,7 +298,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(l10n.timeLogFailed('$error')),
+            Text(l10n.timeLogFailed(errorText(l10n, error))),
             if (_unanswered case final entry?) ..._settling(l10n, entry),
           ],
         ),
