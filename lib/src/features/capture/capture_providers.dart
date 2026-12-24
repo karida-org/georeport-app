@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/models/project_schema.dart';
@@ -33,13 +34,20 @@ final projectSchemaProvider = FutureProvider.autoDispose
           return await fromCache() ?? schema;
         }
         if (connectionId != null) {
-          await ref
-              .read(connectionGateProvider)
-              .write(
-                connectionId,
-                signIn: active?.signIn,
-                () => cache.write(connectionId, projectId, json),
-              );
+          // Best effort: the form works without a copy. After a new sign-in
+          // that could not be opened, the session before goes on, and may not
+          // store anything.
+          try {
+            await ref
+                .read(connectionGateProvider)
+                .write(
+                  connectionId,
+                  signIn: active?.signIn,
+                  () => cache.write(connectionId, projectId, json),
+                );
+          } on Exception catch (error) {
+            debugPrint('Schema cache write failed (ignored): $error');
+          }
         }
         return schema;
         // The fallback must also cover parse failures on an unexpected
