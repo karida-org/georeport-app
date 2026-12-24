@@ -78,8 +78,13 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
   IssuesCache? _cache;
   String? _connectionId;
 
+  /// [Notifier.ref] is always the one of the latest build, also in a request
+  /// that began before the user switched the connection. So whatever awaits an
+  /// answer takes the ref it began with: that one is no longer mounted then,
+  /// and the answer must not touch the list of the other connection.
   @override
   Future<IssuesState> build() async {
+    final ref = this.ref;
     _gate = ref.watch(connectionGateProvider);
     _missing = MissingIssues();
     _completeAfter = null;
@@ -103,17 +108,24 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     // and the store decides for itself to reload.
     ref.watch(draftSubmittedProvider);
     final client = ref.watch(activeClientProvider);
-    _connectionId = ref.watch(activeConnectionIdProvider);
-    final cache = _cache = await ref.watch(issuesCacheProvider.future);
+    final connectionId = ref.watch(activeConnectionIdProvider);
+    final cache = await ref.watch(issuesCacheProvider.future);
+    if (ref.mounted) {
+      _connectionId = connectionId;
+      _cache = cache;
+    }
 
     // Cache first: a restart — online or offline — starts from the last
     // known state, and the change feed catches up from its cursor (one
     // small request) instead of a full bundle reload.
     final cached = await cache?.load();
+    if (cached != null && !ref.mounted) {
+      return cached.state;
+    }
     if (cached != null) {
       final syncedAt = cached.syncedAt;
       if (syncedAt != null) {
-        _restoreSyncTime(syncedAt);
+        _restoreSyncTime(ref, syncedAt);
       }
       // Assigned before scheduling, so the catch-up's state.value guard
       // sees the cached data instead of racing this build's completion.
@@ -140,25 +152,33 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
       // healthy sync while the store sat in AsyncError.
       // ignore: avoid_catches_without_on_clauses
     } catch (_) {
-      _recordSync(healthy: false);
+      _recordSync(ref, healthy: false);
       rethrow;
     }
-    _recordSync(healthy: true);
+    _recordSync(ref, healthy: true);
     final fresh = IssuesState(
       byId: {for (final issue in bundle.issues) issue.summary.id: issue},
       projects: bundle.projects,
       cursor: _cursorAt(client, asked),
     );
-    await _persist(fresh);
+    if (ref.mounted) {
+      await _persist(fresh);
+    }
     return fresh;
   }
 
   /// Incremental refresh through the change feed. Throws on failure so a
   /// pull-to-refresh can surface the problem while the shown data stays.
   Future<void> refresh() async {
+    final ref = this.ref;
     final current = state.value;
     if (current == null) {
       ref.invalidateSelf();
+      return;
+    }
+    if (state.isLoading) {
+      // The list is still the one from before, maybe of another connection.
+      await future;
       return;
     }
     final client = ref.read(activeClientProvider);
@@ -182,7 +202,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
             // The server rejected the cursor (a cache older than what the
             // feed retains): a fresh bundle replaces state and cursor, so
             // polls do not retry a dead cursor forever.
-            await _reloadFromBundle(client);
+            await _reloadFromBundle(ref, client);
             return;
           }
           rethrow;
@@ -195,6 +215,11 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
           account,
           removes: next.wouldRemove(page),
         );
+        // The user can have switched the connection while a page is in flight;
+        // its result is then nobody's business.
+        if (!ref.mounted) {
+          return;
+        }
         visible ??= page.knownIds;
         next = next.applyPage(page);
         pages += 1;
@@ -212,22 +237,17 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
           break;
         }
       }
-      // The store can be torn down while a page is in flight (switching
-      // instances); its result is then nobody's business.
-      if (!ref.mounted) {
-        return;
-      }
       state = AsyncData(next);
-      _recordSync(healthy: true);
+      _recordSync(ref, healthy: true);
       await _persist(next);
-      if (incomplete || next.lacksProject) {
-        await _complete(client);
+      if (ref.mounted && (incomplete || next.lacksProject)) {
+        await _complete(ref, client);
       }
       // Same reasoning as build(): a malformed page must not leave the
       // status claiming health.
       // ignore: avoid_catches_without_on_clauses
     } catch (_) {
-      _recordSync(healthy: false);
+      _recordSync(ref, healthy: false);
       rethrow;
     }
   }
@@ -261,14 +281,14 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
   /// Loads everything again because the feed left something out. What the
   /// feed did bring is shown by now, so a failure here can wait, and does:
   /// for a large instance this is not a small request.
-  Future<void> _complete(GttSyncClient client) async {
+  Future<void> _complete(Ref ref, GttSyncClient client) async {
     final now = DateTime.now();
     if (_completeAfter?.isAfter(now) ?? false) {
       return;
     }
     _completeAfter = now.add(_completeInterval);
     try {
-      await _reloadFromBundle(client);
+      await _reloadFromBundle(ref, client);
       if (ref.mounted && !(state.value?.lacksProject ?? true)) {
         _completeAfter = null;
       }
@@ -311,16 +331,18 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
   ) async {
     if (!identical(_lookedUpWith, client)) {
       final id = await client.signedInUserId() ?? answered.id;
-      _lookedUp = id;
-      _lookedUpWith = client;
-      return id;
+      // Another refresh can have asked at the same time; its answer stands.
+      if (!identical(_lookedUpWith, client)) {
+        _lookedUp = id;
+        _lookedUpWith = client;
+      }
     }
     return _lookedUp;
   }
 
   /// Replaces state and cursor from a fresh bundle: the recovery for a
   /// cursor the server no longer accepts, and for what the feed cannot tell.
-  Future<void> _reloadFromBundle(GttSyncClient client) async {
+  Future<void> _reloadFromBundle(Ref ref, GttSyncClient client) async {
     if (!ref.mounted) {
       return;
     }
@@ -347,13 +369,13 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
       cursor: _cursorAt(client, asked),
     );
     state = AsyncData(fresh);
-    _recordSync(healthy: true);
+    _recordSync(ref, healthy: true);
     await _persist(fresh);
   }
 
   /// Data served from disk shows how old it is: the cached last-sync time
   /// lands in the menu until a live sync updates it.
-  void _restoreSyncTime(DateTime syncedAt) {
+  void _restoreSyncTime(Ref ref, DateTime syncedAt) {
     Future.microtask(() {
       if (!ref.mounted) {
         return;
@@ -376,6 +398,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     if (_refreshing ||
         !ref.mounted ||
         state.value == null ||
+        state.isLoading ||
         !ref.read(isOnlineProvider) ||
         (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
       return;
@@ -396,7 +419,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
   /// Records into a foreign provider, which is not allowed synchronously
   /// during build; the microtask defers past initialization, and the
   /// mounted check covers a store torn down in the meantime.
-  void _recordSync({required bool healthy}) {
+  void _recordSync(Ref ref, {required bool healthy}) {
     Future.microtask(() {
       if (!ref.mounted) {
         return;
