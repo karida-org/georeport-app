@@ -4,11 +4,13 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/base_url.dart';
 import '../connections/active_connection.dart';
 import '../connections/connection_gate.dart';
 import 'timers_notifier.dart';
 import 'unanswered_time_entry.dart';
 import 'unanswered_time_entry_store.dart';
+import 'uuid.dart';
 
 final timeEntryLoggerProvider = Provider<TimeEntryLogger>(TimeEntryLogger.new);
 
@@ -46,15 +48,22 @@ class TimeEntryLogger {
   /// [TimeEntryUnansweredException] when it is not known whether the time was
   /// logged. A [DioException] means that it was not, except from an older
   /// server, where nobody can tell.
+  ///
+  /// It takes the place of [replaces], an entry the user did not find on the
+  /// server. That one is kept until then: the app can be closed before. An
+  /// older server gets the new one without a key, so it is never repeated, but
+  /// it is stored: otherwise the old one would be shown in its place.
   Future<TimeEntryOutcome> log(
     ActiveConnection session, {
     required int issueId,
     required int projectId,
     required Map<String, dynamic> payload,
+    UnansweredTimeEntry? replaces,
   }) async {
     final connectionId = session.connection.id;
     final timers = _ref.read(timersProvider.notifier);
-    if (!session.capabilities.supports(capability)) {
+    final keyed = session.capabilities.supports(capability);
+    if (!keyed && replaces == null) {
       await session.client.createTimeEntry(issueId, payload);
       await timers.stop(connectionId, issueId);
       return TimeEntryOutcome.logged;
@@ -62,20 +71,23 @@ class TimeEntryLogger {
     final now = _ref.read(clockProvider)();
     final timer = timers.timerFor(connectionId, issueId);
     final entry = UnansweredTimeEntry(
-      key: newIdempotencyKey(),
+      key: newUuid(),
       connectionId: connectionId,
       issueId: issueId,
       projectId: projectId,
       payload: payload,
       createdAt: now,
+      server: _serverOf(session),
+      keyed: keyed,
       accountId: session.currentUser?.id,
+      timerId: timer?.id,
       timed: timer?.elapsed(now),
     );
     return _track(entry, () async {
       final store = await _store;
       await _ref
           .read(connectionGateProvider)
-          .write(connectionId, () => store.put(entry));
+          .write(connectionId, () => store.put(entry, replaces: replaces?.key));
       return _send(
         session,
         entry,
@@ -105,9 +117,19 @@ class TimeEntryLogger {
       session.connection.id == entry.connectionId &&
       session.capabilities.supports(capability) &&
       entry.isRepeatable(
+        server: _serverOf(session),
         accountId: session.currentUser?.id,
         now: _ref.read(clockProvider)(),
       );
+
+  /// Where [entry] was sent, when the connection has moved away from there.
+  String? movedFrom(ActiveConnection? session, UnansweredTimeEntry entry) =>
+      session == null || entry.isFor(_serverOf(session)) ? null : entry.server;
+
+  /// Where the requests of [session] go. The address of its connection can
+  /// already be a new one, while the user is moving it.
+  static String _serverOf(ActiveConnection session) =>
+      withoutUserInfo(session.client.baseUrl);
 
   /// Sends [entry] again, unchanged. Throws like [log].
   Future<TimeEntryOutcome> repeat(
@@ -128,8 +150,8 @@ class TimeEntryLogger {
     _ref.invalidate(unansweredTimeEntriesProvider);
   }
 
-  /// The user found that [entry] is not on the server. Its time stays on the
-  /// timer, to be logged again.
+  /// [entry] is not on the server. Its time stays on the timer, to be logged
+  /// again.
   Future<void> discard(UnansweredTimeEntry entry) async {
     await (await _store).remove(entry.key);
     _ref.invalidate(unansweredTimeEntriesProvider);
@@ -164,7 +186,8 @@ class TimeEntryLogger {
   }
 
   /// 201 for the first attempt that arrives, 200 for a repeated one, and 410
-  /// when the entry it logged is no longer there.
+  /// when the entry it logged is no longer there. Without a key, a 410 says
+  /// nothing about an entry.
   static Future<TimeEntryOutcome> _deliver(
     ActiveConnection session,
     UnansweredTimeEntry entry,
@@ -173,11 +196,11 @@ class TimeEntryLogger {
       await session.client.createTimeEntry(
         entry.issueId,
         entry.payload,
-        idempotencyKey: entry.key,
+        idempotencyKey: entry.keyed ? entry.key : null,
       );
       return TimeEntryOutcome.logged;
     } on DioException catch (error) {
-      if (error.response?.statusCode == 410) {
+      if (entry.keyed && error.response?.statusCode == 410) {
         return TimeEntryOutcome.goneSince;
       }
       rethrow;
@@ -212,6 +235,7 @@ class TimeEntryLogger {
               entry.connectionId,
               entry.issueId,
               timed,
+              timerId: entry.timerId,
               stretch: stretch,
             ),
       );

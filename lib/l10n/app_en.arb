@@ -256,6 +256,14 @@
   "timeLoggedButGone": "This time was logged before, but the entry has been deleted or moved since. It was not logged again.",
   "timeUnanswered": "The server has not confirmed this entry, so it may be logged or not. You can send it again: it is logged only once. Or look in Redmine whether it is there:",
   "timeUnansweredCheck": "The server has not confirmed this entry, and sending it again could log it twice. Look in Redmine whether it is there:",
+  "timeUnansweredServer": "It was sent to {server}.",
+  "@timeUnansweredServer": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
   "timeUnansweredIsThere": "It is there",
   "timeUnansweredIsMissing": "It is not there",
   "timeUnansweredRow": "#{id}: {hours} h, not confirmed",

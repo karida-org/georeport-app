@@ -41,16 +41,20 @@ class UnansweredTimeEntryStore {
       )
       .firstOrNull;
 
-  Future<void> put(UnansweredTimeEntry entry) => _changes.run(
-    () async => _save([
-      for (final other in await _load())
-        if (other.connectionId != entry.connectionId ||
-            other.issueId != entry.issueId ||
-            other.accountId != entry.accountId)
-          other,
-      entry,
-    ]),
-  );
+  /// Stores [entry] in the place of the one with the key [replaces], which can
+  /// be of an older version that did not keep the account.
+  Future<void> put(UnansweredTimeEntry entry, {String? replaces}) =>
+      _changes.run(
+        () async => _save([
+          for (final other in await _load())
+            if (other.key != replaces &&
+                (other.connectionId != entry.connectionId ||
+                    other.issueId != entry.issueId ||
+                    other.accountId != entry.accountId))
+              other,
+          entry,
+        ]),
+      );
 
   /// Returns whether the entry with this [key] was still there.
   Future<bool> remove(String key) => _removeWhere((entry) => entry.key == key);
