@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../connections/connection_manager.dart';
 import '../outbox/outbox_banner.dart';
 import '../time/timers_card.dart';
+import 'needs_https_card.dart';
 import 'scope_drift_card.dart';
 import 'today_card.dart';
 
@@ -22,6 +23,7 @@ class DashboardScreen extends ConsumerWidget {
       padding: const EdgeInsets.all(16),
       children: [
         const OutboxBanner(padding: EdgeInsets.only(bottom: 12)),
+        const NeedsHttpsCard(),
         const ScopeDriftCard(),
         const TimersCard(),
         const TodayCard(),

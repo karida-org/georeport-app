@@ -14,6 +14,17 @@ builds on `redmine_gtt`). A Redmine instance needs both plugins installed,
 the GTT Sync module enabled on a project, and the Use GTT Sync permission
 granted, for the app to connect.
 
+The server has to offer https, also on a local network. Released versions of
+the app never connect without encryption. The certificate has to come from a
+public certificate authority: on Android the app does not use authorities
+that were installed on the phone by hand. For a server without public access,
+some authorities issue certificates after a check through DNS.
+
+A connection saved with an `http` address by an earlier version is tried
+over https at the same host and port. If the https address is a different
+one, change it in the menu of the saved connection. Unsent reports stay on
+the phone until one of the two works.
+
 ## Development
 
 Requirements: Flutter 3.50 or newer on the stable channel (the CI pin is in
@@ -31,6 +42,10 @@ product). To try it against a live instance, run
 server side, and note that browsers need the Redmine instance to send CORS
 headers, which stock Redmine does not; a phone or simulator has no such
 restriction.
+
+Only debug builds (`flutter run`) accept `http` addresses, for a Redmine on
+your own computer. Release and profile builds refuse them in the app code
+and in the platform settings, and no option turns that off.
 
 Checks, as run by CI:
 

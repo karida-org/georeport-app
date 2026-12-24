@@ -2,13 +2,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../api/transport.dart';
 import '../../capture/queue/upload_queue.dart';
 import '../../connections/connection.dart';
 import '../../connections/connection_manager.dart';
+import '../../connections/http_allowed_provider.dart';
 import '../../time/timers_notifier.dart';
 import '../../widgets/error_text.dart';
+import 'text_prompt_dialog.dart';
 
-enum _ConnectionAction { rename, reauthenticate, remove }
+enum _ConnectionAction { rename, changeAddress, reauthenticate, remove }
 
 /// The saved instances on the connect screen: tap to use one; the menu
 /// renames, re-authenticates in place (dead sessions keep their identity),
@@ -37,6 +40,8 @@ class _ConnectionTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final needsHttps =
+        isPlainHttp(connection.baseUrl) && !ref.watch(httpAllowedProvider);
     return Card(
       child: ListTile(
         leading: Icon(
@@ -45,10 +50,15 @@ class _ConnectionTile extends ConsumerWidget {
               : Icons.key,
         ),
         title: Text(connection.label),
-        subtitle: Text(connection.baseUrl),
+        subtitle: Text(
+          needsHttps
+              ? '${connection.baseUrl}\n${l10n.connectSavedWithoutHttps}'
+              : connection.baseUrl,
+        ),
         trailing: PopupMenuButton<_ConnectionAction>(
           onSelected: (action) => switch (action) {
             _ConnectionAction.rename => _rename(context, ref),
+            _ConnectionAction.changeAddress => _changeAddress(context, ref),
             _ConnectionAction.reauthenticate => _reauthenticate(context, ref),
             _ConnectionAction.remove => _remove(context, ref),
           },
@@ -56,6 +66,10 @@ class _ConnectionTile extends ConsumerWidget {
             PopupMenuItem(
               value: _ConnectionAction.rename,
               child: Text(l10n.connectRenameAction),
+            ),
+            PopupMenuItem(
+              value: _ConnectionAction.changeAddress,
+              child: Text(l10n.connectChangeAddressAction),
             ),
             PopupMenuItem(
               value: _ConnectionAction.reauthenticate,
@@ -84,14 +98,19 @@ class _ConnectionTile extends ConsumerWidget {
       // Offline, revoked token, rotated key: user-visible situations.
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
+      final needsAddress = error is HttpsNotOfferedException;
       messenger.showSnackBar(
         SnackBar(
           content: Text(l10n.connectFailed(errorText(l10n, error))),
           action: SnackBarAction(
-            label: l10n.connectReauthAction,
+            label: needsAddress
+                ? l10n.connectChangeAddressAction
+                : l10n.connectReauthAction,
             onPressed: () {
               if (context.mounted) {
-                _reauthenticate(context, ref);
+                needsAddress
+                    ? _changeAddress(context, ref)
+                    : _reauthenticate(context, ref);
               }
             },
           ),
@@ -100,19 +119,43 @@ class _ConnectionTile extends ConsumerWidget {
     }
   }
 
-  Future<void> _reauthenticate(BuildContext context, WidgetRef ref) async {
+  /// The server may offer https under another name or port. Signing in there
+  /// keeps the connection, and with it the reports that are still unsent.
+  Future<void> _changeAddress(BuildContext context, WidgetRef ref) async {
+    final address = await showDialog<String>(
+      context: context,
+      builder: (context) =>
+          TextPromptDialog.address(initial: withHttps(connection.baseUrl)),
+    );
+    if (address != null && context.mounted) {
+      await _reauthenticate(context, ref, newAddress: address);
+    }
+  }
+
+  Future<void> _reauthenticate(
+    BuildContext context,
+    WidgetRef ref, {
+    String? newAddress,
+  }) async {
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final manager = ref.read(connectionManagerProvider.notifier);
     try {
       if (connection.authKind == ConnectionAuthKind.oauth) {
-        await manager.reauthenticateOAuth(connection.id);
+        await manager.reauthenticateOAuth(
+          connection.id,
+          newAddress: newAddress,
+        );
       } else {
         final apiKey = await _promptApiKey(context, l10n);
         if (apiKey == null || apiKey.isEmpty) {
           return;
         }
-        await manager.reauthenticateApiKey(connection.id, apiKey);
+        await manager.reauthenticateApiKey(
+          connection.id,
+          apiKey,
+          newAddress: newAddress,
+        );
       }
       // The browser flow or the key validation failed; nothing was changed.
       // ignore: avoid_catches_without_on_clauses
@@ -126,14 +169,14 @@ class _ConnectionTile extends ConsumerWidget {
   Future<String?> _promptApiKey(BuildContext context, AppLocalizations l10n) {
     return showDialog<String>(
       context: context,
-      builder: (context) => const _TextPromptDialog.apiKey(),
+      builder: (context) => const TextPromptDialog.apiKey(),
     );
   }
 
   Future<void> _rename(BuildContext context, WidgetRef ref) async {
     final label = await showDialog<String>(
       context: context,
-      builder: (context) => _TextPromptDialog.rename(initial: connection.label),
+      builder: (context) => TextPromptDialog.rename(initial: connection.label),
     );
     if (label != null && label.trim().isNotEmpty) {
       await ref
@@ -214,66 +257,5 @@ class _ConnectionTile extends ConsumerWidget {
     } catch (_) {
       return (reports: 0, timers: 0);
     }
-  }
-}
-
-/// A one-field prompt owning its controller's lifecycle. API-key mode
-/// obscures input and disables autocorrect/suggestions so the secret never
-/// enters keyboard learning.
-class _TextPromptDialog extends StatefulWidget {
-  const _TextPromptDialog.apiKey() : initial = '', isSecret = true;
-
-  const _TextPromptDialog.rename({required this.initial}) : isSecret = false;
-
-  final String initial;
-  final bool isSecret;
-
-  @override
-  State<_TextPromptDialog> createState() => _TextPromptDialogState();
-}
-
-class _TextPromptDialogState extends State<_TextPromptDialog> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.initial,
-  );
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return AlertDialog(
-      title: Text(
-        widget.isSecret ? l10n.connectNewApiKeyTitle : l10n.connectRenameTitle,
-      ),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        obscureText: widget.isSecret,
-        autocorrect: !widget.isSecret,
-        enableSuggestions: !widget.isSecret,
-        decoration: InputDecoration(
-          labelText: widget.isSecret
-              ? l10n.connectApiKeyLabel
-              : l10n.connectRenameLabel,
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l10n.cancelButton),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, _controller.text.trim()),
-          child: Text(
-            widget.isSecret ? l10n.connectReauthAction : l10n.saveButton,
-          ),
-        ),
-      ],
-    );
   }
 }

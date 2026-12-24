@@ -64,8 +64,8 @@ the model gives the order in which they are checked.
   (section 1.7), or an attacker the model excludes, such as someone holding
   the unlocked device (section 1.10). The reply cites the section.
 - **A known false alarm.** The report matches one of the recurring scanner
-  findings listed in section 1.15, such as the cleartext setting in the
-  Android network configuration.
+  findings listed in section 1.15, such as the cleartext setting that only
+  debug builds use.
 - **Not covered yet.** The report fits none of the above. The model is
   revised first (section 1.16), and then the report is answered.
 

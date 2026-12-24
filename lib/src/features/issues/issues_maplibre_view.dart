@@ -42,9 +42,9 @@ class _IssuesMapLibreViewState extends State<IssuesMapLibreView> {
   @override
   Widget build(BuildContext context) {
     final map = MapLibreMap(
-      options: const MapOptions(
+      options: MapOptions(
         initStyle: mapStyleUrl,
-        initCenter: Geographic(lon: 137.0, lat: 37.0),
+        initCenter: const Geographic(lon: 137.0, lat: 37.0),
         initZoom: 3,
       ),
       onMapCreated: (controller) {

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/l10n/generated/app_localizations.dart';
 import 'package:georeport/src/auth/oauth_flow.dart';
 import 'package:georeport/src/connections/connection_manager.dart';
+import 'package:georeport/src/connections/http_allowed_provider.dart';
 import 'package:georeport/src/features/connect/connect_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,13 +16,17 @@ import '../helpers/no_documents.dart';
 /// the screen probe would make a real network call from a unit test. That the
 /// validation accepts real addresses is covered in `test/api/base_url_test`,
 /// against a longer list of inputs than a widget test could carry.
-Future<void> pumpConnectScreen(WidgetTester tester) async {
+Future<void> pumpConnectScreen(
+  WidgetTester tester, {
+  bool allowHttp = true,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       retry: (_, _) => null,
       overrides: [
         secretStoreProvider.overrideWithValue(InMemorySecretStore()),
         noDocuments,
+        httpAllowedProvider.overrideWithValue(allowHttp),
       ],
       child: const MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -76,6 +81,24 @@ void main() {
     expect(find.text(l10n.connectInvalidUrl), findsOneWidget);
     final button = tester.widget<FilledButton>(find.byType(FilledButton).first);
     expect(button.onPressed, isNotNull);
+  });
+
+  testWidgets('an address without encryption is refused before any request', (
+    tester,
+  ) async {
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+    await pumpConnectScreen(tester, allowHttp: false);
+
+    for (final address in [
+      'http://redmine.example.org',
+      ' HTTP://redmine.example.org/ ',
+    ]) {
+      await enterAddress(tester, address);
+      await tester.tap(find.text(l10n.connectContinueButton));
+      await tester.pump();
+
+      expect(find.text(l10n.connectHttpsRequired), findsOneWidget);
+    }
   });
 
   test('the refusal shows the shape of a right answer', () async {

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/base_url.dart';
 import '../api/client_auth.dart';
 import '../api/models/capabilities.dart';
+import '../api/transport.dart';
 import '../auth/oauth_config.dart';
 import '../auth/oauth_flow.dart';
 import '../auth/oauth_tokens.dart';
@@ -20,6 +21,7 @@ import 'connection_local_data.dart';
 import 'connection_meta_cache.dart';
 import 'connection_sessions.dart';
 import 'connection_store.dart';
+import 'http_allowed_provider.dart';
 
 export 'active_connection.dart';
 
@@ -69,7 +71,7 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
     }
     try {
       final active = await _sessions.open(saved);
-      final reached = saved.copyWith(baseUrl: active.client.baseUrl);
+      final reached = saved.copyWith(baseUrl: active.connection.baseUrl);
       final current = ConnectionsState(connections: connections)
           .withSaved(reached);
       if (reached.baseUrl != saved.baseUrl) {
@@ -99,9 +101,17 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
   /// The address to sign in at and to save. A server that moves http to https
   /// is asked once, without credentials, so that they never travel in the
   /// clear.
-  Future<String> _reachedAddress(String baseUrl) async {
-    if (!baseUrl.startsWith('http:')) {
+  ///
+  /// Where http is not allowed, a new address has to be https already, and a
+  /// [saved] one is tried over https.
+  Future<String> _reachedAddress(String baseUrl, {bool saved = false}) async {
+    if (!isPlainHttp(baseUrl)) {
       return baseUrl;
+    }
+    if (!ref.read(httpAllowedProvider)) {
+      return saved
+          ? _sessions.overHttps(baseUrl)
+          : throw const HttpsRequiredException();
     }
     final client = ref.read(clientFactoryProvider)(baseUrl);
     await client.capabilities();
@@ -154,7 +164,7 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
       }
       await _store.saveActiveId(connectionId);
       // The session may have been led from http to https; keep that.
-      final reached = latest.copyWith(baseUrl: active.client.baseUrl);
+      final reached = latest.copyWith(baseUrl: active.connection.baseUrl);
       final next = current!.withSaved(reached);
       if (reached.baseUrl != latest.baseUrl) {
         await _store.saveConnections(next.connections);
@@ -186,13 +196,21 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
   /// Re-runs the browser sign-in for a saved OAuth connection whose session
   /// died (revoked token, expired refresh token), writing the new tokens
   /// under the existing connection id so its identity survives.
-  Future<void> reauthenticateOAuth(String connectionId) async {
+  ///
+  /// With [newAddress] the connection moves there, with its unsent reports.
+  Future<void> reauthenticateOAuth(
+    String connectionId, {
+    String? newAddress,
+  }) async {
     final connection = state.value?.saved(connectionId);
     if (connection == null) {
       return;
     }
-    final capabilities = await probe(connection.baseUrl);
-    final address = await _reachedAddress(connection.baseUrl);
+    final address = await _reachedAddress(
+      normalizeBaseUrl(newAddress ?? connection.baseUrl),
+      saved: newAddress == null,
+    );
+    final capabilities = await probe(address);
     final (config, tokens) = await _signIn(address, capabilities);
     await _replaceCredentials(
       connectionId,
@@ -202,13 +220,21 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
   }
 
   /// Replaces a saved connection's API key in place (rotated keys), after
-  /// verifying the new key against the instance.
-  Future<void> reauthenticateApiKey(String connectionId, String apiKey) async {
+  /// verifying the new key against the instance. [newAddress] as in
+  /// [reauthenticateOAuth].
+  Future<void> reauthenticateApiKey(
+    String connectionId,
+    String apiKey, {
+    String? newAddress,
+  }) async {
     final connection = state.value?.saved(connectionId);
     if (connection == null) {
       return;
     }
-    final address = await _reachedAddress(connection.baseUrl);
+    final address = await _reachedAddress(
+      normalizeBaseUrl(newAddress ?? connection.baseUrl),
+      saved: newAddress == null,
+    );
     await _checkApiKey(address, apiKey);
     await _replaceCredentials(
       connectionId,
@@ -338,13 +364,22 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
     await _unmarkUnfinished(connection.id);
   }
 
+  /// Moves a connection to [address] with the credentials that [store]
+  /// writes. Those it had belong to the old address, so they go first when
+  /// the server changes: whatever fails after that, the new one never sees
+  /// them, and the user is asked to sign in again.
   Future<void> _replaceCredentials(
     String connectionId,
     String address,
     Future<void> Function() store,
   ) async {
     try {
-      if (state.value?.saved(connectionId)?.baseUrl != address) {
+      final previous = state.value?.saved(connectionId)?.baseUrl;
+      if (previous != address) {
+        if (previous != null && withHttps(previous) != withHttps(address)) {
+          _sessions.forget(connectionId);
+          await _store.deleteSecret(connectionId);
+        }
         await _changeList((current) {
           final connection = current.saved(connectionId);
           return connection == null

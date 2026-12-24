@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../api/client_auth.dart';
 import '../api/origin_guard.dart';
+import '../api/transport.dart';
 import '../connections/connection_sessions.dart';
 
 /// What to tell the user about [error]: in their language where the app knows
@@ -14,6 +15,9 @@ String errorText(AppLocalizations l10n, Object error) {
     ForeignRedirectException(:final origin) => l10n.errorForeignRedirect(
       origin,
     ),
+    HttpsRequiredException() => l10n.errorHttpsRequired,
+    HttpsNotOfferedException() => l10n.errorHttpsNotOffered,
+    _ when isCertificateError(cause) => l10n.errorCertificate,
     SignInExpiredException() ||
     MissingCredentialsException() => l10n.errorSignInAgain,
     _ => _serverMessage(error) ?? '$error',
