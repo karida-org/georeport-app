@@ -309,23 +309,22 @@ class GttSyncClient implements IssueSubmitApi {
   DateTime toServerTime(DateTime deviceTime) =>
       _clock.toServerTime(deviceTime).toUtc();
 
-  /// Whether the server still recognizes the credentials. A key it does not
-  /// know makes the caller anonymous rather than failing, and an anonymous
-  /// answer looks like "everything has been deleted".
-  Future<bool> isSignedIn() async {
+  /// The id of the account the credentials belong to; null when the server
+  /// knows them but does not let them read the account. Throws a
+  /// [SignInExpiredException] when it does not know them: that makes the
+  /// caller anonymous rather than failing, and an anonymous answer looks like
+  /// "everything has been deleted".
+  Future<int?> signedInUserId() async {
     try {
-      await validateAuth();
-      return true;
+      return await validateAuth();
     } on StateError {
-      return false;
+      throw const SignInExpiredException();
     } on DioException catch (error) {
-      final status = error.response?.statusCode;
-      if (status == 401) {
-        return false;
-      }
-      // Known to the server, just not allowed to read the account.
-      if (status == 403) {
-        return true;
+      switch (error.response?.statusCode) {
+        case 401:
+          throw const SignInExpiredException();
+        case 403:
+          return null;
       }
       rethrow;
     }
@@ -333,8 +332,9 @@ class GttSyncClient implements IssueSubmitApi {
 
   /// Cheapest authenticated call on the contract, used to verify credentials
   /// before persisting them: the change feed with a now-cursor returns an
-  /// empty page, but only for a caller Redmine accepts.
-  Future<void> validateAuth() async {
+  /// empty page, but only for a caller Redmine accepts. Returns the id of
+  /// the account.
+  Future<int> validateAuth() async {
     // Asks "who am I", not "does some endpoint answer". A contract endpoint
     // can legitimately answer an ANONYMOUS caller with an empty payload -
     // which made this check pass for a wrong or missing key. Redmine refuses
@@ -348,6 +348,7 @@ class GttSyncClient implements IssueSubmitApi {
     if (id is! num || id <= 0) {
       throw StateError('These credentials were not accepted by the instance.');
     }
+    return id.toInt();
   }
 
   /// Raw GTT styling settings (tracker icons, tile layers).

@@ -1,3 +1,4 @@
+import 'answered_user.dart';
 import 'geojson.dart';
 import 'issue_summary.dart';
 
@@ -52,7 +53,7 @@ class BundleProject {
 /// (`GET /gtt_sync/bundle`, with a `projects` list) and the single-project
 /// form (`GET /gtt_sync/projects/:id/bundle`, with one `project` object).
 class Bundle {
-  const Bundle({required this.issues, required this.projects});
+  const Bundle({required this.issues, required this.projects, this.user});
 
   factory Bundle.fromJson(Map<String, dynamic> json) {
     final issuesJson = json['issues'] as Map<String, dynamic>? ?? const {};
@@ -75,11 +76,18 @@ class Bundle {
           ]
         : [if (singleProject != null) BundleProject.fromJson(singleProject)];
 
-    return Bundle(issues: issues, projects: projects);
+    return Bundle(
+      issues: issues,
+      projects: projects,
+      user: AnsweredUser.tryParse(json['user']),
+    );
   }
 
   final List<BundleIssue> issues;
   final List<BundleProject> projects;
+
+  /// Whose view this is; null on servers that do not say.
+  final AnsweredUser? user;
 
   Iterable<BundleIssue> get placed => issues.where((issue) => issue.isPlaced);
 

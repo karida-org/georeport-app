@@ -102,6 +102,33 @@ class ConnectionMetaCache {
     }
   }
 
+  /// Drops the account, for a connection that may get another one: an offline
+  /// resume must not take the new credentials for those of the old account.
+  ///
+  /// A snapshot that cannot be read or rewritten goes as a whole. Throws when
+  /// that fails too, since the account is then still there.
+  Future<void> forgetUser(String connectionId) async {
+    if (!await _file(connectionId).exists()) {
+      return;
+    }
+    final meta = await load(connectionId);
+    if (meta == null) {
+      return clear(connectionId);
+    }
+    if (meta.currentUser == null) {
+      return;
+    }
+    try {
+      await save(
+        connectionId,
+        capabilities: meta.capabilities,
+        styleSettings: meta.styleSettings,
+      );
+    } on FileSystemException {
+      await clear(connectionId);
+    }
+  }
+
   /// Removes the snapshot and any leftover sidecar from an interrupted
   /// write: forgetting must leave no session metadata behind.
   Future<void> clear(String connectionId) async {

@@ -52,15 +52,14 @@ class ConnectionSessions {
   /// token without knowing of the other.
   final _tokens = <String, TokenManager>{};
 
+  /// Counts the sign-ins per connection. A session that opened with earlier
+  /// credentials may not leave its account in the cache for the next one.
+  final _signIns = <String, int>{};
+
   ConnectionGate get _gate => _ref.read(connectionGateProvider);
 
-  Future<void> storeApiKey(String connectionId, String apiKey) => _gate.write(
-    connectionId,
-    () => _store.writeSecret(connectionId, {
-      'kind': 'api_key',
-      'api_key': apiKey,
-    }),
-  );
+  Future<void> storeApiKey(String connectionId, String apiKey) =>
+      _replaceSecret(connectionId, {'kind': 'api_key', 'api_key': apiKey});
 
   /// Stores the tokens of a sign-in. An older session of this connection can
   /// still be renewing its own; from here on it may not save them.
@@ -68,10 +67,33 @@ class ConnectionSessions {
     String connectionId,
     OAuthConfig config,
     OAuthTokens tokens,
-  ) => _gate.write(connectionId, () async {
-    await _store.writeSecret(connectionId, _oauthSecret(config, tokens));
-    _tokens[connectionId] = _manager(connectionId, config, tokens);
-  });
+  ) => _replaceSecret(
+    connectionId,
+    _oauthSecret(config, tokens),
+    onStored: () =>
+        _tokens[connectionId] = _manager(connectionId, config, tokens),
+  );
+
+  /// Stores the credentials of a sign-in, which can belong to another account
+  /// than the ones before. So the cached account goes first: when it cannot be
+  /// removed, this throws and the old credentials stay.
+  Future<void> _replaceSecret(
+    String connectionId,
+    Map<String, dynamic> secret, {
+    void Function()? onStored,
+  }) async {
+    final cache = await _metaCache();
+    await _gate.write(connectionId, () async {
+      await cache.forgetUser(connectionId);
+      await _store.writeSecret(connectionId, secret);
+      onStored?.call();
+      // Only now: a session that opens before this may still have read the
+      // old credentials.
+      _signIns[connectionId] = _signInOf(connectionId) + 1;
+    });
+  }
+
+  int _signInOf(String connectionId) => _signIns[connectionId] ?? 0;
 
   void forget(String connectionId) => _tokens.remove(connectionId);
 
@@ -98,6 +120,8 @@ class ConnectionSessions {
         address = withHttps(address);
       }
     }
+    // Before the credentials are read, so that it is never newer than they are.
+    final signIn = _signInOf(connection.id);
     final auth = await _storedAuth(connection.copyWith(baseUrl: address));
     final client = _ref.read(clientFactoryProvider)(address, auth: auth);
     final Capabilities capabilities;
@@ -126,6 +150,7 @@ class ConnectionSessions {
       connection,
       client,
       capabilities,
+      signIn: signIn,
       newScopes: newlyAdvertisedScopes(
         granted: auth is OAuthAuth ? auth.manager.tokens.scopes : const [],
         advertised: capabilities.oauth?.mobileClient?.scopes ?? const [],
@@ -234,6 +259,7 @@ class ConnectionSessions {
     Connection connection,
     GttSyncClient client,
     Capabilities capabilities, {
+    required int signIn,
     required List<String> newScopes,
   }) async {
     GttStyleSettings style = const GttStyleSettings();
@@ -253,15 +279,17 @@ class ConnectionSessions {
     // that cannot be cached is still a working session.
     try {
       final cache = await _metaCache();
-      await _gate.write(
-        connection.id,
-        () => cache.save(
+      await _gate.write(connection.id, () async {
+        if (signIn != _signInOf(connection.id)) {
+          return;
+        }
+        await cache.save(
           connection.id,
           capabilities: capabilities,
           styleSettings: style,
           currentUser: user,
-        ),
-      );
+        );
+      });
     } on Exception catch (error) {
       debugPrint('Connection meta cache write failed (ignored): $error');
     }

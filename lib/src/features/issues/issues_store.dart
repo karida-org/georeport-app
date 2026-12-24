@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/client_auth.dart';
 import '../../api/gtt_sync_client.dart';
+import '../../api/models/answered_user.dart';
 import '../../api/models/bundle.dart';
 import '../../api/models/changes_page.dart';
 import '../../capture/queue/draft_submitted_signal.dart';
@@ -62,6 +63,13 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
   DateTime? _completeAfter;
 
   bool _refreshing = false;
+
+  /// The account to compare with when the session does not know its own;
+  /// looked up once, see [_lookUpAccount].
+  int? _lookedUp;
+
+  /// The session that was asked: a late answer must not count for another.
+  GttSyncClient? _lookedUpWith;
 
   late ConnectionGate _gate;
 
@@ -121,9 +129,11 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     // The cursor is taken before the bundle loads: the feed is at-least-once
     // and applied idempotently, so overlap is safe while a gap would not be.
     final asked = DateTime.now();
+    final account = ref.read(signedInUserIdProvider);
     final Bundle bundle;
     try {
       bundle = await client.bundle();
+      await _requireOwnView(client, bundle.user, account, removes: false);
       // Catch-all on purpose: a server payload with an unexpected shape
       // throws TypeError, which is an Error rather than an Exception, and
       // would otherwise skip past this and leave the menu reporting a
@@ -152,6 +162,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
       return;
     }
     final client = ref.read(activeClientProvider);
+    final account = ref.read(signedInUserIdProvider);
     try {
       var next = current;
       var pages = 0;
@@ -176,9 +187,14 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
           }
           rethrow;
         }
-        if (next.wouldRemove(page)) {
-          await _requireSignedIn(client);
-        }
+        // Every page, removing or not: the cursor of another account's view
+        // would skip the changes that account cannot see.
+        await _requireOwnView(
+          client,
+          page.user,
+          account,
+          removes: next.wouldRemove(page),
+        );
         visible ??= page.knownIds;
         next = next.applyPage(page);
         pages += 1;
@@ -261,24 +277,70 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     }
   }
 
-  Future<void> _requireSignedIn(GttSyncClient client) async {
-    if (!await client.isSignedIn()) {
+  /// Throws unless an answer shows what the signed-in [account] may see.
+  ///
+  /// The server says so in [answered]. Where it does not, it is asked who is
+  /// signed in, but only when the answer [removes] issues from the list. A
+  /// session that does not know its account has to find out first: until then
+  /// not even the cursor of the answer may be used.
+  Future<void> _requireOwnView(
+    GttSyncClient client,
+    AnsweredUser? answered,
+    int? account, {
+    required bool removes,
+  }) async {
+    if (answered != null && !answered.loggedIn) {
       throw const SignInExpiredException();
     }
+    if (answered == null) {
+      if (removes) {
+        await client.signedInUserId();
+      }
+      return;
+    }
+    if (answered.id != (account ?? await _lookUpAccount(client, answered))) {
+      throw const OtherAccountException();
+    }
+  }
+
+  /// The account behind [client]. Where the server does not tell, it is the
+  /// one of the first answer, so that a later answer for another is noticed.
+  Future<int?> _lookUpAccount(
+    GttSyncClient client,
+    AnsweredUser answered,
+  ) async {
+    if (!identical(_lookedUpWith, client)) {
+      final id = await client.signedInUserId() ?? answered.id;
+      _lookedUp = id;
+      _lookedUpWith = client;
+      return id;
+    }
+    return _lookedUp;
   }
 
   /// Replaces state and cursor from a fresh bundle: the recovery for a
   /// cursor the server no longer accepts, and for what the feed cannot tell.
   Future<void> _reloadFromBundle(GttSyncClient client) async {
-    final asked = DateTime.now();
-    final bundle = await client.bundle();
-    if (bundle.issues.isEmpty) {
-      await _requireSignedIn(client);
-    }
     if (!ref.mounted) {
       return;
     }
-    _missing.reloaded(held: bundle.issues.map((issue) => issue.summary.id));
+    final asked = DateTime.now();
+    final account = ref.read(signedInUserIdProvider);
+    final bundle = await client.bundle();
+    if (!ref.mounted) {
+      return;
+    }
+    final ids = {for (final issue in bundle.issues) issue.summary.id};
+    await _requireOwnView(
+      client,
+      bundle.user,
+      account,
+      removes: ids.isEmpty || (state.value?.holdsOther(ids) ?? false),
+    );
+    if (!ref.mounted) {
+      return;
+    }
+    _missing.reloaded(held: ids);
     final fresh = IssuesState(
       byId: {for (final issue in bundle.issues) issue.summary.id: issue},
       projects: bundle.projects,

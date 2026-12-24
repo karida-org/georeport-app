@@ -29,6 +29,7 @@
     }
   },
   "errorSignInAgain": "Your sign-in is no longer valid. Please sign in again.",
+  "errorOtherAccount": "The server answered for a different account, so the list was not updated. Try again later. If this message stays, sign in again.",
   "connectInvalidUrl": "That does not look like a web address. Example: https://redmine.example.org",
   "connectHttpsRequired": "Enter an address that starts with https://. The app does not connect without encryption.",
   "errorHttpsRequired": "The server leads to an address without encryption. The app connects over https only.",

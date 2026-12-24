@@ -8,6 +8,7 @@
   "connectButton": "接続",
   "errorForeignRedirect": "サーバーが別のアドレス（{origin}）を案内しています。正しいアドレスであれば、そのアドレスに直接接続してください。",
   "errorSignInAgain": "サインインの有効期限が切れています。もう一度サインインしてください。",
+  "errorOtherAccount": "サーバーが別のアカウントの内容を返したため、一覧を更新しませんでした。しばらくしてからもう一度お試しください。続く場合は、サインインし直してください。",
   "connectFailed": "接続できませんでした: {message}",
   "connectInvalidUrl": "ウェブアドレスの形式ではないようです。例: https://redmine.example.org",
   "connectHttpsRequired": "https:// で始まるアドレスを入力してください。暗号化されていない接続は使えません。",
