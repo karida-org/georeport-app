@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -62,9 +63,9 @@ void main() {
 
   test('a saved state comes back whole', () async {
     final syncedAt = DateTime.utc(2026, 8, 13, 1, 2, 3);
-    await cache.save(sampleState(), syncedAt: syncedAt);
+    await cache.save(sampleState(), syncedAt: syncedAt, accountId: 5);
 
-    final loaded = await cache.load();
+    final loaded = await cache.load(accountId: 5);
     expect(loaded, isNotNull);
     expect(loaded!.syncedAt, syncedAt);
     final state = loaded.state;
@@ -102,21 +103,57 @@ void main() {
         loadedAt: loadedAt,
       ),
       syncedAt: loadedAt,
+      accountId: 5,
     );
 
-    final state = (await cache.load())!.state;
+    final state = (await cache.load(accountId: 5))!.state;
     expect(state.projectsWithoutIssues.single.name, 'New');
     expect(state.projectsWithoutIssues.single.canAddIssues, isFalse);
     expect(state.loadedAt, loadedAt);
   });
 
+  group('the list of', () {
+    Future<bool> loads({required int? savedBy, required int? account}) async {
+      await cache.save(
+        sampleState(),
+        syncedAt: DateTime.now(),
+        accountId: savedBy,
+      );
+      return await cache.load(accountId: account) != null;
+    }
+
+    test('the same account is taken', () async {
+      expect(await loads(savedBy: 5, account: 5), isTrue);
+      expect(await loads(savedBy: null, account: null), isTrue);
+    });
+
+    test('another or an unknown account is not', () async {
+      expect(await loads(savedBy: 5, account: 6), isFalse);
+      expect(await loads(savedBy: 5, account: null), isFalse);
+      expect(await loads(savedBy: null, account: 5), isFalse);
+    });
+
+    test(
+      'an earlier version, which does not say whose it is, is taken',
+      () async {
+        await loads(savedBy: 5, account: 5);
+        final file = File('${temp.path}/issues.json');
+        final json = jsonDecode(await file.readAsString()) as Map
+          ..remove('account_id');
+        await file.writeAsString(jsonEncode(json));
+
+        expect(await cache.load(accountId: 6), isNotNull);
+      },
+    );
+  });
+
   test('a missing file loads as null', () async {
-    expect(await cache.load(), isNull);
+    expect(await cache.load(accountId: 5), isNull);
   });
 
   test('a corrupt file loads as null instead of failing the launch', () async {
     await File('${temp.path}/issues.json').writeAsString('not json{');
-    expect(await cache.load(), isNull);
+    expect(await cache.load(accountId: 5), isNull);
   });
 
   test(
@@ -126,18 +163,18 @@ void main() {
       // loader must swallow it all the same.
       await File('${temp.path}/issues.json')
           .writeAsString('{"version": 1, "cursor": "x", "issues": {"not": 1}}');
-      expect(await cache.load(), isNull);
+      expect(await cache.load(accountId: 5), isNull);
     },
   );
 
   test('clear removes the file and a leftover write sidecar', () async {
-    await cache.save(sampleState(), syncedAt: DateTime.now());
+    await cache.save(sampleState(), syncedAt: DateTime.now(), accountId: 5);
     final sidecar = File('${temp.path}/issues.json.tmp');
     await sidecar.writeAsString('interrupted write');
 
     await cache.clear();
 
-    expect(await cache.load(), isNull);
+    expect(await cache.load(accountId: 5), isNull);
     expect(await sidecar.exists(), isFalse);
   });
 }

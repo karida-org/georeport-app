@@ -12,6 +12,8 @@ import '../auth/oauth_config.dart';
 import '../auth/oauth_tokens.dart';
 import '../auth/token_endpoint.dart';
 import '../auth/token_manager.dart';
+import '../capture/schema_cache.dart';
+import '../issues/issues_cache.dart';
 import '../storage/documents.dart';
 import 'active_connection.dart';
 import 'connection.dart';
@@ -75,16 +77,20 @@ class ConnectionSessions {
   );
 
   /// Stores the credentials of a sign-in, which can belong to another account
-  /// than the ones before. So the cached account goes first: when it cannot be
-  /// removed, this throws and the old credentials stay.
+  /// than the ones before. So the cached account and what it could see go
+  /// first: when they cannot be removed, this throws and the old credentials
+  /// stay.
   Future<void> _replaceSecret(
     String connectionId,
     Map<String, dynamic> secret, {
     void Function()? onStored,
   }) async {
-    final cache = await _metaCache();
+    final documents = await _ref.read(documentsDirectoryProvider.future);
+    final schemas = await _ref.read(schemaCacheProvider.future);
     await _gate.write(connectionId, () async {
-      await cache.forgetUser(connectionId);
+      await ConnectionMetaCache(documents).forgetUser(connectionId);
+      await IssuesCache(IssuesCache.fileFor(documents, connectionId)).clear();
+      await schemas.clear(connectionId);
       await _store.writeSecret(connectionId, secret);
       onStored?.call();
       // Only now: a session that opens before this may still have read the

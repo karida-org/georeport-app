@@ -470,6 +470,27 @@ void main() {
       expect(await cachedAccount(id), 6);
     });
 
+    test('removes the issues, but not what is still unsent', () async {
+      final container = start();
+      final id = await connect(container, 'a.example.org');
+      await fill(container, id);
+      final issues = File('${documents.path}/issues-$id.json');
+      expect(issues.existsSync(), isTrue);
+
+      final manager = await managerOf(container);
+      await manager.reauthenticateApiKey(id, 'new');
+
+      expect(issues.existsSync(), isFalse);
+      final schemas = await container.read(schemaCacheProvider.future);
+      expect(await schemas.read(id, 4), isNull);
+      final drafts = await container.read(draftStoreProvider.future);
+      expect((await drafts.list()).map((d) => d.id), ['draft-$id']);
+      expect(
+        container.read(timersProvider).value?.map((t) => t.connectionId),
+        contains(id),
+      );
+    });
+
     test('leaves no account behind when the new one is not known', () async {
       final container = start();
       final id = await connect(container, 'a.example.org');
