@@ -12,12 +12,8 @@ import '../../connections/connection_manager.dart';
 final projectSchemaProvider = FutureProvider.autoDispose
     .family<ProjectSchema, int>((ref, projectId) async {
       final client = ref.watch(activeClientProvider);
-      final connectionId = ref
-          .watch(connectionManagerProvider)
-          .value
-          ?.active
-          ?.connection
-          .id;
+      final active = ref.watch(connectionManagerProvider).value?.active;
+      final connectionId = active?.connection.id;
       final cache = await ref.watch(schemaCacheProvider.future);
 
       Future<ProjectSchema?> fromCache() async {
@@ -41,6 +37,7 @@ final projectSchemaProvider = FutureProvider.autoDispose
               .read(connectionGateProvider)
               .write(
                 connectionId,
+                signIn: active?.signIn,
                 () => cache.write(connectionId, projectId, json),
               );
         }

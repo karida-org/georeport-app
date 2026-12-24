@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/src/api/models/current_user.dart';
+import 'package:georeport/src/connections/connection_gate.dart';
 import 'package:georeport/src/connections/connection_manager.dart';
 import 'package:georeport/src/features/issues/issues_store.dart';
 import 'package:georeport/src/issues/issues_cache.dart';
@@ -51,13 +52,19 @@ void main() {
         currentUser: CurrentUser(id: user, displayName: 'User $user'),
       ).connection;
 
+  /// The same connection with an account that nobody could read.
+  ActiveConnection unknown(int signIn, List<ScriptedReply> replies) =>
+      scriptedSession('a', replies, signIn: signIn).connection;
+
+  final onlineProvider = NotifierProvider<_Online, bool>(_Online.new);
+
   Future<ProviderContainer> start(FakeConnectionManager manager) async {
     final container = ProviderContainer(
       retry: (_, _) => null,
       overrides: [
         connectionManagerProvider.overrideWith(() => manager),
         documentsDirectoryProvider.overrideWith((ref) async => documents),
-        isOnlineProvider.overrideWithValue(true),
+        isOnlineProvider.overrideWith((ref) => ref.watch(onlineProvider)),
       ],
     );
     addTearDown(container.dispose);
@@ -121,6 +128,53 @@ void main() {
     expect(projectsOf(container), [8]);
   });
 
+  test('when neither account is known', () async {
+    final answer = Completer<void>();
+    final manager = FakeConnectionManager(
+      unknown(0, [ScriptedReply(200, bundle(5, 7))]),
+    );
+    final container = await start(manager);
+    await container.read(issuesProvider.future);
+
+    // What signing in does; see the connection manager's tests.
+    container.read(connectionGateProvider).signedIn('a');
+    File('${documents.path}/issues-a.json').deleteSync();
+    manager.switchTo(
+      unknown(1, [ScriptedReply.after(() => answer.future, 200, bundle(6, 8))]),
+    );
+    await pumpEventQueue();
+    expect(container.read(currentIssuesProvider), isNull);
+
+    answer.complete();
+    await container.read(issuesProvider.future);
+    expect(projectsOf(container), [8]);
+  });
+
+  test('and loads by itself when the server is back', () async {
+    final manager = FakeConnectionManager(
+      session(5, [ScriptedReply(200, bundle(5, 7))]),
+    );
+    final container = await start(manager);
+    await container.read(issuesProvider.future);
+    manager.switchTo(
+      session(6, [
+        const ScriptedReply(500, {}),
+        ScriptedReply(200, bundle(6, 8)),
+      ]),
+    );
+    await expectLater(
+      container.read(issuesProvider.future),
+      throwsA(isA<DioException>()),
+    );
+
+    container.read(onlineProvider.notifier).set(false);
+    await pumpEventQueue();
+    container.read(onlineProvider.notifier).set(true);
+    await pumpEventQueue();
+    await container.read(issuesProvider.future);
+    expect(projectsOf(container), [8]);
+  });
+
   test('when an answer for the old one comes late', () async {
     final answer = Completer<void>();
     final manager = FakeConnectionManager(
@@ -136,7 +190,7 @@ void main() {
     expect(projectsOf(container), [8]);
     final saved = await IssuesCache(IssuesCache.fileFor(documents, 'a'))
         .load(accountId: 6);
-    expect(saved?.state.projects.map((p) => p.id), anyOf(isNull, [8]));
+    expect(saved?.state.projects.map((p) => p.id), [8]);
   });
 
   test('and after a restart', () async {
@@ -172,4 +226,11 @@ void main() {
     await after.read(issuesProvider.future);
     expect(projectsOf(after), [7]);
   });
+}
+
+class _Online extends Notifier<bool> {
+  @override
+  bool build() => true;
+
+  void set(bool online) => state = online;
 }

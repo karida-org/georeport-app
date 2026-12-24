@@ -33,6 +33,7 @@ void main() {
         ),
         activeConnectionIdProvider.overrideWithValue('a'),
         signedInUserIdProvider.overrideWithValue(account),
+        activeSignInProvider.overrideWithValue(0),
         issuesCacheProvider.overrideWith((ref) async => cache),
         isOnlineProvider.overrideWithValue(true),
       ],

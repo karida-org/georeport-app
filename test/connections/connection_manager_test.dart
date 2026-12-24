@@ -491,6 +491,31 @@ void main() {
       );
     });
 
+    test('refuses what the session before still wants to save', () async {
+      final container = start();
+      final id = await connect(container, 'a.example.org');
+      final before = stateOf(container).active!.signIn;
+      final gate = container.read(connectionGateProvider);
+      final manager = await managerOf(container);
+
+      var saved = false;
+      late Future<void> late;
+      // Asked for while the credentials are being stored, so it is next.
+      secrets.onWrite = (_) {
+        secrets.onWrite = (_) {};
+        late = expectLater(
+          gate.write(id, signIn: before, () async => saved = true),
+          throwsA(isA<SessionReplacedException>()),
+        );
+      };
+      await manager.reauthenticateApiKey(id, 'new');
+      await late;
+
+      expect(saved, isFalse);
+      final after = stateOf(container).active!.signIn;
+      expect(await gate.write(id, signIn: after, () async => 1), 1);
+    });
+
     test('leaves no account behind when the new one is not known', () async {
       final container = start();
       final id = await connect(container, 'a.example.org');

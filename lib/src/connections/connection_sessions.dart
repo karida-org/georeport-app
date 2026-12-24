@@ -54,10 +54,6 @@ class ConnectionSessions {
   /// token without knowing of the other.
   final _tokens = <String, TokenManager>{};
 
-  /// Counts the sign-ins per connection. A session that opened with earlier
-  /// credentials may not leave its account in the cache for the next one.
-  final _signIns = <String, int>{};
-
   ConnectionGate get _gate => _ref.read(connectionGateProvider);
 
   Future<void> storeApiKey(String connectionId, String apiKey) =>
@@ -88,18 +84,16 @@ class ConnectionSessions {
     final documents = await _ref.read(documentsDirectoryProvider.future);
     final schemas = await _ref.read(schemaCacheProvider.future);
     await _gate.write(connectionId, () async {
-      await ConnectionMetaCache(documents).forgetUser(connectionId);
-      await IssuesCache(IssuesCache.fileFor(documents, connectionId)).clear();
       await schemas.clear(connectionId);
+      await IssuesCache(IssuesCache.fileFor(documents, connectionId)).clear();
+      await ConnectionMetaCache(documents).forgetUser(connectionId);
       await _store.writeSecret(connectionId, secret);
       onStored?.call();
       // Only now: a session that opens before this may still have read the
       // old credentials.
-      _signIns[connectionId] = _signInOf(connectionId) + 1;
+      _gate.signedIn(connectionId);
     });
   }
-
-  int _signInOf(String connectionId) => _signIns[connectionId] ?? 0;
 
   void forget(String connectionId) => _tokens.remove(connectionId);
 
@@ -127,7 +121,7 @@ class ConnectionSessions {
       }
     }
     // Before the credentials are read, so that it is never newer than they are.
-    final signIn = _signInOf(connection.id);
+    final signIn = _gate.signInOf(connection.id);
     final auth = await _storedAuth(connection.copyWith(baseUrl: address));
     final client = _ref.read(clientFactoryProvider)(address, auth: auth);
     final Capabilities capabilities;
@@ -150,6 +144,7 @@ class ConnectionSessions {
         capabilities: meta.capabilities,
         styleSettings: meta.styleSettings,
         currentUser: meta.currentUser,
+        signIn: signIn,
       );
     }
     return _withContext(
@@ -285,17 +280,16 @@ class ConnectionSessions {
     // that cannot be cached is still a working session.
     try {
       final cache = await _metaCache();
-      await _gate.write(connection.id, () async {
-        if (signIn != _signInOf(connection.id)) {
-          return;
-        }
-        await cache.save(
+      await _gate.write(
+        connection.id,
+        signIn: signIn,
+        () => cache.save(
           connection.id,
           capabilities: capabilities,
           styleSettings: style,
           currentUser: user,
-        );
-      });
+        ),
+      );
     } on Exception catch (error) {
       debugPrint('Connection meta cache write failed (ignored): $error');
     }
@@ -306,6 +300,7 @@ class ConnectionSessions {
       styleSettings: style,
       currentUser: user,
       newScopes: newScopes,
+      signIn: signIn,
     );
   }
 }
@@ -319,12 +314,4 @@ class MissingCredentialsException implements Exception {
 
   @override
   String toString() => 'No stored credentials for $label.';
-}
-
-/// The user signed in again while an older session was renewing its tokens.
-class SessionReplacedException implements Exception {
-  const SessionReplacedException();
-
-  @override
-  String toString() => 'This session was replaced by a newer sign-in.';
 }

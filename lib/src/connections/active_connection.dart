@@ -13,6 +13,7 @@ class ActiveConnection {
     this.styleSettings = const GttStyleSettings(),
     this.currentUser,
     this.newScopes = const [],
+    this.signIn = 0,
   });
 
   final Connection connection;
@@ -32,6 +33,10 @@ class ActiveConnection {
   /// `newlyAdvertisedScopes`). Always empty for API-key sessions.
   final List<String> newScopes;
 
+  /// Which sign-in of the connection this session belongs to. Another one can
+  /// be of another account, also when neither could read its [currentUser].
+  final int signIn;
+
   ActiveConnection withConnection(Connection renamed) => ActiveConnection(
     connection: renamed,
     client: client,
@@ -39,6 +44,7 @@ class ActiveConnection {
     styleSettings: styleSettings,
     currentUser: currentUser,
     newScopes: newScopes,
+    signIn: signIn,
   );
 }
 
