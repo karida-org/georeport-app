@@ -16,3 +16,13 @@ final activeClientProvider = Provider.autoDispose<GttSyncClient>((ref) {
   }
   return client;
 });
+
+/// The id of the active connection, or null while nothing is connected. Data
+/// kept on the device is filed under it.
+final activeConnectionIdProvider = Provider.autoDispose<String?>(
+  (ref) => ref.watch(
+    connectionManagerProvider.select(
+      (state) => state.value?.active?.connection.id,
+    ),
+  ),
+);

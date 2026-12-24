@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../connections/connection_manager.dart';
 import '../router.dart';
 import 'issue_timer.dart';
 import 'timer_notification.dart';
@@ -30,13 +32,48 @@ final timerNotificationsProvider = Provider<TimerNotifications>((ref) {
   );
 });
 
+/// Acts on a tap on the running timer's notification. The notification only
+/// carries the issue number, so the running timer decides which connection it
+/// meant: its issue opens only while that connection is the active one.
+@visibleForTesting
+Future<void> handleTimerAction(
+  Ref ref,
+  TimerNotificationAction action,
+  int issueId,
+  void Function(String path) open,
+) async {
+  final timers = await ref.read(timersProvider.future);
+  final running = timers
+      .where((timer) => timer.isRunning && timer.issueId == issueId)
+      .firstOrNull;
+  if (action == TimerNotificationAction.pause) {
+    if (running != null) {
+      await ref
+          .read(timersProvider.notifier)
+          .pause(running.connectionId, issueId);
+    }
+    return;
+  }
+  // The tap can be what launched the app, before the session is back.
+  final session = await ref.read(connectionManagerProvider.future);
+  final activeId = session.active?.connection.id;
+  if (running == null || activeId == null || !running.belongsTo(activeId)) {
+    return;
+  }
+  open(
+    action == TimerNotificationAction.log
+        ? '/issues/$issueId?log=1'
+        : '/issues/$issueId',
+  );
+}
+
 /// Mirrors the timer state into the ongoing notification: shown while a
 /// timer runs (also right after a restart that restored one), cleared when
 /// nothing runs. Kept alive by the app root, like the share intake.
 final timerNotificationSyncProvider = Provider<void>((ref) {
   final notifications = ref.watch(timerNotificationsProvider);
   var permissionAsked = false;
-  (int, DateTime?)? shown;
+  (String?, int, DateTime?)? shown;
 
   Future<void> sync(List<IssueTimer> timers) async {
     final running = timers.where((timer) => timer.isRunning).firstOrNull;
@@ -48,19 +85,14 @@ final timerNotificationSyncProvider = Provider<void>((ref) {
     }
     // The restore path and the first listener emission overlap; identical
     // content is posted once.
-    if (shown == (running.issueId, runningSince)) {
+    if (shown == (running.connectionId, running.issueId, runningSince)) {
       return;
     }
-    shown = (running.issueId, runningSince);
+    shown = (running.connectionId, running.issueId, runningSince);
     await notifications.init((action, issueId) {
-      switch (action) {
-        case TimerNotificationAction.pause:
-          ref.read(timersProvider.notifier).pause(issueId);
-        case TimerNotificationAction.log:
-          router.push('/issues/$issueId?log=1');
-        case TimerNotificationAction.open:
-          router.push('/issues/$issueId');
-      }
+      unawaited(
+        handleTimerAction(ref, action, issueId, (path) => router.push(path)),
+      );
     });
     if (!permissionAsked) {
       permissionAsked = true;

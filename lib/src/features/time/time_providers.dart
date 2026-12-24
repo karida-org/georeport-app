@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../connections/active_client.dart';
 import '../../connections/connection_manager.dart';
+import '../../time/issue_timer.dart';
+import '../../time/timers_notifier.dart';
 
 /// What the connected server offers for time tracking, so every entry point
 /// degrades cleanly against servers without the contract.
@@ -16,6 +18,37 @@ final timeCapabilitiesProvider =
         canList: capabilities?.supports('time_entries') ?? false,
         canCreate: capabilities?.supports('time_entry_create') ?? false,
       );
+    });
+
+/// The timers of the active connection. Another connection's timers keep
+/// their time, but they name issues this one does not have.
+final activeTimersProvider = Provider.autoDispose<List<IssueTimer>>((ref) {
+  final connectionId = ref.watch(activeConnectionIdProvider);
+  return [
+    for (final timer in ref.watch(timersProvider).value ?? const <IssueTimer>[])
+      if (timer.belongsTo(connectionId)) timer,
+  ];
+});
+
+/// The running timer when it belongs to another saved connection, with that
+/// connection's name. It keeps counting, so the user has to be able to see
+/// and pause it here.
+final runningElsewhereProvider =
+    Provider.autoDispose<({IssueTimer timer, String? connection})?>((ref) {
+      final connectionId = ref.watch(activeConnectionIdProvider);
+      final running = (ref.watch(timersProvider).value ?? const <IssueTimer>[])
+          .where((timer) => timer.isRunning && !timer.belongsTo(connectionId))
+          .firstOrNull;
+      if (running == null) {
+        return null;
+      }
+      final owner = ref
+          .watch(connectionManagerProvider)
+          .value
+          ?.connections
+          .where((connection) => connection.id == running.connectionId)
+          .firstOrNull;
+      return (timer: running, connection: owner?.label);
     });
 
 /// One tick per second while watched; drives the running timer display.

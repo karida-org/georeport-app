@@ -223,6 +223,14 @@
       }
     }
   },
+  "timerOnConnection": "On {connection}",
+  "@timerOnConnection": {
+    "placeholders": {
+      "connection": {
+        "type": "String"
+      }
+    }
+  },
   "undoButton": "Undo",
   "timersCardTitle": "Timers",
   "timeSummaryTitle": "My time",

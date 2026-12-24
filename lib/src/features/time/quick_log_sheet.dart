@@ -52,7 +52,9 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
   @override
   void initState() {
     super.initState();
-    final timer = ref.read(timersProvider.notifier).timerFor(widget.issueId);
+    final timer = ref
+        .read(timersProvider.notifier)
+        .timerFor(ref.read(activeConnectionIdProvider), widget.issueId);
     final now = DateTime.now().toUtc();
     final elapsed = timer?.elapsed(now) ?? Duration.zero;
     // Prefill from the timer, rounded up to the minute so a just-started
@@ -82,6 +84,11 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
       _submitting = true;
       _error = null;
     });
+    // Read before the request: the entry and the timer it closes belong to
+    // the same connection, and the sheet can be gone when the answer comes.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final timers = ref.read(timersProvider.notifier);
+    final connectionId = ref.read(activeConnectionIdProvider);
     final activityId = _activityId ?? section.defaultActivity?.id;
     try {
       await ref.read(activeClientProvider).createTimeEntry(widget.issueId, {
@@ -90,8 +97,8 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
         'spent_on': _spentOn.toIso8601String().split('T').first,
         if (_comment.text.trim().isNotEmpty) 'comments': _comment.text.trim(),
       });
-      await ref.read(timersProvider.notifier).stop(widget.issueId);
-      ref.invalidate(myTimeSummaryProvider);
+      await timers.stop(connectionId, widget.issueId);
+      container.invalidate(myTimeSummaryProvider);
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(l10n.timeLogged)));

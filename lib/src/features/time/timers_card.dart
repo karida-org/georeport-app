@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../connections/active_client.dart';
 import '../../time/issue_timer.dart';
 import '../../time/timers_notifier.dart';
 import 'quick_log_sheet.dart';
@@ -16,13 +17,14 @@ class TimersCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final timers = ref.watch(timersProvider).value ?? const [];
-    if (timers.isEmpty) {
+    final timers = ref.watch(activeTimersProvider);
+    final elsewhere = ref.watch(runningElsewhereProvider);
+    if (timers.isEmpty && elsewhere == null) {
       return const SizedBox.shrink();
     }
     final l10n = AppLocalizations.of(context);
     // Tick only while something runs; a paused card is static.
-    final now = timers.any((timer) => timer.isRunning)
+    final now = elsewhere != null || timers.any((timer) => timer.isRunning)
         ? (ref.watch(tickerProvider).value ?? DateTime.now().toUtc())
         : DateTime.now().toUtc();
     return Card(
@@ -36,6 +38,8 @@ class TimersCard extends ConsumerWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             for (final timer in timers) _TimerRow(timer: timer, now: now),
+            if (elsewhere case (:final timer, :final connection))
+              _ElsewhereRow(timer: timer, connection: connection, now: now),
           ],
         ),
       ),
@@ -53,6 +57,7 @@ class _TimerRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final notifier = ref.read(timersProvider.notifier);
+    final connectionId = ref.watch(activeConnectionIdProvider);
     return ListTile(
       contentPadding: EdgeInsets.zero,
       onTap: () => context.push('/issues/${timer.issueId}'),
@@ -78,9 +83,10 @@ class _TimerRow extends ConsumerWidget {
                 : l10n.timerStartTooltip,
             onPressed: () async {
               if (timer.isRunning) {
-                await notifier.pause(timer.issueId);
+                await notifier.pause(connectionId, timer.issueId);
               } else {
                 final paused = await notifier.start(
+                  connectionId: connectionId,
                   issueId: timer.issueId,
                   projectId: timer.projectId,
                   subject: timer.subject,
@@ -106,6 +112,42 @@ class _TimerRow extends ConsumerWidget {
   }
 }
 
+/// A timer running on another connection: its issue cannot be opened from
+/// here, but it can be paused.
+class _ElsewhereRow extends ConsumerWidget {
+  const _ElsewhereRow({
+    required this.timer,
+    required this.connection,
+    required this.now,
+  });
+
+  final IssueTimer timer;
+  final String? connection;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final elapsed = formatElapsed(timer.elapsed(now));
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(timer.subject, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        connection == null
+            ? elapsed
+            : '$elapsed\n${l10n.timerOnConnection(connection!)}',
+      ),
+      trailing: IconButton(
+        icon: const Icon(Icons.pause),
+        tooltip: l10n.timerPauseTooltip,
+        onPressed: () => ref
+            .read(timersProvider.notifier)
+            .pause(timer.connectionId, timer.issueId),
+      ),
+    );
+  }
+}
+
 /// h:mm:ss for a ticking timer.
 String formatElapsed(Duration elapsed) {
   String two(int n) => n.toString().padLeft(2, '0');
@@ -114,18 +156,26 @@ String formatElapsed(Duration elapsed) {
 }
 
 /// The one-running rule paused another timer; offer to switch back.
-void showAutoPauseUndo(BuildContext context, WidgetRef ref, int pausedId) {
+void showAutoPauseUndo(
+  BuildContext context,
+  WidgetRef ref,
+  IssueTimer previous,
+) {
   final l10n = AppLocalizations.of(context);
   final notifier = ref.read(timersProvider.notifier);
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text(l10n.timerPausedPrevious(pausedId)),
+      content: Text(l10n.timerPausedPrevious(previous.issueId)),
       action: SnackBarAction(
         label: l10n.undoButton,
         onPressed: () {
-          final paused = notifier.timerFor(pausedId);
+          final paused = notifier.timerFor(
+            previous.connectionId,
+            previous.issueId,
+          );
           if (paused != null) {
             notifier.start(
+              connectionId: paused.connectionId,
               issueId: paused.issueId,
               projectId: paused.projectId,
               subject: paused.subject,
