@@ -254,6 +254,28 @@ class ConnectionSessions {
   Future<ConnectionMetaCache> _metaCache() async =>
       ConnectionMetaCache(await _ref.read(documentsDirectoryProvider.future));
 
+  static bool _refusesCredentials(Exception error) =>
+      error is DioException &&
+      const [401, 403].contains(error.response?.statusCode);
+
+  /// The account that the credentials of [signIn] had the last time. A sign-in
+  /// forgets it before it stores new ones, so it cannot be another one's.
+  /// Without it, the issues on this device would count as somebody else's.
+  Future<CurrentUser?> _lastKnownUser(String connectionId, int signIn) async {
+    try {
+      final cache = await _metaCache();
+      final meta = await _gate.write(
+        connectionId,
+        signIn: signIn,
+        () => cache.load(connectionId),
+      );
+      return meta?.currentUser;
+    } on Exception catch (error) {
+      debugPrint('Last known user unavailable: $error');
+      return null;
+    }
+  }
+
   /// Completes a session with optional per-instance context: styling and the
   /// signed-in account. Both are decoration; failures degrade to defaults.
   Future<ActiveConnection> _withContext(
@@ -275,6 +297,9 @@ class ConnectionSessions {
       user = fetched.displayName.isEmpty ? null : fetched;
     } on Exception catch (error) {
       debugPrint('Current user unavailable: $error');
+      if (!_refusesCredentials(error)) {
+        user = await _lastKnownUser(connection.id, signIn);
+      }
     }
     // The offline-resume snapshot; failures are ignored because a session
     // that cannot be cached is still a working session.

@@ -447,6 +447,54 @@ void main() {
     expect(stateOf(container).active, isNull);
   });
 
+  group('when the server does not say whose session it is', () {
+    const lookup = '/users/current.json';
+
+    /// The account of a session opened after a restart, and the one kept.
+    Future<(int?, int?)> reopened(String id) async {
+      final container = start();
+      await (await managerOf(container)).activate(id);
+      final kept = await ConnectionMetaCache(documents).load(id);
+      return (
+        stateOf(container).active?.currentUser?.id,
+        kept?.currentUser?.id,
+      );
+    }
+
+    test('it is still the account of these credentials', () async {
+      final id = await connect(start(), 'a.example.org');
+      instance('a.example.org').failing.add(lookup);
+
+      expect(await reopened(id), (5, 5));
+    });
+
+    test('unless the server refuses the credentials', () async {
+      final id = await connect(start(), 'a.example.org');
+      instance('a.example.org')
+        ..failing.add(lookup)
+        ..failingStatus = 401;
+
+      expect(await reopened(id), (null, null));
+    });
+
+    test('it is never the account of the credentials before', () async {
+      final container = start();
+      final id = await connect(container, 'a.example.org');
+      final server = instance('a.example.org')..accounts['new'] = 6;
+      final manager = await managerOf(container);
+      // The key is good, but the account cannot be read once it is stored.
+      secrets.onWrite = (key) {
+        if (key.contains(id)) {
+          server.failing.add(lookup);
+        }
+      };
+      await manager.reauthenticateApiKey(id, 'new');
+
+      expect(stateOf(container).active?.connection.id, id);
+      expect(stateOf(container).active?.currentUser, isNull);
+    });
+  });
+
   group('signing in as another account', () {
     Future<int?> cachedAccount(String id) async =>
         (await ConnectionMetaCache(documents).load(id))?.currentUser?.id;
