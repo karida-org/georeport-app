@@ -4,6 +4,38 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../widgets/error_text.dart';
 
+/// Explains an entry that was not sent, and lets the user change it, or delete
+/// it when there is no form to change it in.
+class NotSentNotice extends StatelessWidget {
+  const NotSentNotice({
+    required this.canRepeat,
+    required this.canChange,
+    required this.onDropped,
+    super.key,
+  });
+
+  final bool canRepeat;
+  final bool canChange;
+  final VoidCallback? onDropped;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(canRepeat ? l10n.timeNotSent : l10n.timeNotSentChanged),
+        TextButton(
+          onPressed: onDropped,
+          child: Text(
+            canChange ? l10n.timeNotSentChange : l10n.timeNotSentDelete,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Explains an entry the server has not confirmed, and lets the user say
 /// whether it is there after all.
 class UnansweredNotice extends StatelessWidget {

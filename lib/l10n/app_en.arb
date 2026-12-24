@@ -291,6 +291,22 @@
     }
   },
   "timeUnansweredRowHint": "The server has not confirmed this time. Tap to finish.",
+  "timeNotSent": "This entry could not be sent, so it is not logged yet. You can send it again.",
+  "timeNotSentChanged": "This entry could not be sent, so it is not logged yet. It cannot be sent again as it is.",
+  "timeNotSentChange": "Change it",
+  "timeNotSentDelete": "Delete it",
+  "timeNotSentRow": "#{id}: {hours} h, not sent",
+  "@timeNotSentRow": {
+    "placeholders": {
+      "id": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "String"
+      }
+    }
+  },
+  "timeNotSentRowHint": "This time could not be sent. Tap to finish.",
   "timeSendAgainButton": "Send again",
   "timeServerNotReady": "The server cannot log time at the moment. Try again later.",
   "timeHoursLabel": "Hours",

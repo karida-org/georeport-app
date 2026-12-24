@@ -337,13 +337,23 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     final canRepeat = logger.canRepeat(session, entry);
     return [
       const SizedBox(height: 16),
-      UnansweredNotice(
-        canRepeat: canRepeat,
-        movedFrom: logger.movedFrom(session, entry),
-        onResolved: _submitting
-            ? null
-            : (isThere) => _resolve(entry, isThere: isThere, hasForm: hasForm),
-      ),
+      if (entry.notSent)
+        NotSentNotice(
+          canRepeat: canRepeat,
+          canChange: hasForm,
+          onDropped: _submitting
+              ? null
+              : () => _resolve(entry, isThere: false, hasForm: hasForm),
+        )
+      else
+        UnansweredNotice(
+          canRepeat: canRepeat,
+          movedFrom: logger.movedFrom(session, entry),
+          onResolved: _submitting
+              ? null
+              : (isThere) =>
+                    _resolve(entry, isThere: isThere, hasForm: hasForm),
+        ),
       ..._sending(
         l10n.timeSendAgainButton,
         canRepeat ? () => _sendAgain(entry) : null,

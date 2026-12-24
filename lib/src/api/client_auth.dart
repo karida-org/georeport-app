@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../auth/token_manager.dart';
+import 'never_sent.dart';
 
 /// How a [GttSyncClient] authenticates: Redmine API key or OAuth bearer
 /// tokens. Both ride the same `accept_api_auth` server surface.
@@ -53,6 +54,7 @@ class _BearerInterceptor extends Interceptor {
     try {
       token = await _manager.accessToken();
     } on Exception catch (error) {
+      markHeldBack(options);
       return handler.reject(_notRenewed(options, error));
     }
     options.headers['Authorization'] = 'Bearer $token';

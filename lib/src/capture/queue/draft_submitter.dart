@@ -1,9 +1,8 @@
-import 'dart:io';
-
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../api/issue_submit_api.dart';
+import '../../api/never_sent.dart';
 import '../image_shrink.dart';
 import 'draft_store.dart';
 import 'queued_draft.dart';
@@ -42,17 +41,6 @@ class SubmitDiscarded extends SubmitResult {
 /// the request was sent. Kept small so an identical subject submitted
 /// legitimately minutes earlier is not mistaken for this entry.
 const _dedupSkew = Duration(minutes: 2);
-
-/// Whether [error] proves that the request never left the device.
-///
-/// The type alone does not: dio also reports `connectionError` when the
-/// server closes the connection before answering, and by then the request
-/// has been sent and may well have been carried out. Only a failure to open
-/// the socket is proof.
-bool neverReachedServer(DioException error) =>
-    error.type == DioExceptionType.connectionTimeout ||
-    (error.type == DioExceptionType.connectionError &&
-        error.error is SocketException);
 
 /// Drives one queued draft toward a created issue. Stateless itself: every
 /// transition is persisted through the store before the next side effect,
