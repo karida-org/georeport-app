@@ -21,8 +21,8 @@ final unansweredTimeEntriesProvider = FutureProvider<List<UnansweredTimeEntry>>(
       (await ref.watch(unansweredTimeEntryStoreProvider.future)).list(),
 );
 
-/// The time entries still waiting for an answer, at most one per issue: one
-/// JSON file, written atomically (sidecar + rename) like the timers.
+/// The time entries still waiting for an answer, at most one per issue and
+/// account: one JSON file, written atomically (sidecar + rename) like the timers.
 class UnansweredTimeEntryStore {
   UnansweredTimeEntryStore(this._file);
 
@@ -31,16 +31,22 @@ class UnansweredTimeEntryStore {
 
   Future<List<UnansweredTimeEntry>> list() => _changes.run(_load);
 
-  Future<UnansweredTimeEntry?> find(String connectionId, int issueId) async =>
-      (await list())
-          .where((e) => e.connectionId == connectionId && e.issueId == issueId)
-          .firstOrNull;
+  Future<UnansweredTimeEntry?> find(
+    String connectionId,
+    int issueId, {
+    int? accountId,
+  }) async => (await list())
+      .where(
+        (e) => e.issueId == issueId && e.belongsTo(connectionId, accountId),
+      )
+      .firstOrNull;
 
   Future<void> put(UnansweredTimeEntry entry) => _changes.run(
     () async => _save([
       for (final other in await _load())
         if (other.connectionId != entry.connectionId ||
-            other.issueId != entry.issueId)
+            other.issueId != entry.issueId ||
+            other.accountId != entry.accountId)
           other,
       entry,
     ]),

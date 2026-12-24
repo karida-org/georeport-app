@@ -63,6 +63,9 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
   UnansweredTimeEntry? _unanswered;
   bool _looking = true;
 
+  ActiveConnection? get _session =>
+      ref.read(connectionManagerProvider).value?.active;
+
   bool get _locked => _submitting || _unanswered != null;
 
   @override
@@ -73,11 +76,9 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
         .timerFor(ref.read(activeConnectionIdProvider), widget.issueId);
     final now = DateTime.now().toUtc();
     final elapsed = timer?.elapsed(now) ?? Duration.zero;
-    // Prefill from the timer, rounded up to the minute so a just-started
-    // timer never logs zero.
     final hours = elapsed == Duration.zero
         ? ''
-        : ((elapsed.inSeconds / 60).ceil() / 60).toStringAsFixed(2);
+        : _hoursOf(elapsed).toStringAsFixed(2);
     _hours = TextEditingController(text: hours);
     _spentOn = (timer?.startedAt ?? now).toLocal();
     unawaited(_findUnanswered());
@@ -90,7 +91,11 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
       final store = await ref.read(unansweredTimeEntryStoreProvider.future);
       found = connectionId == null
           ? null
-          : await store.find(connectionId, widget.issueId);
+          : await store.find(
+              connectionId,
+              widget.issueId,
+              accountId: _session?.currentUser?.id,
+            );
       // Unreadable storage must not keep anyone from logging time.
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
@@ -124,6 +129,24 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
         DateTime.tryParse(payload['spent_on'] as String? ?? '') ?? _spentOn;
   }
 
+  /// Opens the form again after an entry that is not on the server. Logging it
+  /// closes the timer, so time tracked since the first attempt has to be in.
+  void _unlock(UnansweredTimeEntry entry) {
+    _unanswered = null;
+    final total = ref
+        .read(timersProvider.notifier)
+        .timerFor(entry.connectionId, entry.issueId)
+        ?.elapsed(ref.read(clockProvider)());
+    final since = (total ?? Duration.zero) - (entry.timed ?? Duration.zero);
+    if (since >= const Duration(minutes: 1)) {
+      final hours = (entry.payload['hours'] as num?)?.toDouble() ?? 0;
+      _hours.text = (hours + _hoursOf(since)).toStringAsFixed(2);
+    }
+  }
+
+  /// Rounded up to the minute, so a just-started timer never logs zero.
+  static double _hoursOf(Duration time) => (time.inSeconds / 60).ceil() / 60;
+
   /// The user looked on the server, and the entry [isThere] or not.
   Future<void> _resolve(
     UnansweredTimeEntry entry, {
@@ -143,7 +166,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
         return;
       }
       setState(() {
-        _unanswered = null;
+        _unlock(entry);
         _error = null;
       });
     } on Exception catch (error) {
@@ -160,6 +183,15 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     super.dispose();
   }
 
+  Future<void> _sendAgain(UnansweredTimeEntry entry) async {
+    final session = _session;
+    await _finish(
+      () async => session == null
+          ? throw StateError('Not connected')
+          : ref.read(timeEntryLoggerProvider).repeat(session, entry),
+    );
+  }
+
   Future<void> _submit(TimeEntrySection section) async {
     final l10n = AppLocalizations.of(context);
     final hours = double.tryParse(_hours.text.trim().replaceAll(',', '.'));
@@ -170,27 +202,23 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     final logger = ref.read(timeEntryLoggerProvider);
     // The entry and the timer it closes belong to this connection, also when
     // the user has switched by the time the answer comes.
-    final session = ref.read(connectionManagerProvider).value?.active;
+    final session = _session;
     final activityId = _activityIn(section);
-    final unanswered = _unanswered;
     await _finish(() async {
       if (session == null) {
         throw StateError('Not connected');
       }
-      return unanswered != null
-          ? logger.repeat(session, unanswered)
-          : logger.log(
-              session,
-              issueId: widget.issueId,
-              projectId: widget.projectId,
-              payload: {
-                'hours': hours,
-                'activity_id': ?activityId,
-                'spent_on': _spentOn.toIso8601String().split('T').first,
-                if (_comment.text.trim().isNotEmpty)
-                  'comments': _comment.text.trim(),
-              },
-            );
+      return logger.log(
+        session,
+        issueId: widget.issueId,
+        projectId: widget.projectId,
+        payload: {
+          'hours': hours,
+          'activity_id': ?activityId,
+          'spent_on': _spentOn.toIso8601String().split('T').first,
+          if (_comment.text.trim().isNotEmpty) 'comments': _comment.text.trim(),
+        },
+      );
     });
   }
 
@@ -239,8 +267,8 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
         setState(() {
           // The server refused it, so the user can correct it. With any other
           // error an unconfirmed entry stays one.
-          if (error is DioException) {
-            _unanswered = null;
+          if (_unanswered case final entry? when error is DioException) {
+            _unlock(entry);
           }
           _error = l10n.timeLogFailed(errorText(l10n, error));
         });
@@ -265,7 +293,15 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
             child: CircularProgressIndicator(),
           ),
         ),
-        error: (error, _) => Text(l10n.timeLogFailed('$error')),
+        // An unconfirmed entry can be settled without the project's data.
+        error: (error, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l10n.timeLogFailed('$error')),
+            if (_unanswered case final entry?) ..._settling(l10n, entry),
+          ],
+        ),
         data: (data) => _looking
             ? const Center(child: CircularProgressIndicator())
             : _form(l10n, data.timeEntry),
@@ -273,16 +309,50 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     );
   }
 
+  /// What can be done about [entry], under the form or in its place.
+  List<Widget> _settling(AppLocalizations l10n, UnansweredTimeEntry entry) {
+    final canRepeat = ref
+        .read(timeEntryLoggerProvider)
+        .canRepeat(ref.watch(connectionManagerProvider).value?.active, entry);
+    return [
+      const SizedBox(height: 16),
+      UnansweredNotice(
+        canRepeat: canRepeat,
+        onResolved: _submitting
+            ? null
+            : (isThere) => _resolve(entry, isThere: isThere),
+      ),
+      ..._sending(
+        l10n.timeSendAgainButton,
+        canRepeat ? () => _sendAgain(entry) : null,
+      ),
+    ];
+  }
+
+  /// The error, if any, and the button that sends.
+  List<Widget> _sending(String label, VoidCallback? onPressed) => [
+    if (_error != null) ...[
+      const SizedBox(height: 12),
+      Text(
+        _error!,
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+    ],
+    const SizedBox(height: 20),
+    FilledButton(
+      onPressed: _submitting ? null : onPressed,
+      child: _submitting
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Text(label),
+    ),
+  ];
+
   Widget _form(AppLocalizations l10n, TimeEntrySection section) {
     final unanswered = _unanswered;
-    final canSend =
-        unanswered == null ||
-        ref
-            .read(timeEntryLoggerProvider)
-            .canRepeat(
-              ref.watch(connectionManagerProvider).value?.active,
-              unanswered,
-            );
     // A locked form shows what was sent, even if that is no longer offered.
     final activityId = unanswered == null ? _activityIn(section) : _activityId;
     return Column(
@@ -365,37 +435,10 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
             border: const OutlineInputBorder(),
           ),
         ),
-        if (unanswered != null) ...[
-          const SizedBox(height: 16),
-          UnansweredNotice(
-            canRepeat: canSend,
-            onResolved: _submitting
-                ? null
-                : (isThere) => _resolve(unanswered, isThere: isThere),
-          ),
-        ],
-        if (_error != null) ...[
-          const SizedBox(height: 12),
-          Text(
-            _error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        ],
-        const SizedBox(height: 20),
-        FilledButton(
-          onPressed: _submitting || !canSend ? null : () => _submit(section),
-          child: _submitting
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text(
-                  unanswered == null
-                      ? l10n.timeLogButton
-                      : l10n.timeSendAgainButton,
-                ),
-        ),
+        if (unanswered != null)
+          ..._settling(l10n, unanswered)
+        else
+          ..._sending(l10n.timeLogButton, () => _submit(section)),
       ],
     );
   }

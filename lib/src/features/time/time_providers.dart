@@ -32,15 +32,16 @@ final activeTimersProvider = Provider.autoDispose<List<IssueTimer>>((ref) {
   ];
 });
 
-/// Time of the active connection that the server has not confirmed.
+/// Time of the account on the active connection that the server has not confirmed.
 final activeUnansweredProvider =
     Provider.autoDispose<List<UnansweredTimeEntry>>((ref) {
-      final connectionId = ref.watch(activeConnectionIdProvider);
+      final session = ref.watch(connectionManagerProvider).value?.active;
       return [
         for (final entry
             in ref.watch(unansweredTimeEntriesProvider).value ??
                 const <UnansweredTimeEntry>[])
-          if (entry.connectionId == connectionId) entry,
+          if (entry.belongsTo(session?.connection.id, session?.currentUser?.id))
+            entry,
       ];
     });
 

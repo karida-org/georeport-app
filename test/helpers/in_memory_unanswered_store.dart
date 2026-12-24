@@ -15,7 +15,10 @@ class InMemoryUnansweredStore extends UnansweredTimeEntryStore {
   @override
   Future<void> put(UnansweredTimeEntry entry) async => entries
     ..removeWhere(
-      (e) => e.connectionId == entry.connectionId && e.issueId == entry.issueId,
+      (e) =>
+          e.connectionId == entry.connectionId &&
+          e.issueId == entry.issueId &&
+          e.accountId == entry.accountId,
     )
     ..add(entry);
 
