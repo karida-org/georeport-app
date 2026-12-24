@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:maplibre/maplibre.dart';
 
+import '../brand/georeport_colors.dart';
 import 'bundle_sources.dart';
 import 'issue_style.dart';
 
@@ -59,26 +60,52 @@ Future<void> addIssueLayers(
   StyleController style, {
   Map<int, String>? statusColors,
 }) async {
-  final statusColor = statusColorExpression(statusColors ?? const {});
+  await _addIssueLayers(style, statusColorExpression(statusColors ?? const {}));
+}
+
+/// Adds the same layers for a map that shows a single report: everything in
+/// coral, with a soft halo around a point.
+Future<void> addReportLayers(StyleController style) async {
+  final coral = hexColor(GeoreportColors.lightReportFill);
+  for (final (id, radius, opacity) in [
+    ('report-halo-outer', 40.0, 0.16),
+    ('report-halo-inner', 27.0, 0.26),
+  ]) {
+    await style.addLayer(
+      CircleStyleLayer(
+        id: id,
+        sourceId: issuePointsSource,
+        paint: {
+          'circle-radius': radius,
+          'circle-color': coral,
+          'circle-opacity': opacity,
+        },
+      ),
+    );
+  }
+  await _addIssueLayers(style, coral);
+}
+
+Future<void> _addIssueLayers(StyleController style, Object color) async {
   await style.addLayer(
     FillStyleLayer(
       id: 'issues-polygons-fill',
       sourceId: issuePolygonsSource,
-      paint: {'fill-color': statusColor, 'fill-opacity': 0.25},
+      paint: {'fill-color': color, 'fill-opacity': 0.25},
     ),
   );
   await style.addLayer(
     LineStyleLayer(
       id: 'issues-polygons-outline',
       sourceId: issuePolygonsSource,
-      paint: {'line-color': statusColor, 'line-width': 2.0},
+      paint: {'line-color': color, 'line-width': 2.0},
     ),
   );
   await style.addLayer(
     LineStyleLayer(
       id: 'issues-lines-line',
       sourceId: issueLinesSource,
-      paint: {'line-color': statusColor, 'line-width': 4.0},
+      paint: {'line-color': color, 'line-width': 4.0},
     ),
   );
   await style.addLayer(
@@ -87,7 +114,7 @@ Future<void> addIssueLayers(
       sourceId: issuePointsSource,
       paint: {
         'circle-radius': 11.0,
-        'circle-color': statusColor,
+        'circle-color': color,
         'circle-stroke-color': '#FFFFFF',
         'circle-stroke-width': 2.0,
       },

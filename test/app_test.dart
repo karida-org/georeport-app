@@ -25,7 +25,7 @@ void main() {
     await tester.pumpWidget(_app(const Locale('en')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Georeport'), findsOneWidget);
+    expect(find.bySemanticsLabel('Georeport'), findsOneWidget);
     expect(
       find.text('Capture and work on GTT-Redmine issues in the field.'),
       findsOneWidget,
@@ -37,7 +37,7 @@ void main() {
     await tester.pumpWidget(_app(const Locale('ja')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Georeport'), findsOneWidget);
+    expect(find.bySemanticsLabel('Georeport'), findsOneWidget);
     expect(find.text('GTT-Redmine のチケットを現場から登録・処理できるアプリです。'), findsOneWidget);
     expect(find.text('次へ'), findsOneWidget);
   });

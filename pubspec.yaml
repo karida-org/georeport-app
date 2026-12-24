@@ -73,18 +73,21 @@ flutter:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "brand/icons/app-icon-ios-1024.png"
-  adaptive_icon_background: "#264F36"
+  image_path_android: "brand/icons/android-legacy-1024.png"
+  image_path_ios: "brand/icons/app-icon-ios-1024.png"
+  image_path_ios_tinted_grayscale: "brand/icons/app-icon-ios-tinted-1024.png"
+  adaptive_icon_background: "brand/icons/adaptive-background-1024.png"
   adaptive_icon_foreground: "brand/icons/adaptive-foreground-1024.png"
+  # The drawing already fills the whole adaptive canvas.
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: "brand/icons/adaptive-monochrome-1024.png"
   remove_alpha_ios: true
 
+# The spot alone on dark green, in both themes. StartScreen takes over from
+# here and lets the contours grow from it.
 flutter_native_splash:
-  color: "#F4F7F4"
-  image: "brand/icons/splash-logo-light.png"
-  color_dark: "#101613"
-  image_dark: "brand/icons/splash-logo-dark.png"
+  color: "#0F3D38"
+  image: "brand/icons/splash-spot.png"
   android_12:
-    color: "#F4F7F4"
-    image: "brand/icons/splash-logo-light.png"
-    color_dark: "#101613"
-    image_dark: "brand/icons/splash-logo-dark.png"
+    color: "#0F3D38"
+    image: "brand/icons/splash-spot-android12.png"

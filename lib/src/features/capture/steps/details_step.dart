@@ -50,7 +50,6 @@ class CaptureDetailsStep extends StatelessWidget {
           enabled: enabled,
           decoration: InputDecoration(
             labelText: '${l10n.captureSubjectLabel} *',
-            border: const OutlineInputBorder(),
           ),
         ),
         const SizedBox(height: 16),
@@ -58,10 +57,7 @@ class CaptureDetailsStep extends StatelessWidget {
           controller: descriptionController,
           enabled: enabled,
           maxLines: 3,
-          decoration: InputDecoration(
-            labelText: l10n.captureDescriptionLabel,
-            border: const OutlineInputBorder(),
-          ),
+          decoration: InputDecoration(labelText: l10n.captureDescriptionLabel),
         ),
         for (final field in required) ...[
           const SizedBox(height: 16),
