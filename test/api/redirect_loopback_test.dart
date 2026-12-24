@@ -5,8 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/src/api/client_auth.dart';
 import 'package:georeport/src/api/gtt_sync_client.dart';
-import 'package:georeport/src/auth/oauth_flow.dart';
 import 'package:georeport/src/auth/oauth_tokens.dart';
+import 'package:georeport/src/auth/token_endpoint.dart';
 import 'package:georeport/src/auth/token_manager.dart';
 
 /// Redirects over real sockets. The HTTP client underneath follows them by

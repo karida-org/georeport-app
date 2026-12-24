@@ -9,6 +9,7 @@ import '../api/models/capabilities.dart';
 import '../auth/oauth_config.dart';
 import '../auth/oauth_flow.dart';
 import '../auth/oauth_tokens.dart';
+import '../auth/token_endpoint.dart';
 import '../auth/token_revocation.dart';
 import '../storage/documents.dart';
 import '../storage/serial_queue.dart';

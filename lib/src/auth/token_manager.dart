@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 
-import 'oauth_flow.dart';
 import 'oauth_tokens.dart';
+import 'token_endpoint.dart';
 
 /// The refresh operation, injectable for tests. The default implementation
 /// posts a refresh_token grant to the token endpoint.
