@@ -23,6 +23,7 @@ class BundleProject {
     required this.identifier,
     required this.name,
     required this.hasBoundary,
+    this.canAddIssues,
   });
 
   factory BundleProject.fromJson(Map<String, dynamic> json) {
@@ -31,6 +32,10 @@ class BundleProject {
       identifier: json['identifier'] as String? ?? '',
       name: json['name'] as String? ?? '',
       hasBoundary: json['has_boundary'] == true || json['boundary'] != null,
+      canAddIssues: switch (json['can_add_issues']) {
+        final bool can => can,
+        _ => null,
+      },
     );
   }
 
@@ -39,6 +44,10 @@ class BundleProject {
   final String name;
   final bool hasBoundary;
 
+  /// Whether the user has the permission to add issues here; null on servers
+  /// that do not say.
+  final bool? canAddIssues;
+
   /// The compact shape the offline cache stores; [fromJson] reads it back
   /// (`has_boundary` is written as the derived boolean).
   Map<String, dynamic> toCacheJson() => {
@@ -46,6 +55,7 @@ class BundleProject {
     'identifier': identifier,
     'name': name,
     'has_boundary': hasBoundary,
+    'can_add_issues': ?canAddIssues,
   };
 }
 
@@ -53,7 +63,12 @@ class BundleProject {
 /// (`GET /gtt_sync/bundle`, with a `projects` list) and the single-project
 /// form (`GET /gtt_sync/projects/:id/bundle`, with one `project` object).
 class Bundle {
-  const Bundle({required this.issues, required this.projects, this.user});
+  const Bundle({
+    required this.issues,
+    required this.projects,
+    this.projectsWithoutIssues = const [],
+    this.user,
+  });
 
   factory Bundle.fromJson(Map<String, dynamic> json) {
     final issuesJson = json['issues'] as Map<String, dynamic>? ?? const {};
@@ -79,12 +94,23 @@ class Bundle {
     return Bundle(
       issues: issues,
       projects: projects,
+      projectsWithoutIssues: [
+        for (final project
+            in json['projects_without_issues'] as List<dynamic>? ?? const [])
+          BundleProject.fromJson(project as Map<String, dynamic>),
+      ],
       user: AnsweredUser.tryParse(json['user']),
     );
   }
 
   final List<BundleIssue> issues;
+
+  /// The projects of the issues.
   final List<BundleProject> projects;
+
+  /// The other projects the user may use; empty on servers that do not name
+  /// them.
+  final List<BundleProject> projectsWithoutIssues;
 
   /// Whose view this is; null on servers that do not say.
   final AnsweredUser? user;

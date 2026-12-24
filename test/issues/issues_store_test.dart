@@ -10,6 +10,8 @@ import 'package:georeport/src/api/gtt_sync_client.dart';
 import 'package:georeport/src/api/models/answered_user.dart';
 import 'package:georeport/src/connections/active_client.dart';
 import 'package:georeport/src/features/issues/issues_store.dart';
+import 'package:georeport/src/issues/issues_cache.dart';
+import 'package:georeport/src/issues/issues_state.dart';
 import 'package:georeport/src/net/connectivity.dart';
 
 /// Keeping the list right where the change feed alone is not enough.
@@ -18,7 +20,7 @@ void main() {
   late _Feed feed;
   late ProviderContainer container;
 
-  ProviderContainer open({int? account = 5}) {
+  ProviderContainer open({int? account = 5, IssuesCache? cache}) {
     final container = ProviderContainer(
       retry: (_, _) => null,
       overrides: [
@@ -31,7 +33,7 @@ void main() {
         ),
         activeConnectionIdProvider.overrideWithValue('a'),
         signedInUserIdProvider.overrideWithValue(account),
-        issuesCacheProvider.overrideWith((ref) async => null),
+        issuesCacheProvider.overrideWith((ref) async => cache),
         isOnlineProvider.overrideWithValue(true),
       ],
     );
@@ -198,6 +200,86 @@ void main() {
     );
   });
 
+  group('projects without issues', () {
+    test('are kept apart and offered for a new issue', () async {
+      feed.emptyProjects = {8: true, 9: false};
+      container = open();
+      final state = await container.read(issuesProvider.future);
+
+      expect(state.projects.map((p) => p.id), [7]);
+      expect(state.projectsForNewIssue().map((p) => p.id), [7, 8]);
+    });
+
+    test('need no full load when they get their first issue', () async {
+      feed.emptyProjects = {8: true};
+      container = open();
+      await container.read(issuesProvider.future);
+      final before = feed.bundles;
+
+      feed
+        ..issues = {1: 7, 2: 7, 3: 8}
+        ..knownIds = [1, 2, 3]
+        ..changed = [3];
+      await refresh();
+
+      expect(held(), {1, 2, 3});
+      expect(feed.bundles, before);
+    });
+  });
+
+  group('a list from the device', () {
+    late Directory directory;
+    late IssuesCache cache;
+
+    setUp(() {
+      directory = Directory.systemTemp.createTempSync('issues-store');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      cache = IssuesCache(File('${directory.path}/issues.json'));
+    });
+
+    Future<int> bundlesAfterRefresh(DateTime? loadedAt) async {
+      await cache.save(
+        IssuesState(
+          byId: const {},
+          projects: const [],
+          cursor: 'saved',
+          loadedAt: loadedAt,
+        ),
+        syncedAt: DateTime.now(),
+      );
+      feed
+        ..knownIds = []
+        ..emptyProjects = {8: true};
+      container = open(cache: cache);
+      await container.read(issuesProvider.future);
+      final before = feed.bundles;
+      await refresh();
+      return feed.bundles - before;
+    }
+
+    test('of an earlier version gets the projects it lacks', () async {
+      expect(await bundlesAfterRefresh(null), isPositive);
+      expect(
+        container
+            .read(issuesProvider)
+            .requireValue
+            .projectsForNewIssue()
+            .map((p) => p.id),
+        [7, 8],
+      );
+    });
+
+    test('is loaded again after a day', () async {
+      final yesterday = DateTime.now().subtract(const Duration(hours: 25));
+      expect(await bundlesAfterRefresh(yesterday), isPositive);
+    });
+
+    test('is only brought up to date within a day', () async {
+      final today = DateTime.now().subtract(const Duration(hours: 2));
+      expect(await bundlesAfterRefresh(today), 0);
+    });
+  });
+
   test('a full load that fails does not hold up the feed', () async {
     feed
       ..issues = {1: 7, 2: 7, 3: 8}
@@ -242,6 +324,9 @@ class _Feed implements HttpClientAdapter {
   /// Project id by issue id.
   Map<int, int> issues = {1: 7, 2: 7};
   List<int> projects = [7];
+
+  /// Whether issues can be added, by project id; null on an older server.
+  Map<int, bool>? emptyProjects;
   List<int> knownIds = [1, 2];
   List<int> changed = [];
   bool signedIn = true;
@@ -287,6 +372,16 @@ class _Feed implements HttpClientAdapter {
             for (final id in projects)
               {'id': id, 'identifier': 'p$id', 'name': 'Project $id'},
           ],
+          if (emptyProjects case final Map<int, bool> empty)
+            'projects_without_issues': [
+              for (final MapEntry(key: id, value: canAdd) in empty.entries)
+                {
+                  'id': id,
+                  'identifier': 'p$id',
+                  'name': 'Project $id',
+                  'can_add_issues': canAdd,
+                },
+            ],
         });
       case '/gtt_sync/changes':
         cursors.add(options.uri.queryParameters['since']!);

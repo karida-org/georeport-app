@@ -23,7 +23,7 @@ class CachedIssues {
 /// plus its cursor, and catching up is one feed request from that cursor.
 ///
 /// Issues persist as the server's own JSON (summary payload + GeoJSON
-/// geometry), re-parsed on load; only the four-field project shape is
+/// geometry), re-parsed on load; only the small project shape is
 /// hand-written. Writes are atomic (sidecar + rename), like the outbox.
 class IssuesCache {
   IssuesCache(this._file);
@@ -57,10 +57,9 @@ class IssuesCache {
       }
       final state = IssuesState(
         byId: issues,
-        projects: [
-          for (final project in json['projects'] as List<dynamic>? ?? const [])
-            BundleProject.fromJson(project as Map<String, dynamic>),
-        ],
+        projects: _projects(json['projects']),
+        projectsWithoutIssues: _projects(json['projects_without_issues']),
+        loadedAt: DateTime.tryParse(json['loaded_at'] as String? ?? ''),
         cursor: json['cursor'] as String? ?? '',
       );
       if (state.cursor.isEmpty) {
@@ -80,12 +79,22 @@ class IssuesCache {
     }
   }
 
+  static List<BundleProject> _projects(Object? json) => [
+    for (final project in json as List<dynamic>? ?? const [])
+      BundleProject.fromJson(project as Map<String, dynamic>),
+  ];
+
   Future<void> save(IssuesState state, {required DateTime syncedAt}) async {
     final json = <String, dynamic>{
       'version': _version,
       'cursor': state.cursor,
       'synced_at': syncedAt.toUtc().toIso8601String(),
+      'loaded_at': ?state.loadedAt?.toUtc().toIso8601String(),
       'projects': [for (final project in state.projects) project.toCacheJson()],
+      'projects_without_issues': [
+        for (final project in state.projectsWithoutIssues)
+          project.toCacheJson(),
+      ],
       'issues': [
         for (final issue in state.byId.values)
           {
