@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -235,6 +236,35 @@ void main() {
       await refuses(scriptedSession('b', [], features: _keyed).connection);
     });
 
+    test('on another server the connection moved to', () async {
+      ActiveConnection movedTo(String baseUrl) => scriptedSession(
+        'a',
+        [],
+        features: _keyed,
+        currentUser: session.currentUser,
+        baseUrl: baseUrl,
+      ).connection;
+      final entry = (await stored())!;
+      final logger = container.read(timeEntryLoggerProvider);
+
+      await refuses(movedTo('https://b.example.org'));
+      expect(
+        logger.movedFrom(movedTo('https://b.example.org'), entry),
+        'https://a.example.org',
+      );
+      // The same server, whichever way it is reached.
+      expect(logger.canRepeat(movedTo('http://a.example.org'), entry), isTrue);
+      expect(logger.movedFrom(session, entry), isNull);
+    });
+
+    test('when an older version did not keep the server', () async {
+      final file = File('${documents.path}/unanswered-time-entries.json');
+      final [json] = jsonDecode(file.readAsStringSync()) as List;
+      (json as Map).remove('server');
+      file.writeAsStringSync(jsonEncode([json]));
+      await refuses(session);
+    });
+
     test('when nobody can tell the account any more', () async {
       await refuses(scriptedSession('a', [], features: _keyed).connection);
     });
@@ -336,6 +366,63 @@ void main() {
       final timer = container.read(timersProvider).value!.single;
       expect(timer.isRunning, isTrue);
       expect(timer.elapsed(now), const Duration(hours: 4));
+    });
+
+    group('that replaced the logged one is left alone', () {
+      late UnansweredTimeEntry entry;
+      late ActiveConnection session;
+
+      Future<void> replace() async {
+        await startTimer();
+        now = now.add(const Duration(hours: 1));
+        session = scriptedSession('a', [
+          _lost(),
+          _repeated,
+        ], features: _keyed).connection;
+        entry = await unanswered(session);
+        final timers = container.read(timersProvider.notifier);
+        await timers.stop('a', 1);
+        await startTimer();
+        now = now.add(const Duration(hours: 2));
+        await timers.pause('a', 1);
+        // Both are told apart after a restart as well.
+        container = start();
+        await container.read(timersProvider.future);
+      }
+
+      Duration tracked() =>
+          container.read(timersProvider).value!.single.elapsed(now);
+
+      test('by a repeat', () async {
+        await replace();
+        await repeat(session);
+        expect(tracked(), const Duration(hours: 2));
+      });
+
+      test('when the user finds the entry', () async {
+        await replace();
+        await container.read(timeEntryLoggerProvider).confirm(entry);
+        expect(tracked(), const Duration(hours: 2));
+      });
+    });
+
+    test('of an older version closes with its entry', () async {
+      File('${documents.path}/timers.json').writeAsStringSync(
+        jsonEncode([
+          {
+            'connection_id': 'a',
+            'issue_id': 1,
+            'project_id': 4,
+            'subject': 'Fence',
+            'started_at': '2026-12-24T08:00:00Z',
+            'accumulated_s': 3600,
+          },
+        ]),
+      );
+      await container.read(timersProvider.future);
+      await log(scriptedSession('a', [_entry], features: _keyed).connection);
+
+      expect(container.read(timersProvider).value, isEmpty);
     });
 
     for (final (what, reply) in [

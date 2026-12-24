@@ -4,11 +4,14 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/base_url.dart';
+import '../api/transport.dart';
 import '../connections/active_connection.dart';
 import '../connections/connection_gate.dart';
 import 'timers_notifier.dart';
 import 'unanswered_time_entry.dart';
 import 'unanswered_time_entry_store.dart';
+import 'uuid.dart';
 
 final timeEntryLoggerProvider = Provider<TimeEntryLogger>(TimeEntryLogger.new);
 
@@ -62,13 +65,15 @@ class TimeEntryLogger {
     final now = _ref.read(clockProvider)();
     final timer = timers.timerFor(connectionId, issueId);
     final entry = UnansweredTimeEntry(
-      key: newIdempotencyKey(),
+      key: newUuid(),
       connectionId: connectionId,
       issueId: issueId,
       projectId: projectId,
       payload: payload,
       createdAt: now,
+      server: _serverOf(session),
       accountId: session.currentUser?.id,
+      timerId: timer?.id,
       timed: timer?.elapsed(now),
     );
     return _track(entry, () async {
@@ -105,9 +110,20 @@ class TimeEntryLogger {
       session.connection.id == entry.connectionId &&
       session.capabilities.supports(capability) &&
       entry.isRepeatable(
+        server: _serverOf(session),
         accountId: session.currentUser?.id,
         now: _ref.read(clockProvider)(),
       );
+
+  /// Where [entry] was sent, when the connection has moved away from there.
+  String? movedFrom(ActiveConnection? session, UnansweredTimeEntry entry) =>
+      session == null || entry.server == _serverOf(session)
+      ? null
+      : entry.server;
+
+  /// The same for http and https, since a server may move to the latter.
+  static String _serverOf(ActiveConnection session) =>
+      withHttps(withoutUserInfo(session.connection.baseUrl));
 
   /// Sends [entry] again, unchanged. Throws like [log].
   Future<TimeEntryOutcome> repeat(
@@ -212,6 +228,7 @@ class TimeEntryLogger {
               entry.connectionId,
               entry.issueId,
               timed,
+              timerId: entry.timerId,
               stretch: stretch,
             ),
       );

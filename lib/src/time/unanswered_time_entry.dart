@@ -1,5 +1,3 @@
-import 'dart:math';
-
 /// A time entry that was handed to the network and not answered yet.
 ///
 /// A request without an answer says nothing about whether the time was logged.
@@ -14,7 +12,9 @@ class UnansweredTimeEntry {
     required this.projectId,
     required this.payload,
     required this.createdAt,
+    this.server,
     this.accountId,
+    this.timerId,
     this.timed,
   });
 
@@ -26,7 +26,9 @@ class UnansweredTimeEntry {
         projectId: (json['project_id'] as num).toInt(),
         payload: json['payload'] as Map<String, dynamic>,
         createdAt: DateTime.parse(json['created_at'] as String),
+        server: json['server'] as String?,
         accountId: (json['account_id'] as num?)?.toInt(),
+        timerId: json['timer_id'] as String?,
         timed: switch (json['timed_s']) {
           final num seconds => Duration(seconds: seconds.toInt()),
           _ => null,
@@ -45,9 +47,18 @@ class UnansweredTimeEntry {
   final Map<String, dynamic> payload;
   final DateTime createdAt;
 
+  /// The address of the server it was sent to. A saved connection can move to
+  /// another one, where the key and the numbers mean something else. Null for
+  /// an entry of an older version.
+  final String? server;
+
   /// Who logged it, or null when the session could not tell: a key means
   /// nothing for another account.
   final int? accountId;
+
+  /// The timer that was logged. Null without one, and for a timer of an older
+  /// version.
+  final String? timerId;
 
   /// What the issue's timer showed when the entry was sent; null without one.
   final Duration? timed;
@@ -60,9 +71,15 @@ class UnansweredTimeEntry {
           accountId == null ||
           this.accountId == accountId);
 
-  /// Whether the server still recognizes the key, as far as the app can tell.
-  bool isRepeatable({required int? accountId, required DateTime now}) =>
-      now.difference(createdAt) < _keyLifetime && this.accountId == accountId;
+  /// Whether [server] still recognizes the key, as far as the app can tell.
+  bool isRepeatable({
+    required String server,
+    required int? accountId,
+    required DateTime now,
+  }) =>
+      now.difference(createdAt) < _keyLifetime &&
+      this.server == server &&
+      this.accountId == accountId;
 
   Map<String, dynamic> toJson() => {
     'key': key,
@@ -71,25 +88,9 @@ class UnansweredTimeEntry {
     'project_id': projectId,
     'payload': payload,
     'created_at': createdAt.toUtc().toIso8601String(),
+    'server': ?server,
     'account_id': ?accountId,
+    'timer_id': ?timerId,
     'timed_s': ?timed?.inSeconds,
   };
-}
-
-final _random = Random.secure();
-
-/// A random UUID (version 4).
-String newIdempotencyKey() {
-  final bytes = List.generate(16, (_) => _random.nextInt(256));
-  bytes[6] = bytes[6] & 0x0f | 0x40;
-  bytes[8] = bytes[8] & 0x3f | 0x80;
-  final hex = [for (final byte in bytes) byte.toRadixString(16).padLeft(2, '0')]
-      .join();
-  return [
-    hex.substring(0, 8),
-    hex.substring(8, 12),
-    hex.substring(12, 16),
-    hex.substring(16, 20),
-    hex.substring(20),
-  ].join('-');
 }

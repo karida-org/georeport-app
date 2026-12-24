@@ -43,6 +43,7 @@ class _FakeTimers extends TimersNotifier {
     String? connectionId,
     int issueId,
     Duration logged, {
+    required String? timerId,
     DateTime? stretch,
   }) async {}
 
@@ -75,10 +76,12 @@ void main() {
     bool keyed = true,
     bool schema = true,
     Duration tracked = Duration.zero,
+    String? baseUrl,
   }) async {
     final server = scriptedSession(
       'a',
       replies,
+      baseUrl: baseUrl,
       features: {TimeEntryLogger.capability: keyed},
     );
     await tester.pumpWidget(
@@ -301,6 +304,25 @@ void main() {
       tester.widget<FilledButton>(button(l10n.timeSendAgainButton)).onPressed,
       isNull,
     );
+  });
+
+  testWidgets('says where to look when the connection has moved', (
+    tester,
+  ) async {
+    final where = l10n.timeUnansweredServer('https://a.example.org');
+    await open(tester, [lost]);
+    await tester.enterText(hours(), '2');
+    await submit(tester, l10n.timeLogButton);
+    expect(find.text(where), findsNothing);
+    final moved = await open(tester, [], baseUrl: 'https://b.example.org');
+
+    expect(find.text(l10n.timeUnansweredCheck), findsOneWidget);
+    expect(find.text(where), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(button(l10n.timeSendAgainButton)).onPressed,
+      isNull,
+    );
+    expect(moved.requests, isEmpty);
   });
 
   testWidgets('an older server is used as before', (tester) async {

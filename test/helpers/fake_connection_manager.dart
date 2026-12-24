@@ -49,15 +49,17 @@ class _SessionAdapter extends ScriptedAdapter {
       : super.fetch(options, requestStream, cancelFuture);
 }
 
-/// A session on `https://<id>.example.org` whose server answers [replies].
+/// A session on [baseUrl], or `https://<id>.example.org`, whose server answers
+/// [replies].
 ({ActiveConnection connection, ScriptedAdapter adapter}) scriptedSession(
   String id,
   List<ScriptedReply> replies, {
+  String? baseUrl,
   Map<String, Object> features = const {},
   CurrentUser? currentUser,
 }) {
   final adapter = _SessionAdapter(replies);
-  final baseUrl = 'https://$id.example.org';
+  baseUrl ??= 'https://$id.example.org';
   return (
     adapter: adapter,
     connection: ActiveConnection(

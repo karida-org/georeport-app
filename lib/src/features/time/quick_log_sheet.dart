@@ -311,13 +311,14 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
 
   /// What can be done about [entry], under the form or in its place.
   List<Widget> _settling(AppLocalizations l10n, UnansweredTimeEntry entry) {
-    final canRepeat = ref
-        .read(timeEntryLoggerProvider)
-        .canRepeat(ref.watch(connectionManagerProvider).value?.active, entry);
+    final logger = ref.read(timeEntryLoggerProvider);
+    final session = ref.watch(connectionManagerProvider).value?.active;
+    final canRepeat = logger.canRepeat(session, entry);
     return [
       const SizedBox(height: 16),
       UnansweredNotice(
         canRepeat: canRepeat,
+        movedFrom: logger.movedFrom(session, entry),
         onResolved: _submitting
             ? null
             : (isThere) => _resolve(entry, isThere: isThere),
