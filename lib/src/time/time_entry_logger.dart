@@ -50,7 +50,10 @@ class TimeEntryLogger {
   /// server, where nobody can tell.
   ///
   /// It takes the place of [replaces], an entry the user did not find on the
-  /// server. That one is kept until then: the app can be closed before.
+  /// server. That one is kept until then: the app can be closed before. It
+  /// comes back when the server refuses the new one. An older server gets the
+  /// new one without a key, so it is never repeated, but it is stored:
+  /// otherwise the old one would be shown in its place.
   Future<TimeEntryOutcome> log(
     ActiveConnection session, {
     required int issueId,
@@ -60,11 +63,9 @@ class TimeEntryLogger {
   }) async {
     final connectionId = session.connection.id;
     final timers = _ref.read(timersProvider.notifier);
-    if (!session.capabilities.supports(capability)) {
+    final keyed = session.capabilities.supports(capability);
+    if (!keyed && replaces == null) {
       await session.client.createTimeEntry(issueId, payload);
-      if (replaces != null) {
-        await _bestEffort(() => _discard(replaces));
-      }
       await timers.stop(connectionId, issueId);
       return TimeEntryOutcome.logged;
     }
@@ -78,6 +79,7 @@ class TimeEntryLogger {
       payload: payload,
       createdAt: now,
       server: _serverOf(session),
+      keyed: keyed,
       accountId: session.currentUser?.id,
       timerId: timer?.id,
       timed: timer?.elapsed(now),
@@ -91,6 +93,7 @@ class TimeEntryLogger {
         session,
         entry,
         repeated: false,
+        replaces: replaces,
         stretch: timer?.runningSince,
       );
     });
@@ -151,17 +154,20 @@ class TimeEntryLogger {
 
   /// [entry] is not on the server. Its time stays on the timer, to be logged
   /// again.
-  Future<void> _discard(UnansweredTimeEntry entry) async {
+  Future<void> discard(UnansweredTimeEntry entry) async {
     await (await _store).remove(entry.key);
     _ref.invalidate(unansweredTimeEntriesProvider);
   }
 
+  /// [replaces] is stored again when the server refuses [entry].
+  ///
   /// [stretch] is when the timer was started that the user is logging now. It
   /// ends with this entry; a timer started since then is other work.
   Future<TimeEntryOutcome> _send(
     ActiveConnection session,
     UnansweredTimeEntry entry, {
     required bool repeated,
+    UnansweredTimeEntry? replaces,
     DateTime? stretch,
   }) async {
     try {
@@ -170,7 +176,9 @@ class TimeEntryLogger {
       return outcome;
     } on DioException catch (error) {
       if (_notLogged(error.response?.statusCode, repeated: repeated)) {
-        await _discard(entry);
+        await (replaces == null
+            ? discard(entry)
+            : (await _store).put(replaces, replaces: entry.key));
         rethrow;
       }
       await _pauseTimer(entry, stretch);
@@ -194,7 +202,7 @@ class TimeEntryLogger {
       await session.client.createTimeEntry(
         entry.issueId,
         entry.payload,
-        idempotencyKey: entry.key,
+        idempotencyKey: entry.keyed ? entry.key : null,
       );
       return TimeEntryOutcome.logged;
     } on DioException catch (error) {
@@ -251,13 +259,13 @@ class TimeEntryLogger {
     }
   }
 
-  /// A timer or an old entry that cannot be saved must not change what is said
-  /// about the entry itself.
+  /// A timer that cannot be saved must not change what is said about the
+  /// entry itself.
   static Future<void> _bestEffort(Future<void> Function() task) async {
     try {
       await task();
     } on Exception catch (error) {
-      debugPrint('Could not clean up after a time entry: $error');
+      debugPrint('Could not update the timer of a logged entry: $error');
     }
   }
 }

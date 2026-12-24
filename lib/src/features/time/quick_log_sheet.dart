@@ -157,12 +157,15 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
   /// Rounded up to the minute, so a just-started timer never logs zero.
   static double _hoursOf(Duration time) => (time.inSeconds / 60).ceil() / 60;
 
-  /// The user looked on the server, and the entry [isThere] or not.
+  /// The user looked on the server, and the entry [isThere] or not. When
+  /// the sheet [hasForm], one that is not there can be corrected. Without it
+  /// the entry just ends, and its time stays on the timer.
   Future<void> _resolve(
     UnansweredTimeEntry entry, {
     required bool isThere,
+    required bool hasForm,
   }) async {
-    if (!isThere) {
+    if (!isThere && hasForm) {
       setState(() {
         _unlock(entry);
         _error = null;
@@ -172,7 +175,8 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     final l10n = AppLocalizations.of(context);
     final container = ProviderScope.containerOf(context, listen: false);
     try {
-      await ref.read(timeEntryLoggerProvider).confirm(entry);
+      final logger = ref.read(timeEntryLoggerProvider);
+      await (isThere ? logger.confirm(entry) : logger.discard(entry));
       container.invalidate(myTimeSummaryProvider);
       if (mounted) {
         Navigator.pop(context);
@@ -308,7 +312,8 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(l10n.timeLogFailed('$error')),
-            if (_unanswered case final entry?) ..._settling(l10n, entry),
+            if (_unanswered case final entry?)
+              ..._settling(l10n, entry, hasForm: false),
           ],
         ),
         data: (data) => _looking
@@ -319,7 +324,11 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
   }
 
   /// What can be done about [entry], under the form or in its place.
-  List<Widget> _settling(AppLocalizations l10n, UnansweredTimeEntry entry) {
+  List<Widget> _settling(
+    AppLocalizations l10n,
+    UnansweredTimeEntry entry, {
+    required bool hasForm,
+  }) {
     final logger = ref.read(timeEntryLoggerProvider);
     final session = ref.watch(connectionManagerProvider).value?.active;
     final canRepeat = logger.canRepeat(session, entry);
@@ -330,7 +339,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
         movedFrom: logger.movedFrom(session, entry),
         onResolved: _submitting
             ? null
-            : (isThere) => _resolve(entry, isThere: isThere),
+            : (isThere) => _resolve(entry, isThere: isThere, hasForm: hasForm),
       ),
       ..._sending(
         l10n.timeSendAgainButton,
@@ -446,7 +455,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
           ),
         ),
         if (unanswered != null)
-          ..._settling(l10n, unanswered)
+          ..._settling(l10n, unanswered, hasForm: true)
         else
           ..._sending(l10n.timeLogButton, () => _submit(section)),
       ],

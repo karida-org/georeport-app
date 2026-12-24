@@ -317,6 +317,22 @@ void main() {
     expect(store.entries, isEmpty);
   });
 
+  testWidgets('an entry that is not there ends without the project', (
+    tester,
+  ) async {
+    await open(tester, [lost]);
+    await tester.enterText(hours(), '2');
+    await submit(tester, l10n.timeLogButton);
+
+    await open(tester, [], schema: false);
+    await tester.tap(find.text(l10n.timeUnansweredIsMissing));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.timeUnansweredIsMissing), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(store.entries, isEmpty);
+  });
+
   testWidgets('does not offer a repeat that could log twice', (tester) async {
     await open(tester, [lost]);
     await tester.enterText(hours(), '2');

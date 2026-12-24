@@ -15,6 +15,7 @@ class UnansweredTimeEntry {
     required this.payload,
     required this.createdAt,
     this.server,
+    this.keyed = true,
     this.accountId,
     this.timerId,
     this.timed,
@@ -29,6 +30,7 @@ class UnansweredTimeEntry {
         payload: json['payload'] as Map<String, dynamic>,
         createdAt: DateTime.parse(json['created_at'] as String),
         server: json['server'] as String?,
+        keyed: json['keyed'] as bool? ?? true,
         accountId: (json['account_id'] as num?)?.toInt(),
         timerId: json['timer_id'] as String?,
         timed: switch (json['timed_s']) {
@@ -53,6 +55,10 @@ class UnansweredTimeEntry {
   /// another one, where the key and the numbers mean something else. Null for
   /// an entry of an older version.
   final String? server;
+
+  /// Whether it was sent with its [key]. An older server does not know keys,
+  /// so an entry sent there can never be repeated.
+  final bool keyed;
 
   /// Who logged it, or null when the session could not tell: a key means
   /// nothing for another account.
@@ -86,6 +92,7 @@ class UnansweredTimeEntry {
     required int? accountId,
     required DateTime now,
   }) =>
+      keyed &&
       now.difference(createdAt) < _keyLifetime &&
       isFor(server) &&
       this.accountId == accountId;
@@ -98,6 +105,7 @@ class UnansweredTimeEntry {
     'payload': payload,
     'created_at': createdAt.toUtc().toIso8601String(),
     'server': ?server,
+    if (!keyed) 'keyed': false,
     'account_id': ?accountId,
     'timer_id': ?timerId,
     'timed_s': ?timed?.inSeconds,

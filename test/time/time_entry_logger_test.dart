@@ -592,6 +592,73 @@ void main() {
     }
   });
 
+  test('a corrected entry without an answer from an older server', () async {
+    await startTimer();
+    now = now.add(const Duration(hours: 1));
+    final first = await unanswered(
+      scriptedSession('a', [_lost()], features: _keyed).connection,
+    );
+    now = now.add(const Duration(hours: 1));
+    final older = scriptedSession('a', [_lost()]);
+    await expectLater(
+      container
+          .read(timeEntryLoggerProvider)
+          .log(
+            older.connection,
+            issueId: 1,
+            projectId: 4,
+            payload: {..._payload, 'hours': 2},
+            replaces: first,
+          ),
+      throwsA(isA<TimeEntryUnansweredException>()),
+    );
+
+    expect(keyOf(older.adapter.requests.single), isNull);
+    final store = await container.read(unansweredTimeEntryStoreProvider.future);
+    final entry = (await store.list()).single;
+    expect(entry.payload['hours'], 2);
+    expect(
+      entry.timed,
+      container.read(timersProvider).value!.single.elapsed(now),
+    );
+    // The server never saw the key, also when it learns about keys later.
+    final updated = scriptedSession('a', [], features: _keyed).connection;
+    final logger = container.read(timeEntryLoggerProvider);
+    expect(logger.canRepeat(updated, entry), isFalse);
+    final moved = scriptedSession('a', [], baseUrl: 'https://new.example');
+    expect(
+      logger.movedFrom(moved.connection, entry),
+      older.connection.client.baseUrl,
+    );
+
+    await logger.confirm(entry);
+    expect(container.read(timersProvider).value, isEmpty);
+  });
+
+  test('a refused correction leaves the entry it was for', () async {
+    final server = scriptedSession('a', [
+      _lost(),
+      const ScriptedReply(422),
+    ], features: _keyed);
+    final first = await unanswered(server.connection);
+
+    await expectLater(
+      container
+          .read(timeEntryLoggerProvider)
+          .log(
+            server.connection,
+            issueId: 1,
+            projectId: 4,
+            payload: {..._payload, 'hours': 200},
+            replaces: first,
+          ),
+      throwsA(isA<DioException>()),
+    );
+
+    final store = await container.read(unansweredTimeEntryStoreProvider.future);
+    expect((await store.list()).single.toJson(), first.toJson());
+  });
+
   test('a request on its way is joined, not sent twice', () async {
     final answer = Completer<void>();
     final server = scriptedSession('a', [
