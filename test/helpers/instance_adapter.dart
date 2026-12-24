@@ -17,6 +17,16 @@ class InstanceAdapter implements HttpClientAdapter {
   bool upgradesToHttps = false;
   bool sawKeyInTheClear = false;
 
+  /// Whether the server answers on https at all.
+  bool offersHttps = true;
+  int httpRequests = 0;
+
+  /// Every host with the API keys it was sent.
+  final keysSeen = <String>{};
+
+  /// No network: every request fails.
+  bool offline = false;
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -25,7 +35,17 @@ class InstanceAdapter implements HttpClientAdapter {
   ) async {
     await hold;
     final uri = options.uri;
+    if (offline) {
+      throw const SocketException('no network');
+    }
+    if (uri.isScheme('https') && !offersHttps) {
+      throw const HandshakeException('WRONG_VERSION_NUMBER');
+    }
+    if (options.headers['X-Redmine-API-Key'] case final String key) {
+      keysSeen.add('${uri.host} $key');
+    }
     if (uri.isScheme('http')) {
+      httpRequests += 1;
       sawKeyInTheClear |= options.headers.containsKey('X-Redmine-API-Key');
       if (upgradesToHttps) {
         return ResponseBody.fromString(

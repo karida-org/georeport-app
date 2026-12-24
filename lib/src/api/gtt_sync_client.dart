@@ -15,6 +15,7 @@ import 'models/project_schema.dart';
 import 'models/time_entry.dart';
 import 'origin_guard.dart';
 import 'server_clock.dart';
+import 'transport.dart';
 
 /// Thin HTTP client for the `redmine_gtt_sync` contract.
 ///
@@ -29,6 +30,7 @@ class GttSyncClient implements IssueSubmitApi {
     ClientAuth? auth,
     Dio? dio,
     Dio? foreignDio,
+    bool allowHttp = httpAllowed,
   }) : _dio =
            dio ??
            Dio(
@@ -40,7 +42,9 @@ class GttSyncClient implements IssueSubmitApi {
              ),
            ) {
     // First, so nothing adds credentials to a request it will refuse.
-    _dio.interceptors.add(OriginGuard(_dio, foreign: foreignDio));
+    _dio.interceptors.add(
+      OriginGuard(_dio, foreign: foreignDio, allowHttp: allowHttp),
+    );
     auth?.install(_dio);
     _dio.interceptors.add(_clock);
   }

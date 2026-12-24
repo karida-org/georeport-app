@@ -95,5 +95,12 @@
 		</array>
 		<key>UIStatusBarHidden</key>
 		<false/>
+		<!-- No unencrypted connections from native code such as the map. The Dart
+	     code opens its own sockets; see lib/src/api/transport.dart. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
 	</dict>
+</dict>
 </plist>

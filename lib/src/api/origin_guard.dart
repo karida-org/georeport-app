@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 
+import 'transport.dart';
+
 /// Keeps a connection's credentials on the instance they were entered for.
 ///
 /// Every request must go to the origin of the client's base URL. Redirects
@@ -11,8 +13,11 @@ import 'package:dio/dio.dart';
 /// - to another origin, only file downloads are followed, without any
 ///   credentials: attachments can live in separate object storage
 /// - anything else fails with a [ForeignRedirectException]
+///
+/// Outside debug builds, nothing goes over http at any step.
 class OriginGuard extends Interceptor {
-  OriginGuard(this._dio, {Dio? foreign}) : _foreign = foreign ?? _foreignDio();
+  OriginGuard(this._dio, {Dio? foreign, this.allowHttp = httpAllowed})
+    : _foreign = foreign ?? _foreignDio();
 
   static const _hops = 'georeport.redirects';
   static const _maxHops = 5;
@@ -22,16 +27,20 @@ class OriginGuard extends Interceptor {
   /// Carries no credentials and no connection-specific headers.
   final Dio _foreign;
 
+  final bool allowHttp;
+
   static Dio _foreignDio() => Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 30),
-      maxRedirects: _maxHops,
     ),
   );
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    if (!allowHttp && !options.uri.isScheme('https')) {
+      return handler.reject(HttpsOnly.refused(options));
+    }
     if (!_mayCarryCredentials(options.uri)) {
       return handler.reject(_refused(options, options.uri));
     }
@@ -50,6 +59,9 @@ class OriginGuard extends Interceptor {
     if (target == null || hops >= _maxHops) {
       return handler.next(err);
     }
+    if (!allowHttp && !target.isScheme('https')) {
+      return handler.next(HttpsOnly.refused(options));
+    }
     if (_mayCarryCredentials(target)) {
       _followUpgrade(target);
       final next = options.copyWith(
@@ -67,10 +79,7 @@ class OriginGuard extends Interceptor {
         (target.isScheme('https') || options.uri.isScheme('http'))) {
       try {
         return handler.resolve(
-          await _foreign.getUri<List<int>>(
-            target,
-            options: Options(responseType: ResponseType.bytes),
-          ),
+          await _download(target, mayUseHttp: options.uri.isScheme('http')),
         );
       } on DioException catch (error) {
         // Past the other interceptors: what that server says is neither
@@ -79,6 +88,41 @@ class OriginGuard extends Interceptor {
       }
     }
     handler.next(_refused(options, target, err.response));
+  }
+
+  /// Fetches a file kept elsewhere. Redirects are followed step by step, so
+  /// that none of them leaves https.
+  Future<Response<List<int>>> _download(
+    Uri target, {
+    required bool mayUseHttp,
+  }) async {
+    var next = target;
+    for (var hop = 0; ; hop++) {
+      final response = await _foreign.getUri<List<int>>(
+        next,
+        options: Options(
+          responseType: ResponseType.bytes,
+          followRedirects: false,
+          validateStatus: (status) =>
+              status != null && status >= 200 && status < 400,
+        ),
+      );
+      if (response.statusCode! < 300) {
+        return response;
+      }
+      final further = _redirectTarget(response);
+      if (further == null || hop >= _maxHops) {
+        throw DioException.badResponse(
+          statusCode: response.statusCode!,
+          requestOptions: response.requestOptions,
+          response: response,
+        );
+      }
+      if (!further.isScheme('https') && !(allowHttp && mayUseHttp)) {
+        throw HttpsOnly.refused(response.requestOptions);
+      }
+      next = further;
+    }
   }
 
   /// An address saved as http whose server moves everything to https: go

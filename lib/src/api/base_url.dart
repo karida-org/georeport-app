@@ -24,8 +24,9 @@ String normalizeBaseUrl(String url) {
 /// own diagnostic, caret diagram included, instead of an instruction.
 ///
 /// Deliberately permissive: this rejects what cannot be a URL, not what is
-/// unlikely to be one. A hostname with no dots is normal on a local network,
-/// and http is normal for a LAN instance, so neither is refused here.
+/// unlikely to be one. A hostname with no dots is normal on a local network.
+/// Whether http may be used is a separate question with its own answer for
+/// the user, see `transport.dart`.
 bool isUsableBaseUrl(String url) {
   final normalized = normalizeBaseUrl(url);
   if (normalized.isEmpty) {

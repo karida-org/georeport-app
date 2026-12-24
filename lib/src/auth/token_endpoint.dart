@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../api/transport.dart';
 import 'oauth_tokens.dart';
 
 class OAuthFlowException implements Exception {
@@ -14,14 +15,20 @@ class OAuthFlowException implements Exception {
 /// The HTTP client for the token endpoint. Bounded, because a refresh holds
 /// up every request that waits for it, and without redirects, because the
 /// request body carries the grant.
-Dio tokenEndpointDio() => Dio(
-  BaseOptions(
-    connectTimeout: const Duration(seconds: 15),
-    sendTimeout: const Duration(seconds: 15),
-    receiveTimeout: const Duration(seconds: 30),
-    followRedirects: false,
-  ),
-);
+Dio tokenEndpointDio({bool allowHttp = httpAllowed}) {
+  final dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 15),
+      sendTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 30),
+      followRedirects: false,
+    ),
+  );
+  if (!allowHttp) {
+    dio.interceptors.add(const HttpsOnly());
+  }
+  return dio;
+}
 
 /// Exchanges a refresh token for a fresh token set. Shared by the token
 /// manager; kept top-level so it has no flow/browser dependencies.

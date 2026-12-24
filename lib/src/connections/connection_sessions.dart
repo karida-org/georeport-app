@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +7,7 @@ import '../api/gtt_sync_client.dart';
 import '../api/models/capabilities.dart';
 import '../api/models/current_user.dart';
 import '../api/models/gtt_style_settings.dart';
+import '../api/transport.dart';
 import '../auth/oauth_config.dart';
 import '../auth/oauth_tokens.dart';
 import '../auth/token_endpoint.dart';
@@ -16,6 +18,7 @@ import 'connection.dart';
 import 'connection_gate.dart';
 import 'connection_meta_cache.dart';
 import 'connection_store.dart';
+import 'http_allowed_provider.dart';
 import 'scope_drift.dart';
 
 /// Builds the client for an instance; a seam so tests can script the server.
@@ -26,7 +29,11 @@ typedef ClientFactory = GttSyncClient Function(
 
 final clientFactoryProvider = Provider<ClientFactory>(
   (ref) =>
-      (baseUrl, {auth}) => GttSyncClient(baseUrl: baseUrl, auth: auth),
+      (baseUrl, {auth}) => GttSyncClient(
+        baseUrl: baseUrl,
+        auth: auth,
+        allowHttp: ref.watch(httpAllowedProvider),
+      ),
 );
 
 /// Renews tokens at the token endpoint; a seam for tests.
@@ -73,15 +80,32 @@ class ConnectionSessions {
   /// An unreachable server is a normal part of field work: the session then
   /// resumes from the last known metadata and the sync status tells the
   /// story. A server that answered (4xx/5xx) is never bridged.
+  ///
+  /// The returned connection carries the address the server answered at,
+  /// which is the one to save.
   Future<ActiveConnection> open(Connection connection) async {
-    final auth = await _storedAuth(connection);
-    final client = _ref.read(clientFactoryProvider)(
-      connection.baseUrl,
-      auth: auth,
-    );
+    var address = connection.baseUrl;
+    DioException? offline;
+    if (isPlainHttp(address) && !_ref.read(httpAllowedProvider)) {
+      try {
+        address = await overHttps(address);
+      } on DioException catch (error) {
+        if (!isUnreachableError(error)) {
+          rethrow;
+        }
+        // Resume below, with a client that knows only https.
+        offline = error;
+        address = withHttps(address);
+      }
+    }
+    final auth = await _storedAuth(connection.copyWith(baseUrl: address));
+    final client = _ref.read(clientFactoryProvider)(address, auth: auth);
     final Capabilities capabilities;
     try {
-      capabilities = await client.capabilities();
+      // Waiting for a second time-out would tell nothing new.
+      capabilities = offline == null
+          ? await client.capabilities()
+          : throw offline;
     } on Exception catch (error) {
       final meta = isUnreachableError(error)
           ? await (await _metaCache()).load(connection.id)
@@ -109,6 +133,22 @@ class ConnectionSessions {
     );
   }
 
+  /// The https address of a server that was saved with http, if it has one by
+  /// now. Asked without credentials, and never over http. This is how such a
+  /// connection comes back to life, with its unsent reports.
+  Future<String> overHttps(String baseUrl) async {
+    final client = _ref.read(clientFactoryProvider)(withHttps(baseUrl));
+    try {
+      await client.capabilities();
+    } on DioException catch (error) {
+      if (showsNoHttps(error.error)) {
+        throw const HttpsNotOfferedException();
+      }
+      rethrow;
+    }
+    return client.baseUrl;
+  }
+
   Future<ClientAuth> _storedAuth(Connection connection) async {
     final live = _tokens[connection.id];
     if (live != null) {
@@ -127,7 +167,7 @@ class ConnectionSessions {
     }
     final config = OAuthConfig(
       authorizeUrl: '',
-      tokenUrl: secret['token_url'] as String? ?? '',
+      tokenUrl: _onHttps(secret['token_url'] as String? ?? '', connection),
       clientId: secret['client_id'] as String? ?? '',
       redirectUri: '',
       scopes: const [],
@@ -141,6 +181,18 @@ class ConnectionSessions {
         () => _manager(connection.id, config, tokens),
       ),
     );
+  }
+
+  /// The token endpoint saved while [connection] was still using http.
+  static String _onHttps(String tokenUrl, Connection connection) {
+    final base = Uri.parse(connection.baseUrl);
+    final url = Uri.tryParse(tokenUrl);
+    return base.isScheme('https') &&
+            url != null &&
+            url.isScheme('http') &&
+            url.host == base.host
+        ? url.replace(scheme: 'https', port: base.port).toString()
+        : tokenUrl;
   }
 
   TokenManager _manager(
@@ -214,7 +266,7 @@ class ConnectionSessions {
       debugPrint('Connection meta cache write failed (ignored): $error');
     }
     return ActiveConnection(
-      connection: connection,
+      connection: connection.copyWith(baseUrl: client.baseUrl),
       client: client,
       capabilities: capabilities,
       styleSettings: style,

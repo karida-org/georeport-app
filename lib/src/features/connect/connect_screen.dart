@@ -8,9 +8,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../api/base_url.dart';
 import '../../api/models/capabilities.dart';
+import '../../api/transport.dart';
 import '../../auth/oauth_config.dart';
 import '../../auth/oauth_flow.dart';
 import '../../connections/connection_manager.dart';
+import '../../connections/http_allowed_provider.dart';
 import '../../widgets/error_text.dart';
 import 'saved_connections_list.dart';
 
@@ -98,14 +100,21 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
     }
   }
 
-  /// Rejects an address that cannot be a URL before any request is made, so a
-  /// typo reads as an instruction rather than as a parser diagnostic.
+  /// Rejects an address that cannot be a URL or may not be used before any
+  /// request is made, so a typo reads as an instruction rather than as a
+  /// parser diagnostic.
   bool _rejectUnusableUrl(AppLocalizations l10n) {
-    if (isUsableBaseUrl(_urlController.text)) {
-      return false;
+    final address = _urlController.text;
+    if (!isUsableBaseUrl(address)) {
+      setState(() => _error = l10n.connectInvalidUrl);
+      return true;
     }
-    setState(() => _error = l10n.connectInvalidUrl);
-    return true;
+    if (isPlainHttp(normalizeBaseUrl(address)) &&
+        !ref.read(httpAllowedProvider)) {
+      setState(() => _error = l10n.connectHttpsRequired);
+      return true;
+    }
+    return false;
   }
 
   Future<void> _probe(AppLocalizations l10n) async {
