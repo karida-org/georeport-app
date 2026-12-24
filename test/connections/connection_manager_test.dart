@@ -236,6 +236,49 @@ void main() {
     expect(instance('a.example.org').sawKeyInTheClear, isFalse);
   });
 
+  test('a saved http address becomes the https one it leads to', () async {
+    final first = start();
+    await (await managerOf(first))
+        .connectWithApiKey(baseUrl: 'http://a.example.org', apiKey: 'key');
+    expect(stateOf(first).active?.connection.baseUrl, 'http://a.example.org');
+    instance('a.example.org').upgradesToHttps = true;
+
+    final restarted = start();
+    await managerOf(restarted);
+    expect(
+      stateOf(restarted).active?.connection.baseUrl,
+      'https://a.example.org',
+    );
+
+    instance('a.example.org').sawKeyInTheClear = false;
+    final again = start();
+    await managerOf(again);
+    expect(stateOf(again).active, isNotNull);
+    expect(instance('a.example.org').sawKeyInTheClear, isFalse);
+  });
+
+  test('a new key is never sent over http when https is offered', () async {
+    final container = start();
+    final manager = await managerOf(container);
+    await manager.connectWithApiKey(
+      baseUrl: 'http://a.example.org',
+      apiKey: 'old',
+    );
+    final id = stateOf(container).connections.single.id;
+    instance('a.example.org')
+      ..upgradesToHttps = true
+      ..sawKeyInTheClear = false;
+
+    await manager.reauthenticateApiKey(id, 'new');
+
+    expect(stateOf(container).connections.single.id, id);
+    expect(
+      stateOf(container).connections.single.baseUrl,
+      'https://a.example.org',
+    );
+    expect(instance('a.example.org').sawKeyInTheClear, isFalse);
+  });
+
   test('a removal that cannot begin changes nothing', () async {
     final container = start();
     final id = await connect(container, 'a.example.org');

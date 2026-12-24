@@ -51,4 +51,15 @@ class ConnectionsState {
 
   Connection? saved(String connectionId) =>
       connections.where((c) => c.id == connectionId).firstOrNull;
+
+  /// The same state with [changed] in place of the connection with its id.
+  ConnectionsState withSaved(Connection changed) => ConnectionsState(
+    connections: [
+      for (final connection in connections)
+        if (connection.id == changed.id) changed else connection,
+    ],
+    active: active?.connection.id == changed.id
+        ? active?.withConnection(changed)
+        : active,
+  );
 }

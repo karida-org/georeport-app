@@ -68,7 +68,16 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
     }
     try {
       final active = await _sessions.open(saved);
-      return ConnectionsState(connections: connections, active: active);
+      final reached = saved.copyWith(baseUrl: active.client.baseUrl);
+      final current = ConnectionsState(connections: connections)
+          .withSaved(reached);
+      if (reached.baseUrl != saved.baseUrl) {
+        await _store.saveConnections(current.connections);
+      }
+      return ConnectionsState(
+        connections: current.connections,
+        active: active.withConnection(reached),
+      );
       // Offline, an unreachable instance, missing credentials, a malformed
       // answer (a TypeError): keep the saved list in every case, so the user
       // can retry or pick another instance instead of being locked out.
@@ -143,10 +152,16 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
         return;
       }
       await _store.saveActiveId(connectionId);
+      // The session may have been led from http to https; keep that.
+      final reached = latest.copyWith(baseUrl: active.client.baseUrl);
+      final next = current!.withSaved(reached);
+      if (reached.baseUrl != latest.baseUrl) {
+        await _store.saveConnections(next.connections);
+      }
       state = AsyncData(
         ConnectionsState(
-          connections: current!.connections,
-          active: active.withConnection(latest),
+          connections: next.connections,
+          active: active.withConnection(reached),
         ),
       );
     });
@@ -160,26 +175,10 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
       return;
     }
     await _changeList((current) {
-      final connections = [
-        for (final connection in current.connections)
-          if (connection.id == connectionId)
-            Connection(
-              id: connection.id,
-              label: trimmed,
-              baseUrl: connection.baseUrl,
-              authKind: connection.authKind,
-            )
-          else
-            connection,
-      ];
-      final next = ConnectionsState(connections: connections);
-      final active = current.active;
-      return ConnectionsState(
-        connections: connections,
-        active: active?.withConnection(
-          next.saved(active.connection.id) ?? active.connection,
-        ),
-      );
+      final connection = current.saved(connectionId);
+      return connection == null
+          ? current
+          : current.withSaved(connection.copyWith(label: trimmed));
     });
   }
 
@@ -192,12 +191,11 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
       return;
     }
     final capabilities = await probe(connection.baseUrl);
-    final (config, tokens) = await _signIn(
-      await _reachedAddress(connection.baseUrl),
-      capabilities,
-    );
+    final address = await _reachedAddress(connection.baseUrl);
+    final (config, tokens) = await _signIn(address, capabilities);
     await _replaceCredentials(
       connectionId,
+      address,
       () => _sessions.storeTokens(connectionId, config, tokens),
     );
   }
@@ -209,9 +207,11 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
     if (connection == null) {
       return;
     }
-    await _checkApiKey(connection.baseUrl, apiKey);
+    final address = await _reachedAddress(connection.baseUrl);
+    await _checkApiKey(address, apiKey);
     await _replaceCredentials(
       connectionId,
+      address,
       () => _sessions.storeApiKey(connectionId, apiKey),
     );
   }
@@ -339,9 +339,18 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
 
   Future<void> _replaceCredentials(
     String connectionId,
+    String address,
     Future<void> Function() store,
   ) async {
     try {
+      if (state.value?.saved(connectionId)?.baseUrl != address) {
+        await _changeList((current) {
+          final connection = current.saved(connectionId);
+          return connection == null
+              ? current
+              : current.withSaved(connection.copyWith(baseUrl: address));
+        });
+      }
       await store();
     } on ConnectionRemovedException {
       // Signing in takes long enough for the user to remove the connection.

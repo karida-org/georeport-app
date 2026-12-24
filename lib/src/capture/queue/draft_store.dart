@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../storage/documents.dart';
+import '../../storage/serial_queue.dart';
 import '../issue_draft.dart';
 import 'queued_draft.dart';
 
@@ -147,14 +148,16 @@ class DraftStore {
         await remove(draft.id);
       }
     }
-    final ledger = await _ledger();
-    final others = [
-      for (final entry in ledger)
-        if (!entry.startsWith('$connectionId:')) entry,
-    ];
-    if (others.length < ledger.length) {
-      await _writeLedger(others);
-    }
+    await _ledgerChanges.run(() async {
+      final ledger = await _ledger();
+      final others = [
+        for (final entry in ledger)
+          if (!entry.startsWith('$connectionId:')) entry,
+      ];
+      if (others.length < ledger.length) {
+        await _writeLedger(others);
+      }
+    });
   }
 
   /// Reclaims photo directories and half-written records left behind by an
@@ -174,6 +177,9 @@ class DraftStore {
       }
     }
   }
+
+  /// Uploads and removals change the ledger at the same time.
+  final _ledgerChanges = SerialQueue();
 
   File get _claimedFile => File('${_root.path}/claimed_issues.ledger');
 
@@ -213,18 +219,20 @@ class DraftStore {
     }
   }
 
-  Future<void> claimIssue(String connectionId, int issueId) async {
-    _root.createSync(recursive: true);
-    final claimed = await _ledger();
-    final entry = '$connectionId:$issueId';
-    if (claimed.contains(entry)) {
-      return;
-    }
-    // Only recent ids matter (the dedup window is minutes); keep it bounded.
-    await _writeLedger(
-      [...claimed, entry].reversed.take(200).toList().reversed.toList(),
-    );
-  }
+  Future<void> claimIssue(String connectionId, int issueId) =>
+      _ledgerChanges.run(() async {
+        _root.createSync(recursive: true);
+        final claimed = await _ledger();
+        final entry = '$connectionId:$issueId';
+        if (claimed.contains(entry)) {
+          return;
+        }
+        // Only recent ids matter (the dedup window is minutes); keep it
+        // bounded.
+        await _writeLedger(
+          [...claimed, entry].reversed.take(200).toList().reversed.toList(),
+        );
+      });
 
   Future<void> _writeLedger(List<String> entries) async {
     final temp = File('${_claimedFile.path}.tmp');
