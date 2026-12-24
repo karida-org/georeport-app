@@ -215,6 +215,40 @@ void main() {
     expect(saved?.state.projects.map((p) => p.id), [8]);
   });
 
+  test('when a refresh for the old one ends late', () async {
+    final page = Completer<void>();
+    final answer = Completer<void>();
+    final manager = FakeConnectionManager(
+      session(5, [
+        ScriptedReply(200, bundle(5, 7)),
+        ScriptedReply.after(() => page.future, 200, const {
+          'user': {'id': 5, 'logged_in': true},
+          'changes': <Object>[],
+          'next_since': '2026-12-24T00:00:00Z',
+          'more': false,
+        }),
+      ]),
+    );
+    final container = await start(manager);
+    await container.read(issuesProvider.future);
+    container.listen(currentIssuesProvider, (_, _) {});
+    final refresh = container.read(issuesProvider.notifier).refresh();
+    await pumpEventQueue();
+
+    manager.switchTo(
+      session(6, [ScriptedReply.after(() => answer.future, 200, bundle(6, 8))]),
+    );
+    await pumpEventQueue();
+    page.complete();
+    await refresh;
+    await pumpEventQueue();
+    expect(container.read(currentIssuesProvider), isNull);
+
+    answer.complete();
+    await container.read(issuesProvider.future);
+    expect(projectsOf(container), [8]);
+  });
+
   test('and after a restart', () async {
     final before = await start(
       FakeConnectionManager(session(5, [ScriptedReply(200, bundle(5, 7))])),

@@ -256,7 +256,8 @@ class ConnectionSessions {
 
   static bool _refusesCredentials(Exception error) =>
       error is DioException &&
-      const [401, 403].contains(error.response?.statusCode);
+      (error.error is SignInExpiredException ||
+          const [401, 403].contains(error.response?.statusCode));
 
   /// The account that the credentials of [signIn] had the last time. A sign-in
   /// forgets it before it stores new ones, so it cannot be another one's.
