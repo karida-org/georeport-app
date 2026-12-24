@@ -176,6 +176,7 @@
     }
   },
   "captureNoTrackers": "No trackers are available in this project.",
+  "captureNotAllowed": "You cannot create issues in this project. Choose another one.",
   "captureNoProjects": "No projects are available to report into.",
   "captureSubmitFailed": "Could not create the issue: {message}",
   "@captureSubmitFailed": {

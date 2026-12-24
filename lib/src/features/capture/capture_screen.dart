@@ -366,13 +366,10 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
   }
 
   /// The tracker in effect: explicit choice, then the one last used in this
-  /// project, then the schema's first.
+  /// project, then the first; always one the user may create issues with.
   int? _effectiveTrackerId(ProjectSchema schema, int projectId) {
     final remembered = ref.watch(lastTrackerProvider(projectId)).value;
-    return _trackerId ??
-        (schema.trackers.any((tracker) => tracker.id == remembered)
-            ? remembered
-            : (schema.trackers.isNotEmpty ? schema.trackers.first.id : null));
+    return schema.trackerForNewIssue([_trackerId, remembered]);
   }
 
   Widget _buildStep(
@@ -388,7 +385,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
       CaptureStep.project => _projectStep(schema, projects, projectId),
       CaptureStep.details =>
         trackerId == null
-            ? Text(l10n.captureNoTrackers)
+            ? Text(noTrackerText(l10n, schema))
             : _detailsStep(schema, trackerId),
       CaptureStep.review => _reviewStep(schema, projects, projectId),
     };
@@ -507,9 +504,9 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
         }
         final trackerId = _effectiveTrackerId(schema, projectId);
         if (trackerId == null) {
-          // A project with no tracker cannot receive an issue; saying so
+          // A project without a usable tracker cannot receive an issue; saying so
           // beats a Create button that silently does nothing.
-          setState(() => _error = l10n.captureNoTrackers);
+          setState(() => _error = noTrackerText(l10n, schema));
           return;
         }
         _submit(schema, projectId, trackerId);

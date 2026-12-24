@@ -4,6 +4,11 @@ import '../../../../l10n/generated/app_localizations.dart';
 import '../../../api/models/bundle.dart';
 import '../../../api/models/project_schema.dart';
 
+/// Why there is no tracker to choose: the project has none, or the user may
+/// not create issues with any of them.
+String noTrackerText(AppLocalizations l10n, ProjectSchema schema) =>
+    schema.trackers.isEmpty ? l10n.captureNoTrackers : l10n.captureNotAllowed;
+
 /// Step 3: which project, and which tracker within it.
 ///
 /// Changing either clears the custom-field values the caller holds, because
@@ -54,8 +59,8 @@ class CaptureProjectStep extends StatelessWidget {
           onChanged: enabled ? onProjectChanged : null,
         ),
         const SizedBox(height: 16),
-        if (schema.trackers.isEmpty)
-          Text(l10n.captureNoTrackers)
+        if (schema.trackersForNewIssue.isEmpty)
+          Text(noTrackerText(l10n, schema))
         else
           DropdownButtonFormField<int>(
             initialValue: trackerId,
@@ -64,7 +69,7 @@ class CaptureProjectStep extends StatelessWidget {
               border: const OutlineInputBorder(),
             ),
             items: [
-              for (final tracker in schema.trackers)
+              for (final tracker in schema.trackersForNewIssue)
                 DropdownMenuItem(value: tracker.id, child: Text(tracker.name)),
             ],
             onChanged: enabled ? onTrackerChanged : null,

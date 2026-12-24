@@ -40,20 +40,18 @@ class ProjectSchema {
     required this.trackers,
     required this.customFields,
     required this.writable,
+    this.creatableTrackers,
     this.references = const {},
     this.timeEntry = const TimeEntrySection(),
   });
 
   factory ProjectSchema.fromJson(Map<String, dynamic> json) {
     return ProjectSchema(
-      trackers: [
-        for (final tracker in json['trackers'] as List<dynamic>? ?? const [])
-          if (tracker is Map<String, dynamic>)
-            SchemaTracker(
-              id: (tracker['id'] as num?)?.toInt() ?? 0,
-              name: tracker['name'] as String? ?? '',
-            ),
-      ],
+      trackers: _trackers(json['trackers'] as List<dynamic>? ?? const []),
+      creatableTrackers: switch (json['creatable_trackers']) {
+        final List<dynamic> trackers => _trackers(trackers),
+        _ => null,
+      },
       customFields: [
         for (final field in json['custom_fields'] as List<dynamic>? ?? const [])
           if (field is Map<String, dynamic>) SchemaCustomField.fromJson(field),
@@ -70,7 +68,32 @@ class ProjectSchema {
     );
   }
 
+  static List<SchemaTracker> _trackers(List<dynamic> json) => [
+    for (final tracker in json)
+      if (tracker is Map<String, dynamic>)
+        SchemaTracker(
+          id: (tracker['id'] as num?)?.toInt() ?? 0,
+          name: tracker['name'] as String? ?? '',
+        ),
+  ];
+
+  /// Every tracker of the project, for names.
   final List<SchemaTracker> trackers;
+
+  /// The trackers this user may create an issue with; null on servers that do
+  /// not say. Redmine replaces any other choice without an error.
+  final List<SchemaTracker>? creatableTrackers;
+
+  /// What to choose from for a new issue. Empty when none may be created.
+  List<SchemaTracker> get trackersForNewIssue => creatableTrackers ?? trackers;
+
+  /// The tracker for a new issue: the first of [preferred] that may be used,
+  /// else the first there is.
+  int? trackerForNewIssue(Iterable<int?> preferred) {
+    final offered = [for (final tracker in trackersForNewIssue) tracker.id];
+    return preferred.where(offered.contains).firstOrNull ?? offered.firstOrNull;
+  }
+
   final List<SchemaCustomField> customFields;
   final Set<String> writable;
 

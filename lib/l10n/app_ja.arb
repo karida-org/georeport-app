@@ -79,6 +79,7 @@
   "captureFieldsRequired": "必須項目: {fields}",
   "captureCreated": "チケット #{id} を作成しました。",
   "captureNoTrackers": "このプロジェクトで使える種類がありません。",
+  "captureNotAllowed": "このプロジェクトではチケットを作成できません。別のプロジェクトを選んでください。",
   "captureNoProjects": "報告先にできるプロジェクトがありません。",
   "captureSubmitFailed": "チケットを作成できませんでした: {message}",
   "capturePhotoAddFailed": "写真を追加できませんでした: {message}",
