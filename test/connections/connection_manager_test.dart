@@ -457,11 +457,7 @@ void main() {
       await (await managerOf(container)).activate(id);
       final kept = await ConnectionMetaCache(documents).load(id);
       final active = stateOf(container).active!;
-      return (
-        active.currentUser?.id,
-        active.listOwnerId,
-        kept?.currentUser?.id,
-      );
+      return (active.currentUser?.id, active.listOwnerId, kept?.listOwnerId);
     }
 
     test('the lists are still those of these credentials, but nothing is '
@@ -470,6 +466,29 @@ void main() {
       instance('a.example.org').failing.add(lookup);
 
       expect(await reopened(id), (null, 5, 5));
+    });
+
+    test('also when the app is opened offline after that', () async {
+      final id = await connect(start(), 'a.example.org');
+      final server = instance('a.example.org')..failing.add(lookup);
+      await reopened(id);
+      // Twice, since the second one has only the remembered account to go by.
+      expect(await reopened(id), (null, 5, 5));
+
+      server.offline = true;
+      expect(await reopened(id), (null, 5, 5));
+    });
+
+    test('until it is forgotten for another sign-in', () async {
+      final id = await connect(start(), 'a.example.org');
+      instance('a.example.org').failing.add(lookup);
+      await reopened(id);
+
+      final cache = ConnectionMetaCache(documents);
+      await cache.forgetUser(id);
+      final kept = await cache.load(id);
+      expect(kept, isNotNull);
+      expect(kept!.listOwnerId, isNull);
     });
 
     test('unless the server refuses the credentials', () async {

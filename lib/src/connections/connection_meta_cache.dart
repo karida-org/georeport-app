@@ -15,11 +15,18 @@ class ConnectionMeta {
     required this.capabilities,
     required this.styleSettings,
     this.currentUser,
+    this.lastAccountId,
   });
 
   final Capabilities capabilities;
   final GttStyleSettings styleSettings;
   final CurrentUser? currentUser;
+
+  /// The account these credentials had earlier, while [currentUser] is not
+  /// known. It only tells whose lists are on this device.
+  final int? lastAccountId;
+
+  int? get listOwnerId => currentUser?.id ?? lastAccountId;
 }
 
 /// Per-connection session metadata on disk, written after every successful
@@ -44,6 +51,7 @@ class ConnectionMetaCache {
     required Capabilities capabilities,
     required GttStyleSettings styleSettings,
     CurrentUser? currentUser,
+    int? lastAccountId,
   }) async {
     final file = _file(connectionId);
     final sidecar = File('${file.path}.tmp');
@@ -55,6 +63,7 @@ class ConnectionMetaCache {
         // A fallback identity (no name) is not worth caching.
         if (currentUser != null && currentUser.displayName.isNotEmpty)
           'user': currentUser.toCacheJson(),
+        'last_account': ?lastAccountId,
       }),
       flush: true,
     );
@@ -78,6 +87,7 @@ class ConnectionMetaCache {
       }
       final style = json['style'];
       final user = json['user'];
+      final lastAccount = json['last_account'];
       final parsedUser = user is Map<String, dynamic>
           ? CurrentUser.fromJson(user)
           : null;
@@ -91,6 +101,7 @@ class ConnectionMetaCache {
         currentUser: (parsedUser?.displayName.isEmpty ?? true)
             ? null
             : parsedUser,
+        lastAccountId: lastAccount is int ? lastAccount : null,
       );
       // Catch-all on purpose: malformed shapes throw TypeError (an Error,
       // not an Exception) from the casts, and a corrupt cache must read as
@@ -115,7 +126,7 @@ class ConnectionMetaCache {
     if (meta == null) {
       return clear(connectionId);
     }
-    if (meta.currentUser == null) {
+    if (meta.listOwnerId == null) {
       return;
     }
     try {

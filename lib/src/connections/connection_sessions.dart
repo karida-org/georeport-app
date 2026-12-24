@@ -144,6 +144,7 @@ class ConnectionSessions {
         capabilities: meta.capabilities,
         styleSettings: meta.styleSettings,
         currentUser: meta.currentUser,
+        lastAccountId: meta.lastAccountId,
         signIn: signIn,
       );
     }
@@ -262,7 +263,7 @@ class ConnectionSessions {
   /// The account that the credentials of [signIn] had the last time. A sign-in
   /// forgets it before it stores new ones, so it cannot be another one's.
   /// Without it, the issues on this device would count as somebody else's.
-  Future<CurrentUser?> _lastKnownUser(String connectionId, int signIn) async {
+  Future<int?> _lastAccountId(String connectionId, int signIn) async {
     try {
       final cache = await _metaCache();
       final meta = await _gate.write(
@@ -270,9 +271,9 @@ class ConnectionSessions {
         signIn: signIn,
         () => cache.load(connectionId),
       );
-      return meta?.currentUser;
+      return meta?.listOwnerId;
     } on Exception catch (error) {
-      debugPrint('Last known user unavailable: $error');
+      debugPrint('Last known account unavailable: $error');
       return null;
     }
   }
@@ -288,7 +289,7 @@ class ConnectionSessions {
   }) async {
     GttStyleSettings style = const GttStyleSettings();
     CurrentUser? user;
-    CurrentUser? lastKnown;
+    int? lastAccountId;
     try {
       style = await client.styleSettings();
     } on Exception catch (error) {
@@ -300,7 +301,7 @@ class ConnectionSessions {
     } on Exception catch (error) {
       debugPrint('Current user unavailable: $error');
       if (!_refusesCredentials(error)) {
-        lastKnown = await _lastKnownUser(connection.id, signIn);
+        lastAccountId = await _lastAccountId(connection.id, signIn);
       }
     }
     // The offline-resume snapshot; failures are ignored because a session
@@ -314,7 +315,8 @@ class ConnectionSessions {
           connection.id,
           capabilities: capabilities,
           styleSettings: style,
-          currentUser: user ?? lastKnown,
+          currentUser: user,
+          lastAccountId: lastAccountId,
         ),
       );
     } on Exception catch (error) {
@@ -326,7 +328,7 @@ class ConnectionSessions {
       capabilities: capabilities,
       styleSettings: style,
       currentUser: user,
-      lastAccountId: lastKnown?.id,
+      lastAccountId: lastAccountId,
       newScopes: newScopes,
       signIn: signIn,
     );
