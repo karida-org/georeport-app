@@ -36,10 +36,26 @@ void main() {
   testWidgets('nothing moves when the person has turned animations off', (
     tester,
   ) async {
-    await tester.pumpWidget(app(still: true));
-    expect(nameOpacity(tester), 1);
-    await tester.pumpWidget(const SizedBox());
+    final spinner = find.byType(CircularProgressIndicator);
+    for (final start in [app(still: true), app(reduced: true)]) {
+      await tester.pumpWidget(start);
+      expect(nameOpacity(tester), 1);
+      expect(spinner, findsNothing);
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('it stops when animations are turned off meanwhile', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app());
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     await tester.pumpWidget(app(reduced: true));
+    await tester.pump();
     expect(nameOpacity(tester), 1);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.hasRunningAnimations, isFalse);
   });
 }

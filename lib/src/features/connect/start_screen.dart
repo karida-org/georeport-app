@@ -26,12 +26,16 @@ class _StartScreenState extends State<StartScreen>
     curve: const Interval(0.72, 1, curve: Curves.easeOut),
   );
 
+  var _still = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Android and iOS report the setting in different ways.
-    if (MediaQuery.disableAnimationsOf(context) ||
-        MediaQuery.of(context).reduceMotion) {
+    _still =
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.of(context).reduceMotion;
+    if (_still) {
       _controller.value = 1;
     } else if (!_controller.isAnimating && !_controller.isCompleted) {
       _controller.forward();
@@ -59,19 +63,21 @@ class _StartScreenState extends State<StartScreen>
               alignment: Alignment.bottomLeft,
               child: FadeTransition(
                 opacity: _nameOpacity,
-                child: const Column(
+                child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Wordmark(height: 48, onArtwork: true),
-                    SizedBox(height: 20),
+                    const Wordmark(height: 48, onArtwork: true),
+                    const SizedBox(height: 20),
                     // Says that something still happens if storage is slow.
                     SizedBox.square(
                       dimension: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
+                      child: _still
+                          ? null
+                          : const CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
                     ),
                   ],
                 ),
