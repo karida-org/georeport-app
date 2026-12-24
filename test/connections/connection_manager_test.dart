@@ -18,6 +18,8 @@ import 'package:georeport/src/connections/connection_store.dart';
 import 'package:georeport/src/location/location_sharing_preference.dart';
 import 'package:georeport/src/storage/documents.dart';
 import 'package:georeport/src/time/timers_notifier.dart';
+import 'package:georeport/src/time/unanswered_time_entry.dart';
+import 'package:georeport/src/time/unanswered_time_entry_store.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -141,6 +143,16 @@ void main() {
     await container
         .read(timersProvider.notifier)
         .start(connectionId: id, issueId: 1, projectId: 4, subject: 'Fence');
+    await (await container.read(unansweredTimeEntryStoreProvider.future)).put(
+      UnansweredTimeEntry(
+        key: 'key-$id',
+        connectionId: id,
+        issueId: 1,
+        projectId: 4,
+        payload: const {'hours': 1.5},
+        createdAt: DateTime.utc(2026, 12, 24),
+      ),
+    );
     await container
         .read(locationSharingPreferenceProvider)
         .setEnabled(id, enabled: true);

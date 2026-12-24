@@ -141,6 +141,29 @@ class TimersNotifier extends AsyncNotifier<List<IssueTimer>> {
         return elapsed;
       });
 
+  /// Takes time that was [logged] off a timer that may have been used since.
+  /// A paused timer goes when no whole minute is left on it; a running one
+  /// stays, because the user is working.
+  Future<void> takeOff(String? connectionId, int issueId, Duration logged) =>
+      _changes.run(() async {
+        await future;
+        final now = _now;
+        await _commit([
+          for (final timer in _timers)
+            if (!_is(timer, connectionId, issueId))
+              timer
+            else if (timer.isRunning ||
+                timer.elapsed(now) - logged >= const Duration(minutes: 1))
+              timer.copyWith(
+                startedAt: now,
+                accumulated: timer.elapsed(now) > logged
+                    ? timer.elapsed(now) - logged
+                    : Duration.zero,
+                runningSince: timer.isRunning ? now : null,
+              ),
+        ]);
+      });
+
   List<IssueTimer> _pauseAll(DateTime now) => [
     for (final timer in _timers)
       if (timer.isRunning)

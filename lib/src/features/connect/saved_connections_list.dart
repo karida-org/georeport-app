@@ -8,6 +8,7 @@ import '../../connections/connection.dart';
 import '../../connections/connection_manager.dart';
 import '../../connections/http_allowed_provider.dart';
 import '../../time/timers_notifier.dart';
+import '../../time/unanswered_time_entry_store.dart';
 import '../../widgets/error_text.dart';
 import 'text_prompt_dialog.dart';
 
@@ -190,6 +191,7 @@ class _ConnectionTile extends ConsumerWidget {
     final messenger = ScaffoldMessenger.of(context);
     final manager = ref.read(connectionManagerProvider.notifier);
     final (:reports, :timers) = await _unfinishedWork(ref);
+    final timeEntries = await _unansweredTimeEntries(ref);
     if (!context.mounted) {
       return;
     }
@@ -202,6 +204,7 @@ class _ConnectionTile extends ConsumerWidget {
             l10n.connectRemoveMessage(connection.label),
             if (reports > 0) l10n.connectRemoveReports(reports),
             if (timers > 0) l10n.connectRemoveTimers(timers),
+            if (timeEntries > 0) l10n.connectRemoveTimeEntries(timeEntries),
           ].join('\n\n'),
         ),
         actions: [
@@ -231,6 +234,18 @@ class _ConnectionTile extends ConsumerWidget {
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.connectRemoveFailed('$error'))),
       );
+    }
+  }
+
+  Future<int> _unansweredTimeEntries(WidgetRef ref) async {
+    try {
+      final store = await ref.read(unansweredTimeEntryStoreProvider.future);
+      final entries = await store.list();
+      return entries.where((e) => e.connectionId == connection.id).length;
+      // Like below: it must not stand in the way.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
+      return 0;
     }
   }
 

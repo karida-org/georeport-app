@@ -4,6 +4,8 @@ import '../../connections/active_client.dart';
 import '../../connections/connection_manager.dart';
 import '../../time/issue_timer.dart';
 import '../../time/timers_notifier.dart';
+import '../../time/unanswered_time_entry.dart';
+import '../../time/unanswered_time_entry_store.dart';
 
 /// What the connected server offers for time tracking, so every entry point
 /// degrades cleanly against servers without the contract.
@@ -29,6 +31,18 @@ final activeTimersProvider = Provider.autoDispose<List<IssueTimer>>((ref) {
       if (timer.belongsTo(connectionId)) timer,
   ];
 });
+
+/// Time of the active connection that the server has not confirmed.
+final activeUnansweredProvider =
+    Provider.autoDispose<List<UnansweredTimeEntry>>((ref) {
+      final connectionId = ref.watch(activeConnectionIdProvider);
+      return [
+        for (final entry
+            in ref.watch(unansweredTimeEntriesProvider).value ??
+                const <UnansweredTimeEntry>[])
+          if (entry.connectionId == connectionId) entry,
+      ];
+    });
 
 /// The running timer when it belongs to another saved connection, with that
 /// connection's name. It keeps counting, so the user has to be able to see

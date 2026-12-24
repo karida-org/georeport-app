@@ -1,0 +1,239 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:georeport/l10n/generated/app_localizations.dart';
+import 'package:georeport/src/api/models/project_schema.dart';
+import 'package:georeport/src/connections/connection_manager.dart';
+import 'package:georeport/src/features/capture/capture_providers.dart';
+import 'package:georeport/src/features/time/quick_log_sheet.dart';
+import 'package:georeport/src/time/issue_timer.dart';
+import 'package:georeport/src/time/time_entry_logger.dart';
+import 'package:georeport/src/time/timers_notifier.dart';
+import 'package:georeport/src/time/unanswered_time_entry_store.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../helpers/fake_connection_manager.dart';
+import '../helpers/in_memory_unanswered_store.dart';
+import '../helpers/scripted_adapter.dart';
+
+class _NoTimers extends TimersNotifier {
+  @override
+  Future<List<IssueTimer>> build() async => const [];
+
+  @override
+  Future<Duration?> stop(String? connectionId, int issueId) async => null;
+
+  @override
+  Future<void> pause(String? connectionId, int issueId) async {}
+}
+
+void main() {
+  late AppLocalizations l10n;
+  late InMemoryUnansweredStore store;
+
+  setUp(() async {
+    l10n = await AppLocalizations.delegate.load(const Locale('en'));
+    store = InMemoryUnansweredStore();
+  });
+
+  Future<ScriptedAdapter> open(
+    WidgetTester tester,
+    List<ScriptedReply> replies, {
+    bool keyed = true,
+  }) async {
+    final server = scriptedSession(
+      'a',
+      replies,
+      features: {TimeEntryLogger.capability: keyed},
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: [
+          connectionManagerProvider.overrideWith(
+            () => FakeConnectionManager(server.connection),
+          ),
+          timersProvider.overrideWith(_NoTimers.new),
+          unansweredTimeEntryStoreProvider.overrideWith((ref) async => store),
+          projectSchemaProvider.overrideWith(
+            (ref, id) async => ProjectSchema.fromJson(const {
+              'time_entry': {
+                'can_log_time': true,
+                'activities': [
+                  {'id': 9, 'name': 'Inspection'},
+                ],
+              },
+            }),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Consumer(
+            builder: (context, ref, _) {
+              ref.watch(connectionManagerProvider);
+              return Scaffold(
+                body: TextButton(
+                  onPressed: () =>
+                      showQuickLogSheet(context, issueId: 1, projectId: 4),
+                  child: const Text('open'),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    return server.adapter;
+  }
+
+  Finder hours() => find.widgetWithText(TextField, l10n.timeHoursLabel);
+  Finder button(String label) => find.widgetWithText(FilledButton, label);
+
+  Future<void> submit(WidgetTester tester, String label) async {
+    await tester.tap(button(label));
+    await tester.pumpAndSettle();
+  }
+
+  final lost = ScriptedReply.failing(
+    (options) => DioException.connectionError(
+      requestOptions: options,
+      reason: 'connection lost',
+    ),
+  );
+
+  testWidgets('an unconfirmed entry comes back as it was sent', (tester) async {
+    final first = await open(tester, [lost]);
+    await tester.enterText(hours(), '1.5');
+    await submit(tester, l10n.timeLogButton);
+
+    expect(find.text(l10n.timeUnanswered), findsOneWidget);
+    expect(tester.widget<TextField>(hours()).enabled, isFalse);
+
+    // Another start of the app, another time the sheet is opened.
+    final second = await open(tester, [
+      const ScriptedReply(200, {'id': 31}),
+    ]);
+    expect(tester.widget<TextField>(hours()).controller!.text, '1.5');
+    await submit(tester, l10n.timeSendAgainButton);
+
+    expect(find.text(l10n.timeLogged), findsOneWidget);
+    expect(second.requests.single.body, first.requests.single.body);
+    expect(
+      second.requests.single.headers['Idempotency-Key'],
+      first.requests.single.headers['Idempotency-Key'],
+    );
+    expect(store.entries, isEmpty);
+  });
+
+  testWidgets('says when the server cannot take time now', (tester) async {
+    await open(tester, [const ScriptedReply(503)]);
+    await tester.enterText(hours(), '2');
+    await submit(tester, l10n.timeLogButton);
+
+    expect(find.text(l10n.timeServerNotReady), findsOneWidget);
+    expect(button(l10n.timeSendAgainButton), findsOneWidget);
+  });
+
+  testWidgets('says when the entry was logged and is gone', (tester) async {
+    await open(tester, [lost, const ScriptedReply(410)]);
+    await tester.enterText(hours(), '2');
+    await submit(tester, l10n.timeLogButton);
+    await submit(tester, l10n.timeSendAgainButton);
+
+    expect(find.text(l10n.timeLoggedButGone), findsOneWidget);
+  });
+
+  testWidgets('a refused entry can be corrected', (tester) async {
+    await open(tester, [
+      const ScriptedReply(422, {
+        'errors': ['Hours is invalid'],
+      }),
+    ]);
+    await tester.enterText(hours(), '2000');
+    await submit(tester, l10n.timeLogButton);
+
+    expect(find.textContaining('Hours is invalid'), findsOneWidget);
+    expect(tester.widget<TextField>(hours()).enabled, isTrue);
+    expect(button(l10n.timeLogButton), findsOneWidget);
+  });
+
+  testWidgets('waits for the same answer when it is opened again', (
+    tester,
+  ) async {
+    final answer = Completer<void>();
+    final server = await open(tester, [
+      ScriptedReply.after(() => answer.future, 201, const {'id': 31}),
+    ]);
+    await tester.enterText(hours(), '2');
+    await tester.tap(button(l10n.timeLogButton));
+    await tester.pump();
+    Navigator.of(tester.element(hours())).pop();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final isMissing = find.widgetWithText(
+      TextButton,
+      l10n.timeUnansweredIsMissing,
+    );
+    expect(tester.widget<TextButton>(isMissing).onPressed, isNull);
+
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.timeLogged), findsOneWidget);
+    expect(server.requests, hasLength(1));
+  });
+
+  testWidgets('an entry found on the server closes the sheet', (tester) async {
+    await open(tester, [lost]);
+    await tester.enterText(hours(), '2');
+    await submit(tester, l10n.timeLogButton);
+    await tester.tap(find.text(l10n.timeUnansweredIsThere));
+    await tester.pumpAndSettle();
+
+    expect(store.entries, isEmpty);
+    expect(hours(), findsNothing);
+  });
+
+  testWidgets('a discarded entry opens the form again', (tester) async {
+    await open(tester, [lost]);
+    await tester.enterText(hours(), '2');
+    await submit(tester, l10n.timeLogButton);
+    await tester.tap(find.text(l10n.timeUnansweredIsMissing));
+    await tester.pumpAndSettle();
+
+    expect(store.entries, isEmpty);
+    expect(tester.widget<TextField>(hours()).enabled, isTrue);
+  });
+
+  testWidgets('does not offer a repeat that could log twice', (tester) async {
+    await open(tester, [lost]);
+    await tester.enterText(hours(), '2');
+    await submit(tester, l10n.timeLogButton);
+    await open(tester, [], keyed: false);
+
+    expect(find.text(l10n.timeUnansweredCheck), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(button(l10n.timeSendAgainButton)).onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets('an older server is used as before', (tester) async {
+    final server = await open(tester, [lost], keyed: false);
+    await tester.enterText(hours(), '2');
+    await submit(tester, l10n.timeLogButton);
+
+    expect(tester.widget<TextField>(hours()).enabled, isTrue);
+    expect(button(l10n.timeLogButton), findsOneWidget);
+    expect(server.requests.single.headers, isNot(contains('Idempotency-Key')));
+    expect(store.entries, isEmpty);
+  });
+}

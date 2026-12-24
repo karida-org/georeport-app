@@ -8,7 +8,11 @@ import 'package:georeport/src/connections/connection_manager.dart';
 import 'package:georeport/src/features/connect/saved_connections_list.dart';
 import 'package:georeport/src/time/issue_timer.dart';
 import 'package:georeport/src/time/timers_notifier.dart';
+import 'package:georeport/src/time/unanswered_time_entry.dart';
+import 'package:georeport/src/time/unanswered_time_entry_store.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../helpers/in_memory_unanswered_store.dart';
 
 const _connection = Connection(
   id: 'a',
@@ -82,8 +86,22 @@ void main() {
     WidgetTester tester, {
     List<String> drafts = const [],
     List<String?> timers = const [],
+    List<String> timeEntries = const [],
     bool complete = true,
   }) async {
+    final store = InMemoryUnansweredStore();
+    for (final (index, id) in timeEntries.indexed) {
+      store.entries.add(
+        UnansweredTimeEntry(
+          key: '$index',
+          connectionId: id,
+          issueId: index,
+          projectId: 4,
+          payload: const {'hours': 1},
+          createdAt: DateTime.utc(2026, 12, 24),
+        ),
+      );
+    }
     final manager = _Manager(complete: complete);
     await tester.pumpWidget(
       ProviderScope(
@@ -91,6 +109,7 @@ void main() {
           connectionManagerProvider.overrideWith(() => manager),
           uploadQueueProvider.overrideWith(() => _Queue(drafts)),
           timersProvider.overrideWith(() => _Timers(timers)),
+          unansweredTimeEntryStoreProvider.overrideWith((ref) async => store),
         ],
         child: const MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -123,6 +142,11 @@ void main() {
     await tester.tap(find.text(l10n.cancelButton));
     await tester.pumpAndSettle();
     expect(manager.removed, isEmpty);
+  });
+
+  testWidgets('names the time the server has not confirmed', (tester) async {
+    await openDialog(tester, timeEntries: ['a', 'b']);
+    expect(find.textContaining('1 time entry'), findsOneWidget);
   });
 
   testWidgets('counts timers without a connection for the last one', (

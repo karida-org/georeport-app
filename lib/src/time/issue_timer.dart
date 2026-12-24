@@ -65,6 +65,7 @@ class IssueTimer {
 
   IssueTimer copyWith({
     String? connectionId,
+    DateTime? startedAt,
     Duration? accumulated,
     DateTime? runningSince,
     bool clearRunning = false,
@@ -72,7 +73,7 @@ class IssueTimer {
     issueId: issueId,
     projectId: projectId,
     subject: subject,
-    startedAt: startedAt,
+    startedAt: startedAt ?? this.startedAt,
     connectionId: connectionId ?? this.connectionId,
     accumulated: accumulated ?? this.accumulated,
     runningSince: clearRunning ? null : (runningSince ?? this.runningSince),

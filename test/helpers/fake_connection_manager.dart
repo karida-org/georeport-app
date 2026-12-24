@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:georeport/src/api/gtt_sync_client.dart';
 import 'package:georeport/src/api/models/capabilities.dart';
+import 'package:georeport/src/api/models/current_user.dart';
 import 'package:georeport/src/connections/connection.dart';
 import 'package:georeport/src/connections/connection_manager.dart';
 
@@ -51,8 +52,10 @@ class _SessionAdapter extends ScriptedAdapter {
 /// A session on `https://<id>.example.org` whose server answers [replies].
 ({ActiveConnection connection, ScriptedAdapter adapter}) scriptedSession(
   String id,
-  List<ScriptedReply> replies,
-) {
+  List<ScriptedReply> replies, {
+  Map<String, Object> features = const {},
+  CurrentUser? currentUser,
+}) {
   final adapter = _SessionAdapter(replies);
   final baseUrl = 'https://$id.example.org';
   return (
@@ -68,7 +71,8 @@ class _SessionAdapter extends ScriptedAdapter {
         baseUrl: baseUrl,
         dio: Dio(BaseOptions(baseUrl: baseUrl))..httpClientAdapter = adapter,
       ),
-      capabilities: Capabilities.fromJson(const {}),
+      capabilities: Capabilities.fromJson({'capabilities': features}),
+      currentUser: currentUser,
     ),
   );
 }

@@ -5,6 +5,8 @@ import 'package:georeport/src/connections/connection_manager.dart';
 import 'package:georeport/src/features/time/timers_card.dart';
 import 'package:georeport/src/time/issue_timer.dart';
 import 'package:georeport/src/time/timers_notifier.dart';
+import 'package:georeport/src/time/unanswered_time_entry.dart';
+import 'package:georeport/src/time/unanswered_time_entry_store.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/fake_connection_manager.dart';
@@ -29,7 +31,46 @@ class _Timers extends TimersNotifier {
       paused.add((connectionId, issueId));
 }
 
+class _Paused extends TimersNotifier {
+  @override
+  Future<List<IssueTimer>> build() async => const [];
+}
+
 void main() {
+  testWidgets('shows the time the server has not confirmed', (tester) async {
+    UnansweredTimeEntry entry(String connectionId, int issueId) =>
+        UnansweredTimeEntry(
+          key: '$issueId',
+          connectionId: connectionId,
+          issueId: issueId,
+          projectId: 1,
+          payload: const {'hours': 1.5},
+          createdAt: DateTime.utc(2026, 12, 24),
+        );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          timersProvider.overrideWith(_Paused.new),
+          unansweredTimeEntriesProvider.overrideWith(
+            (ref) async => [entry('a', 7), entry('b', 8)],
+          ),
+          connectionManagerProvider.overrideWith(
+            () => FakeConnectionManager(scriptedSession('a', []).connection),
+          ),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: TimersCard()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('#7: 1.5 h, not confirmed'), findsOneWidget);
+    expect(find.textContaining('#8'), findsNothing);
+  });
+
   testWidgets('a timer running on another connection can be paused', (
     tester,
   ) async {
@@ -38,6 +79,7 @@ void main() {
       ProviderScope(
         overrides: [
           timersProvider.overrideWith(() => timers),
+          unansweredTimeEntriesProvider.overrideWith((ref) async => const []),
           connectionManagerProvider.overrideWith(
             () => FakeConnectionManager(scriptedSession('a', []).connection),
           ),

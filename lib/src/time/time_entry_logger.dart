@@ -1,0 +1,237 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../connections/active_connection.dart';
+import '../connections/connection_gate.dart';
+import 'timers_notifier.dart';
+import 'unanswered_time_entry.dart';
+import 'unanswered_time_entry_store.dart';
+
+final timeEntryLoggerProvider = Provider<TimeEntryLogger>(TimeEntryLogger.new);
+
+enum TimeEntryOutcome {
+  logged,
+
+  /// An earlier attempt had logged it, and the entry is no longer there.
+  goneSince,
+}
+
+/// Logs time once, also when the answer of the server gets lost.
+///
+/// On a server that knows the `Idempotency-Key`, every entry is stored with
+/// its key before it is sent, and stays stored until the server has said what
+/// became of it. On an older server an entry is sent as it always was: the
+/// header would be ignored there, and promise something that is not true.
+class TimeEntryLogger {
+  TimeEntryLogger(this._ref);
+
+  static const capability = 'time_entry_idempotency_key';
+
+  final Ref _ref;
+
+  /// The requests on their way, by key. The sheet can be closed and opened
+  /// again meanwhile; it then waits for the same answer.
+  final _running = <String, Future<TimeEntryOutcome>>{};
+
+  Future<TimeEntryOutcome>? running(UnansweredTimeEntry entry) =>
+      _running[entry.key];
+
+  Future<UnansweredTimeEntryStore> get _store =>
+      _ref.read(unansweredTimeEntryStoreProvider.future);
+
+  /// Logs a new entry and closes the issue's timer. Throws a
+  /// [TimeEntryUnansweredException] when it is not known whether the time was
+  /// logged. A [DioException] means that it was not, except from an older
+  /// server, where nobody can tell.
+  Future<TimeEntryOutcome> log(
+    ActiveConnection session, {
+    required int issueId,
+    required int projectId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final connectionId = session.connection.id;
+    final timers = _ref.read(timersProvider.notifier);
+    if (!session.capabilities.supports(capability)) {
+      await session.client.createTimeEntry(issueId, payload);
+      await timers.stop(connectionId, issueId);
+      return TimeEntryOutcome.logged;
+    }
+    final now = _ref.read(clockProvider)();
+    final entry = UnansweredTimeEntry(
+      key: newIdempotencyKey(),
+      connectionId: connectionId,
+      issueId: issueId,
+      projectId: projectId,
+      payload: payload,
+      createdAt: now,
+      accountId: session.currentUser?.id,
+      timed: timers.timerFor(connectionId, issueId)?.elapsed(now),
+    );
+    return _track(entry, () async {
+      final store = await _store;
+      await _ref
+          .read(connectionGateProvider)
+          .write(connectionId, () => store.put(entry));
+      return _send(session, entry, repeated: false);
+    });
+  }
+
+  Future<TimeEntryOutcome> _track(
+    UnansweredTimeEntry entry,
+    Future<TimeEntryOutcome> Function() task,
+  ) async {
+    final request = _running[entry.key] = task();
+    try {
+      return await request;
+    } finally {
+      // Not awaited: it is the request itself, which is done.
+      unawaited(_running.remove(entry.key));
+      _ref.invalidate(unansweredTimeEntriesProvider);
+    }
+  }
+
+  /// Whether [entry] can be sent again without logging the time twice.
+  bool canRepeat(ActiveConnection? session, UnansweredTimeEntry entry) =>
+      session != null &&
+      session.connection.id == entry.connectionId &&
+      session.capabilities.supports(capability) &&
+      entry.isRepeatable(
+        accountId: session.currentUser?.id,
+        now: _ref.read(clockProvider)(),
+      );
+
+  /// Sends [entry] again, unchanged. Throws like [log].
+  Future<TimeEntryOutcome> repeat(
+    ActiveConnection session,
+    UnansweredTimeEntry entry,
+  ) {
+    if (!canRepeat(session, entry)) {
+      throw StateError('Sending this entry again could log it twice');
+    }
+    return running(entry) ??
+        _track(entry, () => _send(session, entry, repeated: true));
+  }
+
+  /// The user found [entry] on the server: it needs no answer any more, and
+  /// its time comes off the timer.
+  Future<void> confirm(UnansweredTimeEntry entry) async {
+    await _settle(entry, repeated: true);
+    _ref.invalidate(unansweredTimeEntriesProvider);
+  }
+
+  /// The user found that [entry] is not on the server. Its time stays on the
+  /// timer, to be logged again.
+  Future<void> discard(UnansweredTimeEntry entry) async {
+    await (await _store).remove(entry.key);
+    _ref.invalidate(unansweredTimeEntriesProvider);
+  }
+
+  Future<TimeEntryOutcome> _send(
+    ActiveConnection session,
+    UnansweredTimeEntry entry, {
+    required bool repeated,
+  }) async {
+    try {
+      final outcome = await _deliver(session, entry);
+      await _settle(entry, repeated: repeated);
+      return outcome;
+    } on DioException catch (error) {
+      if (_notLogged(error.response?.statusCode, repeated: repeated)) {
+        await discard(entry);
+        rethrow;
+      }
+      await _pauseTimer(entry);
+      throw TimeEntryUnansweredException(entry, error);
+      // An answer that cannot be read (a login page of the network, say) or a
+      // failure after it: only the server knows, and repeating is safe.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      await _pauseTimer(entry);
+      throw TimeEntryUnansweredException(entry, error);
+    }
+  }
+
+  /// 201 for the first attempt that arrives, 200 for a repeated one, and 410
+  /// when the entry it logged is no longer there.
+  static Future<TimeEntryOutcome> _deliver(
+    ActiveConnection session,
+    UnansweredTimeEntry entry,
+  ) async {
+    try {
+      await session.client.createTimeEntry(
+        entry.issueId,
+        entry.payload,
+        idempotencyKey: entry.key,
+      );
+      return TimeEntryOutcome.logged;
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 410) {
+        return TimeEntryOutcome.goneSince;
+      }
+      rethrow;
+    }
+  }
+
+  /// Whether an answer rules out that the time was logged.
+  ///
+  /// A 422 always does: the entry is repeated unchanged, so it cannot be the
+  /// one about a key used for something else. Other refusals speak only for
+  /// their own request, not for an earlier one without an answer. A 503 says
+  /// that the server cannot look at the key now, so it settles nothing.
+  static bool _notLogged(int? status, {required bool repeated}) =>
+      status == 422 ||
+      (!repeated &&
+          status != null &&
+          status >= 400 &&
+          status < 500 &&
+          status != 408);
+
+  Future<void> _settle(
+    UnansweredTimeEntry entry, {
+    required bool repeated,
+  }) async {
+    if (!await (await _store).remove(entry.key)) {
+      return; // another attempt got its answer first
+    }
+    final timers = _ref.read(timersProvider.notifier);
+    await _bestEffort(() async {
+      if (!repeated) {
+        await timers.stop(entry.connectionId, entry.issueId);
+      } else if (entry.timed case final Duration timed) {
+        // The timer may have been used again since the first attempt.
+        await timers.takeOff(entry.connectionId, entry.issueId, timed);
+      }
+    });
+  }
+
+  /// The user was done with this stretch of work when logging it.
+  Future<void> _pauseTimer(UnansweredTimeEntry entry) => _bestEffort(
+    () => _ref
+        .read(timersProvider.notifier)
+        .pause(entry.connectionId, entry.issueId),
+  );
+
+  /// A timer that cannot be saved must not change what is said about the
+  /// entry itself.
+  static Future<void> _bestEffort(Future<void> Function() task) async {
+    try {
+      await task();
+    } on Exception catch (error) {
+      debugPrint('Could not update the timer of a logged entry: $error');
+    }
+  }
+}
+
+/// The server has not said what became of [entry]; it is kept for a repeat.
+class TimeEntryUnansweredException implements Exception {
+  const TimeEntryUnansweredException(this.entry, this.cause);
+
+  final UnansweredTimeEntry entry;
+  final Object cause;
+
+  @override
+  String toString() => 'No answer for this time entry: $cause';
+}
