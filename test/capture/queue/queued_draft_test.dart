@@ -74,6 +74,20 @@ void main() {
       expect(status?.status, 413);
     });
 
+    test('is not taken for the words of the server when it is technical', () {
+      for (final (text, kind) in [
+        (
+          "PathNotFoundException: Cannot open file, path = '/a/photo_0'",
+          FailureKind.notPrepared,
+        ),
+        ('Exception: Invalid image', FailureKind.notPrepared),
+        ('Bad state: Upload returned no token', FailureKind.unusableAnswer),
+        ("type 'int' is not a subtype of 'String'", FailureKind.unusableAnswer),
+      ]) {
+        expect(read(QueuedDraftState.failed, text)?.kind, kind);
+      }
+    });
+
     test('is left out for a waiting one, which finds it again', () {
       for (final state in [
         QueuedDraftState.pending,

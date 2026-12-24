@@ -69,7 +69,11 @@ class _OutboxTile extends ConsumerWidget {
             if (entry.failure case final Failure failure) ...[
               const SizedBox(height: 4),
               Text(
-                reportFailureText(l10n, failure),
+                // While it waits, the reason can be about another request than
+                // the one that creates the report.
+                failed
+                    ? reportFailureText(l10n, failure)
+                    : failureText(l10n, failure),
                 maxLines: failure.kind == FailureKind.other ? 3 : null,
                 overflow: failure.kind == FailureKind.other
                     ? TextOverflow.ellipsis

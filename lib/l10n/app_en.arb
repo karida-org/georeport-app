@@ -260,7 +260,7 @@
   "reportNotAllowed": "Your account is not allowed to send this report. Ask the person who runs the server.",
   "reportNotFound": "The server did not find where this report belongs. Its project may have been removed or closed.",
   "reportTooLarge": "This report is larger than the server allows. Its photos may be too big.",
-  "reportNotPrepared": "This report could not be prepared for sending. A photo may be missing or damaged.",
+  "reportNotPrepared": "This report could not be prepared for sending. A photo may be missing or damaged, or this device may be out of storage.",
   "outboxRetry": "Retry now",
   "outboxDiscard": "Discard",
   "outboxDiscardTitle": "Discard this report?",

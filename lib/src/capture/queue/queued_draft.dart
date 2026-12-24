@@ -165,17 +165,23 @@ class QueuedDraft {
 
   static const maxRetryDelay = Duration(minutes: 15);
 
-  /// Earlier versions stored a text. For a rejected draft it is what the
-  /// server said, or the status. For a waiting one it can be technical, and
+  /// Earlier versions stored a text. For a failed draft it is what the server
+  /// said, the status, or an error of the app itself. For a waiting one it can be technical, and
   /// the next attempt finds the reason again.
   static Failure? _earlierFailure(Object? text, QueuedDraftState state) {
     if (text is! String || state != QueuedDraftState.failed) {
       return null;
     }
     final status = RegExp(r'^HTTP (\d{3})$').firstMatch(text)?.group(1);
-    return status == null
-        ? Failure(FailureKind.server, text: text)
-        : Failure(FailureKind.status, status: int.parse(status));
+    if (status != null) {
+      return Failure(FailureKind.status, status: int.parse(status));
+    }
+    if (text.startsWith('Bad state: ') || text.startsWith("type '")) {
+      return const Failure(FailureKind.unusableAnswer);
+    }
+    return RegExp(r'^\w*Exception\b').hasMatch(text)
+        ? const Failure(FailureKind.notPrepared)
+        : Failure(FailureKind.server, text: text);
   }
 
   /// A rejected draft on its way out again. Uploads are gone from the server

@@ -70,6 +70,16 @@ void main() {
     expect(find.text(ja.errorConnection), findsOneWidget);
   });
 
+  testWidgets('does not call a waiting report rejected', (tester) async {
+    // The check whether it already arrived can be refused as well.
+    for (final state in [QueuedDraftState.pending, QueuedDraftState.creating]) {
+      for (final status in [403, 404]) {
+        await show(tester, state, Failure(FailureKind.status, status: status));
+        expect(find.text(en.errorServerStatus(status)), findsOneWidget);
+      }
+    }
+  });
+
   testWidgets('blames the server only for what it decided', (tester) async {
     await show(
       tester,

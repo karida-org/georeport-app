@@ -33,7 +33,7 @@ String failureText(AppLocalizations l10n, Failure failure) =>
       _ => l10n.errorUnusableAnswer,
     };
 
-/// Like [failureText], for a report that could not be sent: a status that says
+/// Like [failureText], for a report that was rejected: a status that says
 /// what the user can do about the report gets its own sentence.
 String reportFailureText(AppLocalizations l10n, Failure failure) =>
     switch (failure) {
