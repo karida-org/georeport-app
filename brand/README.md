@@ -28,8 +28,9 @@ They also change things they should not. Check the diff and undo these:
 - `ios/Runner/Info.plist`: only the indentation changes.
 - `web/index.html`: a second `viewport` tag that stops people from zooming.
 
-The images in `web/icons/` and `app-icon-play-512.png` (the icon of the Play
-Store listing) do not come from the generators.
+The images in `web/icons/`, `app-icon-play-512.png` (the icon of the Play Store
+listing) and the notification icon (`drawable/ic_notification.xml`) do not come
+from the generators.
 
 ## The start screen
 
