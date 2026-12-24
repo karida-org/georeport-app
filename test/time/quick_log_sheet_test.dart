@@ -251,8 +251,12 @@ void main() {
     await tester.tap(find.text(l10n.timeUnansweredIsMissing));
     await tester.pumpAndSettle();
 
-    expect(store.entries, isEmpty);
     expect(tester.widget<TextField>(hours()).enabled, isTrue);
+    await tester.enterText(hours(), '3');
+    // Closed before the corrected entry is sent, nothing is lost.
+    expect(store.entries.single.payload['hours'], 2);
+    await submit(tester, l10n.timeLogButton);
+    expect(store.entries.single.payload['hours'], 3);
   });
 
   for (final (what, finish) in [('discarded', _isMissing), ('refused', null)]) {
@@ -280,17 +284,23 @@ void main() {
     });
   }
 
-  testWidgets('all time of a newer timer is in the form', (tester) async {
-    await open(tester, [lost], tracked: const Duration(hours: 1));
-    await submit(tester, l10n.timeLogButton);
-    timers
-      ..id = 'second'
-      ..tracked = const Duration(hours: 3);
-    await tester.tap(find.text(l10n.timeUnansweredIsMissing));
-    await tester.pumpAndSettle();
+  for (final (id, tracked, expected) in [
+    ('second', const Duration(hours: 3), '4.00'),
+    ('second', const Duration(seconds: 30), '1.02'),
+    ('first', const Duration(hours: 1, seconds: 30), '1.0'),
+  ]) {
+    testWidgets('$tracked on the $id timer makes $expected h', (tester) async {
+      await open(tester, [lost], tracked: const Duration(hours: 1));
+      await submit(tester, l10n.timeLogButton);
+      timers
+        ..id = id
+        ..tracked = tracked;
+      await tester.tap(find.text(l10n.timeUnansweredIsMissing));
+      await tester.pumpAndSettle();
 
-    expect(tester.widget<TextField>(hours()).controller!.text, '4.00');
-  });
+      expect(tester.widget<TextField>(hours()).controller!.text, expected);
+    });
+  }
 
   testWidgets('an entry can be settled without the project', (tester) async {
     await open(tester, [lost]);

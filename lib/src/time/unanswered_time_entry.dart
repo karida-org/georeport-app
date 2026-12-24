@@ -1,3 +1,5 @@
+import '../api/transport.dart';
+
 /// A time entry that was handed to the network and not answered yet.
 ///
 /// A request without an answer says nothing about whether the time was logged.
@@ -71,6 +73,13 @@ class UnansweredTimeEntry {
           accountId == null ||
           this.accountId == accountId);
 
+  /// Whether it was sent to [server]. The same for http and https, since a
+  /// server may move to the latter.
+  bool isFor(String server) => switch (this.server) {
+    final own? => withHttps(own) == withHttps(server),
+    null => false,
+  };
+
   /// Whether [server] still recognizes the key, as far as the app can tell.
   bool isRepeatable({
     required String server,
@@ -78,7 +87,7 @@ class UnansweredTimeEntry {
     required DateTime now,
   }) =>
       now.difference(createdAt) < _keyLifetime &&
-      this.server == server &&
+      isFor(server) &&
       this.accountId == accountId;
 
   Map<String, dynamic> toJson() => {

@@ -226,6 +226,19 @@ void main() {
     );
   });
 
+  test('the address is kept as it was used', () async {
+    final entry = await unanswered(
+      scriptedSession(
+        'a',
+        [_lost()],
+        features: _keyed,
+        baseUrl: 'http://a.example.org',
+      ).connection,
+    );
+
+    expect(entry.server, 'http://a.example.org');
+  });
+
   group('an entry is not repeated', () {
     Future<void> refuses(ActiveConnection session) async {
       final entry = (await stored())!;
@@ -276,7 +289,9 @@ void main() {
         'https://a.example.org',
       );
       // The same server, whichever way it is reached.
-      expect(logger.canRepeat(movedTo('http://a.example.org'), entry), isTrue);
+      final plain = movedTo('http://a.example.org');
+      expect(logger.canRepeat(plain, entry), isTrue);
+      expect(logger.movedFrom(plain, entry), isNull);
       expect(logger.movedFrom(session, entry), isNull);
     });
 
@@ -541,15 +556,40 @@ void main() {
       expect(container.read(timersProvider).value, isEmpty);
     });
 
-    test('leaves the time on the timer when it is not', () async {
-      await container.read(timeEntryLoggerProvider).discard(entry);
+    for (final features in [_keyed, const <String, bool>{}]) {
+      test('gives its place to a corrected one, features: $features', () async {
+        // An older version could not tell the account.
+        expect(entry.accountId, isNull);
+        final gate = Completer<void>();
+        final session = scriptedSession(
+          'a',
+          [
+            ScriptedReply.after(() => gate.future, 201, const {'id': 32}),
+          ],
+          features: features,
+          currentUser: const CurrentUser(id: 5, displayName: 'Aoi Mori'),
+        ).connection;
+        final request = container
+            .read(timeEntryLoggerProvider)
+            .log(
+              session,
+              issueId: 1,
+              projectId: 4,
+              payload: _payload,
+              replaces: entry,
+            );
+        final store = await container.read(
+          unansweredTimeEntryStoreProvider.future,
+        );
+        await pumpEventQueue();
+        expect(await store.list(), hasLength(1));
+        gate.complete();
 
-      expect(await stored(), isNull);
-      expect(
-        container.read(timersProvider).value!.single.elapsed(now),
-        const Duration(hours: 2),
-      );
-    });
+        expect(await request, TimeEntryOutcome.logged);
+        expect(await store.list(), isEmpty);
+        expect(container.read(timersProvider).value, isEmpty);
+      });
+    }
   });
 
   test('a request on its way is joined, not sent twice', () async {

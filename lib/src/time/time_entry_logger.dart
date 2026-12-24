@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/base_url.dart';
-import '../api/transport.dart';
 import '../connections/active_connection.dart';
 import '../connections/connection_gate.dart';
 import 'timers_notifier.dart';
@@ -49,16 +48,23 @@ class TimeEntryLogger {
   /// [TimeEntryUnansweredException] when it is not known whether the time was
   /// logged. A [DioException] means that it was not, except from an older
   /// server, where nobody can tell.
+  ///
+  /// It takes the place of [replaces], an entry the user did not find on the
+  /// server. That one is kept until then: the app can be closed before.
   Future<TimeEntryOutcome> log(
     ActiveConnection session, {
     required int issueId,
     required int projectId,
     required Map<String, dynamic> payload,
+    UnansweredTimeEntry? replaces,
   }) async {
     final connectionId = session.connection.id;
     final timers = _ref.read(timersProvider.notifier);
     if (!session.capabilities.supports(capability)) {
       await session.client.createTimeEntry(issueId, payload);
+      if (replaces != null) {
+        await _bestEffort(() => _discard(replaces));
+      }
       await timers.stop(connectionId, issueId);
       return TimeEntryOutcome.logged;
     }
@@ -80,7 +86,7 @@ class TimeEntryLogger {
       final store = await _store;
       await _ref
           .read(connectionGateProvider)
-          .write(connectionId, () => store.put(entry));
+          .write(connectionId, () => store.put(entry, replaces: replaces?.key));
       return _send(
         session,
         entry,
@@ -117,16 +123,12 @@ class TimeEntryLogger {
 
   /// Where [entry] was sent, when the connection has moved away from there.
   String? movedFrom(ActiveConnection? session, UnansweredTimeEntry entry) =>
-      session == null || entry.server == _serverOf(session)
-      ? null
-      : entry.server;
+      session == null || entry.isFor(_serverOf(session)) ? null : entry.server;
 
   /// Where the requests of [session] go. The address of its connection can
   /// already be a new one, while the user is moving it.
-  ///
-  /// The same for http and https, since a server may move to the latter.
   static String _serverOf(ActiveConnection session) =>
-      withHttps(withoutUserInfo(session.client.baseUrl));
+      withoutUserInfo(session.client.baseUrl);
 
   /// Sends [entry] again, unchanged. Throws like [log].
   Future<TimeEntryOutcome> repeat(
@@ -147,9 +149,9 @@ class TimeEntryLogger {
     _ref.invalidate(unansweredTimeEntriesProvider);
   }
 
-  /// The user found that [entry] is not on the server. Its time stays on the
-  /// timer, to be logged again.
-  Future<void> discard(UnansweredTimeEntry entry) async {
+  /// [entry] is not on the server. Its time stays on the timer, to be logged
+  /// again.
+  Future<void> _discard(UnansweredTimeEntry entry) async {
     await (await _store).remove(entry.key);
     _ref.invalidate(unansweredTimeEntriesProvider);
   }
@@ -168,7 +170,7 @@ class TimeEntryLogger {
       return outcome;
     } on DioException catch (error) {
       if (_notLogged(error.response?.statusCode, repeated: repeated)) {
-        await discard(entry);
+        await _discard(entry);
         rethrow;
       }
       await _pauseTimer(entry, stretch);
@@ -249,13 +251,13 @@ class TimeEntryLogger {
     }
   }
 
-  /// A timer that cannot be saved must not change what is said about the
-  /// entry itself.
+  /// A timer or an old entry that cannot be saved must not change what is said
+  /// about the entry itself.
   static Future<void> _bestEffort(Future<void> Function() task) async {
     try {
       await task();
     } on Exception catch (error) {
-      debugPrint('Could not update the timer of a logged entry: $error');
+      debugPrint('Could not clean up after a time entry: $error');
     }
   }
 }
