@@ -8,6 +8,7 @@ import '../issues/issues_cache.dart';
 import '../location/location_sharing_preference.dart';
 import '../storage/documents.dart';
 import '../time/timers_notifier.dart';
+import '../time/unanswered_time_entry_store.dart';
 import 'connection_meta_cache.dart';
 import 'scope_drift.dart';
 
@@ -41,6 +42,9 @@ class ConnectionLocalData {
       'timers': () => _ref
           .read(timersProvider.notifier)
           .removeFor(connectionId, includeUnowned: isLast),
+      'unanswered time entries': () async =>
+          (await _ref.read(unansweredTimeEntryStoreProvider.future))
+              .removeFor(connectionId),
       'dismissed prompts': () =>
           _ref.read(scopeDriftDismissalsProvider).clear(connectionId),
       'capture defaults': () => CaptureDefaults(connectionId).clear(),

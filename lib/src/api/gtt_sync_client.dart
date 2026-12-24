@@ -247,15 +247,27 @@ class GttSyncClient implements IssueSubmitApi {
   /// Logs time on an issue through the contract; runs as the authenticated
   /// user. Returns the created entry. A 422 carries the server's validation
   /// messages in the DioException response.
+  ///
+  /// With an [idempotencyKey] the request is safe to repeat, on servers with
+  /// the capability `time_entry_idempotency_key`. An answer that is not a time
+  /// entry is then an error, since the caller has to know that it was logged.
   Future<TimeEntry> createTimeEntry(
     int issueId,
-    Map<String, dynamic> payload,
-  ) async {
+    Map<String, dynamic> payload, {
+    String? idempotencyKey,
+  }) async {
     final response = await _dio.post<Map<String, dynamic>>(
       '/gtt_sync/issues/$issueId/time_entries',
       data: payload,
+      options: idempotencyKey == null
+          ? null
+          : Options(headers: {'Idempotency-Key': idempotencyKey}),
     );
-    return TimeEntry.fromJson(response.data ?? const {});
+    final entry = TimeEntry.fromJson(response.data ?? const {});
+    if (idempotencyKey != null && entry.id <= 0) {
+      throw const FormatException('Unexpected answer to a time entry');
+    }
+    return entry;
   }
 
   /// The authenticated user's own time entries for a date range; totals in

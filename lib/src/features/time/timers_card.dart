@@ -6,12 +6,14 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../connections/active_client.dart';
 import '../../time/issue_timer.dart';
 import '../../time/timers_notifier.dart';
+import '../../time/unanswered_time_entry.dart';
 import 'quick_log_sheet.dart';
 import 'time_providers.dart';
 
 /// The dashboard's timers card: the running timer ticking live, paused
-/// timers beneath, pause/resume and log-time actions per timer. Renders
-/// nothing while no timers exist, which is the normal state.
+/// timers beneath, pause/resume and log-time actions per timer, and time the
+/// server has not confirmed. Renders nothing while there is none of these,
+/// which is the normal state.
 class TimersCard extends ConsumerWidget {
   const TimersCard({super.key});
 
@@ -19,7 +21,8 @@ class TimersCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final timers = ref.watch(activeTimersProvider);
     final elsewhere = ref.watch(runningElsewhereProvider);
-    if (timers.isEmpty && elsewhere == null) {
+    final unanswered = ref.watch(activeUnansweredProvider);
+    if (timers.isEmpty && elsewhere == null && unanswered.isEmpty) {
       return const SizedBox.shrink();
     }
     final l10n = AppLocalizations.of(context);
@@ -40,6 +43,7 @@ class TimersCard extends ConsumerWidget {
             for (final timer in timers) _TimerRow(timer: timer, now: now),
             if (elsewhere case (:final timer, :final connection))
               _ElsewhereRow(timer: timer, connection: connection, now: now),
+            for (final entry in unanswered) _UnansweredRow(entry: entry),
           ],
         ),
       ),
@@ -107,6 +111,31 @@ class _TimerRow extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Logged time without an answer. Opens the sheet, which can send it again.
+class _UnansweredRow extends StatelessWidget {
+  const _UnansweredRow({required this.entry});
+
+  final UnansweredTimeEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.sync_problem),
+      title: Text(
+        l10n.timeUnansweredRow(entry.issueId, '${entry.payload['hours']}'),
+      ),
+      subtitle: Text(l10n.timeUnansweredRowHint),
+      onTap: () => showQuickLogSheet(
+        context,
+        issueId: entry.issueId,
+        projectId: entry.projectId,
       ),
     );
   }

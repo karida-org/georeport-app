@@ -79,6 +79,14 @@
       }
     }
   },
+  "connectRemoveTimeEntries": "{count, plural, one{1 time entry that the server has not confirmed will be deleted.} other{{count} time entries that the server has not confirmed will be deleted.}}",
+  "@connectRemoveTimeEntries": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "connectRemoveIncomplete": "The instance was removed, but some of its data could not be deleted. The app tries again the next time it starts.",
   "connectRemoveFailed": "The instance could not be removed: {message}",
   "@connectRemoveFailed": {
@@ -243,6 +251,25 @@
   "timeLogTitle": "Log time",
   "timeLogButton": "Log time",
   "timeLogged": "Time logged.",
+  "timeLoggedButGone": "This time was logged before, but the entry has been deleted or moved since. It was not logged again.",
+  "timeUnanswered": "The server has not confirmed this entry, so it may be logged or not. You can send it again: it is logged only once. Or look in Redmine whether it is there:",
+  "timeUnansweredCheck": "The server has not confirmed this entry, and sending it again could log it twice. Look in Redmine whether it is there:",
+  "timeUnansweredIsThere": "It is there",
+  "timeUnansweredIsMissing": "It is not there",
+  "timeUnansweredRow": "#{id}: {hours} h, not confirmed",
+  "@timeUnansweredRow": {
+    "placeholders": {
+      "id": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "String"
+      }
+    }
+  },
+  "timeUnansweredRowHint": "The server has not confirmed this time. Tap to finish.",
+  "timeSendAgainButton": "Send again",
+  "timeServerNotReady": "The server cannot log time at the moment. Try again later.",
   "timeHoursLabel": "Hours",
   "timeActivityLabel": "Activity",
   "timeCommentLabel": "Comment",
