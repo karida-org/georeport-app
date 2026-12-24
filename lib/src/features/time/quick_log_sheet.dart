@@ -393,10 +393,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: InputDecoration(
-                  labelText: l10n.timeHoursLabel,
-                  border: const OutlineInputBorder(),
-                ),
+                decoration: InputDecoration(labelText: l10n.timeHoursLabel),
               ),
             ),
             const SizedBox(width: 12),
@@ -416,10 +413,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
                         }
                       },
                 child: InputDecorator(
-                  decoration: InputDecoration(
-                    labelText: l10n.timeSpentOnLabel,
-                    border: const OutlineInputBorder(),
-                  ),
+                  decoration: InputDecoration(labelText: l10n.timeSpentOnLabel),
                   child: Text(_spentOn.toIso8601String().split('T').first),
                 ),
               ),
@@ -432,10 +426,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
             initialValue: section.activities.any((a) => a.id == activityId)
                 ? activityId
                 : null,
-            decoration: InputDecoration(
-              labelText: l10n.timeActivityLabel,
-              border: const OutlineInputBorder(),
-            ),
+            decoration: InputDecoration(labelText: l10n.timeActivityLabel),
             items: [
               for (final activity in section.activities)
                 DropdownMenuItem(
@@ -452,10 +443,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
         TextField(
           controller: _comment,
           enabled: !_locked,
-          decoration: InputDecoration(
-            labelText: l10n.timeCommentLabel,
-            border: const OutlineInputBorder(),
-          ),
+          decoration: InputDecoration(labelText: l10n.timeCommentLabel),
         ),
         if (unanswered != null)
           ..._settling(l10n, unanswered, hasForm: true)

@@ -4,6 +4,7 @@ import 'package:maplibre/maplibre.dart' hide Position;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../brand/georeport_colors.dart';
 import '../../map/map_style.dart';
 
 /// Full-screen location chooser: the pin stays centered, the map moves under
@@ -56,7 +57,12 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             child: Center(
               child: Padding(
                 padding: EdgeInsets.only(bottom: 36),
-                child: Icon(Icons.place, size: 40, color: Color(0xFF00695C)),
+                child: Icon(
+                  Icons.place,
+                  size: 40,
+                  // The map is light in both themes.
+                  color: GeoreportColors.lightReport,
+                ),
               ),
             ),
           ),

@@ -48,10 +48,7 @@ class CaptureProjectStep extends StatelessWidget {
           initialValue: projects.any((project) => project.id == projectId)
               ? projectId
               : null,
-          decoration: InputDecoration(
-            labelText: l10n.issueProjectLabel,
-            border: const OutlineInputBorder(),
-          ),
+          decoration: InputDecoration(labelText: l10n.issueProjectLabel),
           items: [
             for (final project in projects)
               DropdownMenuItem(value: project.id, child: Text(project.name)),
@@ -64,10 +61,7 @@ class CaptureProjectStep extends StatelessWidget {
         else
           DropdownButtonFormField<int>(
             initialValue: trackerId,
-            decoration: InputDecoration(
-              labelText: l10n.captureTrackerLabel,
-              border: const OutlineInputBorder(),
-            ),
+            decoration: InputDecoration(labelText: l10n.captureTrackerLabel),
             items: [
               for (final tracker in schema.trackersForNewIssue)
                 DropdownMenuItem(value: tracker.id, child: Text(tracker.name)),

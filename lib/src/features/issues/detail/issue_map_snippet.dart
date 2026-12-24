@@ -2,19 +2,18 @@ import 'package:maplibre/maplibre.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../api/models/bundle.dart';
-import '../../../api/models/gtt_style_settings.dart';
 import '../../../api/models/issue_document.dart';
 import '../../../api/models/issue_summary.dart';
 import '../../../map/bundle_sources.dart';
 import '../../../map/issue_layers.dart';
 import '../../../map/map_style.dart';
 
-/// A small, non-interactive map showing one issue's geometry.
+/// A small, non-interactive map showing one issue's geometry in coral, the
+/// color of a report.
 class IssueMapSnippet extends StatelessWidget {
-  const IssueMapSnippet({required this.issue, this.styleSettings, super.key});
+  const IssueMapSnippet({required this.issue, super.key});
 
   final IssueDocument issue;
-  final GttStyleSettings? styleSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +24,7 @@ class IssueMapSnippet extends StatelessWidget {
     return SizedBox(
       height: 180,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         child: MapLibreMap(
           options: MapOptions(
             initStyle: mapStyleUrl,
@@ -58,6 +57,6 @@ class IssueMapSnippet extends StatelessWidget {
       geometryJson: issue.geometryJson,
     );
     await addIssueSources(style, bundleToSources([feature]));
-    await addIssueLayers(style, statusColors: styleSettings?.statusColors);
+    await addReportLayers(style);
   }
 }

@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../brand/georeport_colors.dart';
+
 /// Rasterizes an SVG string (for example a GTT tracker icon) into PNG bytes,
 /// suitable for registering as a map style image.
 ///
@@ -11,7 +13,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 Future<Uint8List> rasterizeSvg(
   String svg, {
   int size = 48,
-  Color color = const Color(0xFF00695C),
+  Color color = GeoreportColors.lightPrimary,
 }) async {
   final pictureInfo = await vg.loadPicture(
     SvgStringLoader(svg, theme: SvgTheme(currentColor: color)),
