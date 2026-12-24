@@ -16,7 +16,7 @@ class NotSentNotice extends StatelessWidget {
 
   final bool canRepeat;
   final bool canChange;
-  final VoidCallback? onDropped;
+  final VoidCallback onDropped;
 
   @override
   Widget build(BuildContext context) {

@@ -1,6 +1,7 @@
 import '../api/transport.dart';
 
-/// A time entry that was handed to the network and not answered yet.
+/// A time entry without an answer of the server yet, or one that could not
+/// even be sent ([notSent]).
 ///
 /// A request without an answer says nothing about whether the time was logged.
 /// The entry is therefore repeated exactly as it was first sent, with the same

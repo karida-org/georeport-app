@@ -316,7 +316,11 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
           children: [
             Text(l10n.timeLogFailed(errorText(l10n, error))),
             if (_unanswered case final entry?)
-              ..._settling(l10n, entry, hasForm: false),
+              ..._settling(l10n, entry, hasForm: false)
+            else if (_error case final error?) ...[
+              const SizedBox(height: 12),
+              Text(error),
+            ],
           ],
         ),
         data: (data) => _looking
@@ -337,15 +341,15 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     final canRepeat = logger.canRepeat(session, entry);
     return [
       const SizedBox(height: 16),
-      if (entry.notSent)
-        NotSentNotice(
-          canRepeat: canRepeat,
-          canChange: hasForm,
-          onDropped: _submitting
-              ? null
-              : () => _resolve(entry, isThere: false, hasForm: hasForm),
-        )
-      else
+      if (entry.notSent) ...[
+        // Not certain any more while it is being sent.
+        if (!_submitting)
+          NotSentNotice(
+            canRepeat: canRepeat,
+            canChange: hasForm,
+            onDropped: () => _resolve(entry, isThere: false, hasForm: hasForm),
+          ),
+      ] else
         UnansweredNotice(
           canRepeat: canRepeat,
           movedFrom: logger.movedFrom(session, entry),

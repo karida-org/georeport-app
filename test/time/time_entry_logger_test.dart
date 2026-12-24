@@ -207,11 +207,16 @@ void main() {
   group('an entry that was not sent', () {
     test('is known as such after a restart, until it is sent', () async {
       UnansweredTimeEntry? whileSending;
+      UnansweredTimeEntry? shown;
       final server = scriptedSession('a', [
         _offline(),
         _offline(),
         ScriptedReply.after(
-          () async => whileSending = await stored(),
+          () async {
+            whileSending = await stored();
+            shown = (await container.read(unansweredTimeEntriesProvider.future))
+                .single;
+          },
           201,
           const {'id': 31},
         ),
@@ -231,9 +236,21 @@ void main() {
         ),
       );
       expect((await stored())!.notSent, isTrue);
+      final showing = container.listen(
+        unansweredTimeEntriesProvider,
+        (_, _) {},
+      );
+      expect(
+        (await container.read(unansweredTimeEntriesProvider.future))
+            .single
+            .notSent,
+        isTrue,
+      );
 
       expect(await repeat(server.connection), TimeEntryOutcome.logged);
+      showing.close();
       expect(whileSending!.notSent, isFalse);
+      expect(shown!.notSent, isFalse);
       expect(await stored(), isNull);
     });
 

@@ -214,6 +214,42 @@ void main() {
     expect(store.entries, isEmpty);
   });
 
+  testWidgets('does not say so any more while the entry is being sent', (
+    tester,
+  ) async {
+    await open(tester, [offline]);
+    await tester.enterText(hours(), '1.5');
+    await submit(tester, l10n.timeLogButton);
+
+    final answer = Completer<void>();
+    await open(tester, [
+      ScriptedReply.after(() => answer.future, 201, const {'id': 31}),
+    ]);
+    await tester.tap(button(l10n.timeSendAgainButton));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(l10n.timeNotSent), findsNothing);
+
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.timeLogged), findsOneWidget);
+  });
+
+  testWidgets('says why a repeat was refused without the project', (
+    tester,
+  ) async {
+    await open(tester, [offline]);
+    await tester.enterText(hours(), '1.5');
+    await submit(tester, l10n.timeLogButton);
+    await open(tester, [
+      const ScriptedReply(403, {'error': 'No longer allowed'}),
+    ], schema: false);
+    await submit(tester, l10n.timeSendAgainButton);
+
+    expect(find.textContaining('No longer allowed'), findsOneWidget);
+    expect(store.entries, isEmpty);
+  });
+
   testWidgets('an entry that was not sent can be deleted without the project', (
     tester,
   ) async {

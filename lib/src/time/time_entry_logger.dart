@@ -47,7 +47,7 @@ class TimeEntryLogger {
 
   /// Logs a new entry and closes the issue's timer. Throws a
   /// [TimeEntryUnansweredException] when it is not known whether the time was
-  /// logged. A [DioException] means that it was not, except from an older
+  /// logged, or when the entry was not sent and is kept for a repeat. A [DioException] means that it was not, except from an older
   /// server, where nobody can tell.
   ///
   /// It takes the place of [replaces], an entry the user did not find on the
@@ -169,6 +169,7 @@ class TimeEntryLogger {
     if (entry.notSent) {
       // Not certain any more from here on, also when the app is closed now.
       await (await _store).update(entry.withNotSent(notSent: false));
+      _ref.invalidate(unansweredTimeEntriesProvider);
     }
     final first = !repeated || entry.notSent;
     try {
@@ -293,7 +294,8 @@ class TimeEntryLogger {
   }
 }
 
-/// The server has not said what became of [entry]; it is kept for a repeat.
+/// The server has not said what became of [entry], or it was not sent at all
+/// ([UnansweredTimeEntry.notSent]); it is kept for a repeat.
 class TimeEntryUnansweredException implements Exception {
   const TimeEntryUnansweredException(this.entry, this.cause);
 
