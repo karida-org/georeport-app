@@ -143,7 +143,7 @@ class _IssuesViewState extends ConsumerState<IssuesView> {
               child: switch (mode) {
                 IssuesViewMode.list => IssuesListView(
                   issues: visible,
-                  projects: data.projects,
+                  projects: data.allProjects,
                   style: active?.styleSettings,
                 ),
                 IssuesViewMode.map => IssuesMapLibreView(

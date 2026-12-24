@@ -308,7 +308,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
     // navigation.
     watchSessionEnd(ref, context);
     final issues = ref.watch(issuesProvider).value;
-    final projects = issues?.projects ?? const [];
+    final projects =
+        issues?.projectsForNewIssue(chosen: _projectId) ?? const [];
     // Effective selections: defaults are derived, never written during
     // build; state only changes on explicit user action. The last-used
     // project wins over the list head once known.
@@ -447,6 +448,8 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
         _customFieldValues.clear();
       }),
       onTrackerChanged: (value) => setState(() {
+        // A tracker is chosen for this project, so that is a choice as well.
+        _projectId = projectId;
         _trackerId = value;
         _customFieldValues.clear();
       }),
@@ -493,6 +496,11 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
         if (!isLast) {
           setState(() {
             _error = null;
+            // Seen and accepted, so it is a choice from here on: the default
+            // can change when the projects are loaded again.
+            if (_step == CaptureStep.project) {
+              _projectId = projectId;
+            }
             _step = CaptureStep.values[CaptureStep.values.indexOf(_step) + 1];
           });
           return;

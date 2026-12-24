@@ -99,6 +99,42 @@ void main() {
     expect(next.byId.keys.toSet(), {1, 3});
   });
 
+  group('projects for a new issue', () {
+    BundleProject project(int id, {bool? canAdd}) => BundleProject.fromJson({
+      'id': id,
+      'name': 'Project $id',
+      'can_add_issues': ?canAdd,
+    });
+    List<int> offered(IssuesState state, {int? chosen}) => [
+      for (final project in state.projectsForNewIssue(chosen: chosen))
+        project.id,
+    ];
+
+    test('are all known ones on an older server', () {
+      final state = IssuesState(
+        byId: const {},
+        projects: [project(1), project(2)],
+        cursor: 'c1',
+      );
+      expect(offered(state), [1, 2]);
+    });
+
+    test('leave out those where the user may not add issues', () {
+      final state = IssuesState(
+        byId: const {},
+        projects: [project(1, canAdd: false), project(2, canAdd: true)],
+        projectsWithoutIssues: [
+          project(3, canAdd: true),
+          project(4, canAdd: false),
+        ],
+        cursor: 'c1',
+      );
+      expect(offered(state), [2, 3]);
+      expect(offered(state, chosen: 4), [2, 3, 4]);
+      expect(offered(state.applyPage(_page())), [2, 3]);
+    });
+  });
+
   test('applyPage keeps the cursor when the page carries none', () {
     final state = IssuesState(byId: const {}, projects: const [], cursor: 'c1');
     expect(state.applyPage(_page(nextSince: '')).cursor, 'c1');

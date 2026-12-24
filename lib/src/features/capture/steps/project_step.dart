@@ -39,7 +39,10 @@ class CaptureProjectStep extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DropdownButtonFormField<int>(
-          initialValue: projectId,
+          // The user can lose access to the project while writing.
+          initialValue: projects.any((project) => project.id == projectId)
+              ? projectId
+              : null,
           decoration: InputDecoration(
             labelText: l10n.issueProjectLabel,
             border: const OutlineInputBorder(),

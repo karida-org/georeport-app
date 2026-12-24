@@ -83,6 +83,33 @@ void main() {
     expect(state.byId[69]!.isPlaced, isFalse);
   });
 
+  test('the projects without issues come back too', () async {
+    final loadedAt = DateTime.utc(2026, 12, 24, 1);
+    await cache.save(
+      IssuesState(
+        byId: const {},
+        projects: const [],
+        projectsWithoutIssues: const [
+          BundleProject(
+            id: 3,
+            identifier: 'new',
+            name: 'New',
+            hasBoundary: false,
+            canAddIssues: false,
+          ),
+        ],
+        cursor: 'c1',
+        loadedAt: loadedAt,
+      ),
+      syncedAt: loadedAt,
+    );
+
+    final state = (await cache.load())!.state;
+    expect(state.projectsWithoutIssues.single.name, 'New');
+    expect(state.projectsWithoutIssues.single.canAddIssues, isFalse);
+    expect(state.loadedAt, loadedAt);
+  });
+
   test('a missing file loads as null', () async {
     expect(await cache.load(), isNull);
   });

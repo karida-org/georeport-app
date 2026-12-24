@@ -144,10 +144,10 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
       rethrow;
     }
     _recordSync(healthy: true);
-    final fresh = IssuesState(
-      byId: {for (final issue in bundle.issues) issue.summary.id: issue},
-      projects: bundle.projects,
+    final fresh = IssuesState.fromBundle(
+      bundle,
       cursor: _cursorAt(client, asked),
+      loadedAt: asked,
     );
     await _persist(fresh);
     return fresh;
@@ -220,7 +220,9 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
       state = AsyncData(next);
       _recordSync(healthy: true);
       await _persist(next);
-      if (incomplete || next.lacksProject) {
+      if (incomplete ||
+          next.lacksProject ||
+          next.needsFullLoad(DateTime.now())) {
         await _complete(client);
       }
       // Same reasoning as build(): a malformed page must not leave the
@@ -258,7 +260,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
   String _cursorAt(GttSyncClient client, DateTime asked) =>
       client.toServerTime(asked).subtract(_cursorMargin).toIso8601String();
 
-  /// Loads everything again because the feed left something out. What the
+  /// Loads everything again because the feed leaves something out. What the
   /// feed did bring is shown by now, so a failure here can wait, and does:
   /// for a large instance this is not a small request.
   Future<void> _complete(GttSyncClient client) async {
@@ -341,10 +343,10 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
       return;
     }
     _missing.reloaded(held: ids);
-    final fresh = IssuesState(
-      byId: {for (final issue in bundle.issues) issue.summary.id: issue},
-      projects: bundle.projects,
+    final fresh = IssuesState.fromBundle(
+      bundle,
       cursor: _cursorAt(client, asked),
+      loadedAt: asked,
     );
     state = AsyncData(fresh);
     _recordSync(healthy: true);
