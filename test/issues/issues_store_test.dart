@@ -180,6 +180,34 @@ void main() {
       feed.knownIds = [1];
       await refresh();
       expect(held(), {1});
+
+      // But not when a later answer is for somebody else.
+      feed
+        ..user = {'id': 6, 'logged_in': true}
+        ..knownIds = [];
+      await expectLater(refresh(), throwsA(isA<OtherAccountException>()));
+      expect(held(), {1});
+    });
+
+    test('has to wait while the account cannot be looked up', () async {
+      // The first load is from an older server, so nothing was looked up.
+      container = open(account: null);
+      await container.read(issuesProvider.future);
+      final before = container.read(issuesProvider).requireValue.cursor;
+
+      feed
+        ..user = {'id': 6, 'logged_in': true}
+        ..nextSince = 'theirs'
+        ..accountStatus = 500;
+      await expectLater(refresh(), throwsA(isA<DioException>()));
+      expect(container.read(issuesProvider).requireValue.cursor, before);
+
+      feed
+        ..user = {'id': 5, 'logged_in': true}
+        ..nextSince = 'ours'
+        ..accountStatus = null;
+      await refresh();
+      expect(container.read(issuesProvider).requireValue.cursor, 'ours');
     });
   });
 

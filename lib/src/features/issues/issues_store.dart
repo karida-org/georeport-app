@@ -64,8 +64,8 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
 
   bool _refreshing = false;
 
-  /// The account the server named when the session did not know its own; asked
-  /// for once, and still null when the server does not tell.
+  /// The account to compare with when the session does not know its own;
+  /// looked up once, see [_lookUpAccount].
   int? _lookedUp;
 
   /// The session that was asked: a late answer must not count for another.
@@ -280,7 +280,9 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
   /// Throws unless an answer shows what the signed-in [account] may see.
   ///
   /// The server says so in [answered]. Where it does not, it is asked who is
-  /// signed in, but only when the answer [removes] issues from the list.
+  /// signed in, but only when the answer [removes] issues from the list. A
+  /// session that does not know its account has to find out first: until then
+  /// not even the cursor of the answer may be used.
   Future<void> _requireOwnView(
     GttSyncClient client,
     AnsweredUser? answered,
@@ -296,31 +298,24 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
       }
       return;
     }
-    final own = account ?? await _lookUpAccount(client, required: removes);
-    if (own != null && answered.id != own) {
+    if (answered.id != (account ?? await _lookUpAccount(client, answered))) {
       throw const OtherAccountException();
     }
   }
 
+  /// The account behind [client]. Where the server does not tell, it is the
+  /// one of the first answer, so that a later answer for another is noticed.
   Future<int?> _lookUpAccount(
-    GttSyncClient client, {
-    required bool required,
-  }) async {
-    if (identical(_lookedUpWith, client)) {
-      return _lookedUp;
-    }
-    try {
-      final id = await client.signedInUserId();
+    GttSyncClient client,
+    AnsweredUser answered,
+  ) async {
+    if (!identical(_lookedUpWith, client)) {
+      final id = await client.signedInUserId() ?? answered.id;
       _lookedUp = id;
       _lookedUpWith = client;
       return id;
-    } on DioException {
-      // Without the answer nothing may be removed, but the rest can go on.
-      if (required) {
-        rethrow;
-      }
-      return null;
     }
+    return _lookedUp;
   }
 
   /// Replaces state and cursor from a fresh bundle: the recovery for a

@@ -24,6 +24,9 @@ class InstanceAdapter implements HttpClientAdapter {
   /// Every host with the API keys it was sent.
   final keysSeen = <String>{};
 
+  /// Account ids by API key; any other key belongs to account 5.
+  final accounts = <String, int>{};
+
   /// No network: every request fails.
   bool offline = false;
 
@@ -69,7 +72,7 @@ class InstanceAdapter implements HttpClientAdapter {
       // As Redmine does, with the key the caller signed in with.
       '/users/current.json' => _json(200, {
         'user': {
-          'id': 5,
+          'id': accounts[options.headers['X-Redmine-API-Key']] ?? 5,
           'firstname': 'Aoi',
           'lastname': 'Mori',
           'api_key': options.headers['X-Redmine-API-Key'],

@@ -72,6 +72,34 @@ void main() {
       expect(meta?.capabilities.version, '1.2.3');
     });
 
+    test('forgetting the account deletes what cannot be read', () async {
+      final file = File('${temp.path}/connection-meta-c1.json');
+      await file.writeAsString('{"user": {"id": 5');
+      await cache.forgetUser('c1');
+
+      expect(file.existsSync(), isFalse);
+    });
+
+    test('forgetting the account deletes what cannot be rewritten', () async {
+      await cache.save(
+        'c1',
+        capabilities: Capabilities.fromJson(const {'version': '1.2.3'}),
+        styleSettings: const GttStyleSettings(),
+        currentUser: const CurrentUser(id: 5, displayName: 'Aoi Mori'),
+      );
+      // In the way of the new snapshot.
+      Directory('${temp.path}/connection-meta-c1.json.tmp').createSync();
+      await cache.forgetUser('c1');
+
+      expect(await cache.load('c1'), isNull);
+    });
+
+    test('forgetting the account of an unknown connection is fine', () async {
+      await cache.forgetUser('c1');
+
+      expect(temp.listSync(), isEmpty);
+    });
+
     test('a fallback identity is neither persisted nor resurrected', () async {
       await cache.save(
         'c1',
