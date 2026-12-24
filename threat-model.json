@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "repository": "https://github.com/karida-org/georeport-app",
-  "commit": "40bccfc6a6cc557c3c1928e17b2a41b6948e99be",
+  "commit": "90af3c3fcc10aec80e0343657b66811e2c66b54f",
   "date": "2026-12-16",
   "scope_subpath": null,
   "description": "Georeport is a Flutter mobile app (Android and iOS) for field work on a GTT-Redmine instance. It is a client of the redmine_gtt_sync contract: the user enters an instance address, signs in with an API key or OAuth (PKCE, system browser), captures issues from photos with a location into an offline outbox, works on issues on a map, logs time and can opt in to sharing their position. Credentials stay in platform secure storage and on the instance's origin. Caches and drafts are plain files in the app sandbox.",
@@ -233,7 +233,7 @@
       "parameter": "instance-address",
       "attacker_controllable": "no",
       "component": "connection-onboarding",
-      "caller_must_enforce": "enter only an instance address you trust, over https",
+      "caller_must_enforce": "enter only an instance address you trust",
       "provenance": "documented",
       "source": "lib/src/api/base_url.dart isUsableBaseUrl doc comment"
     },
@@ -251,7 +251,7 @@
       "parameter": "the-whole-probe-body-plugin-version-feature-flags-",
       "attacker_controllable": "yes",
       "component": "connection-onboarding",
-      "caller_must_enforce": "enter only an instance address you trust, over https",
+      "caller_must_enforce": "enter only an instance address you trust",
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
     },
@@ -296,9 +296,9 @@
       "parameter": "access-token-refresh-token-expires-in-scope",
       "attacker_controllable": "yes",
       "component": "oauth-signin",
-      "caller_must_enforce": "enter only an instance address you trust, over https",
+      "caller_must_enforce": "enter only an instance address you trust",
       "provenance": "documented",
-      "source": "lib/src/auth/oauth_flow.dart tokensFromResponseBody doc comment"
+      "source": "lib/src/auth/token_endpoint.dart tokensFromResponseBody doc comment"
     },
     {
       "entry_point": "401-on-any-oauth-request",
@@ -368,7 +368,7 @@
       "parameter": "tracker-icons-as-svg-text-status-colors-tile-layer",
       "attacker_controllable": "yes",
       "component": "gtt-sync-client",
-      "caller_must_enforce": "enter only an instance address you trust, over https",
+      "caller_must_enforce": "enter only an instance address you trust",
       "provenance": "documented",
       "source": "lib/src/api/gtt_sync_client.dart gttSettings doc comment"
     },
@@ -431,7 +431,7 @@
       "parameter": "rasterized-by-flutter-svg-lib-src-map-svg-raster-d",
       "attacker_controllable": "yes",
       "component": "content-rendering",
-      "caller_must_enforce": "enter only an instance address you trust, over https",
+      "caller_must_enforce": "enter only an instance address you trust",
       "provenance": "documented",
       "source": "lib/src/map/tracker_icons.dart addTrackerIconLayer doc comment"
     },
@@ -529,10 +529,10 @@
     "does_not": [
       "**Runtime**: Flutter 3.50 on the stable channel, pinned to 3.50.3 in CI. Android `compileSdk` 37 with Flutter's default `minSdk` and `targetSdk`. Dart code runs on one isolate; concurrency is asynchronous, not parallel.",
       "**Backup**: on Android, cloud backup and device transfer exclude the root, file, database, shared-preference and external domains, and `android:allowBackup` is false at `android/app/src/main/AndroidManifest.xml:17`. On iOS no file is excluded from device backup.",
-      "**Network**: Android permits cleartext HTTP and trusts user-installed certificate authorities in release builds. iOS ships no App Transport Security exception in `ios/Runner/Info.plist`, but App Transport Security does not govern the Dart-owned sockets the app uses through dio's default adapter, so `http` instances work on iOS as well and nothing on iOS stops cleartext.",
+      "**Network**: release and profile builds refuse cleartext in three places: the app's own requests, every Dart socket (`lib/main.dart:15`), and the platform settings, which cover native code such as the map. Android sets `cleartextTrafficPermitted` to false; iOS keeps App Transport Security without an exception in `ios/Runner/Info.plist`. The platform settings do not reach Dart sockets, so neither half replaces the other. User-installed certificate authorities are trusted by native code on Android, and not by the app's own requests there.",
       "**No child processes and no dynamic code loading** in `lib/src/` or `MainActivity.kt`.",
       "**Filesystem writes**: the outbox under the documents directory, the issues, session and schema caches and the timers file there, MapLibre's offline region store, and copies of shared and picked photos under the cache directory, deleted once read (a picked copy that the app never got to read stays there until the system clears the cache).",
-      "**System log**: `debugPrint` lines in release builds carry instance addresses, connection labels and error texts; no API key or token is printed. An address with a user name or password in it is refused (`lib/src/api/base_url.dart:49`), and the app leaves both out when it prints the address of a connection saved by an earlier version (`lib/src/connections/connection_manager.dart:87`).",
+      "**System log**: `debugPrint` lines in release builds carry instance addresses, connection labels and error texts; no API key or token is printed. An address with a user name or password in it is refused (`lib/src/api/base_url.dart:50`), and the app leaves both out when it prints the address of a connection saved by an earlier version (`lib/src/connections/connection_manager.dart:90`).",
       "**Process-wide state**: Riverpod providers hold the active session, the OAuth token in memory and fetched attachment bytes for two minutes after the fetch starts, and then until no widget watches them (`lib/src/widgets/authed_image.dart:18`)."
     ],
     "provenance": "documented"
@@ -556,8 +556,8 @@
     },
     {
       "name": "android-cleartextTrafficPermitted",
-      "default": "true",
-      "effect": "no effect on claimed properties",
+      "default": "false",
+      "effect": "preserves transport-security-enforced",
       "discouraged": false,
       "provenance": "documented",
       "source": "android/app/src/main/res/xml/network_security_config.xml header comment"
@@ -639,7 +639,7 @@
       "property": "credentials-in-secure-storage-only",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "the API key and the OAuth tokens of a connection are kept only in the platform secure storage (lib/src/connections/connection_store.dart:17), under one key per connection; the connection list and every cache file hold no credential. Of /users/current.json, which includes the API key on stock Redmine, the session cache keeps only the id and the name (lib/src/connections/connection_meta_cache.dart:57), and a cache written by an earlier version is cleaned at the next start (lib/src/connections/connection_manager.dart:59).",
+      "conditions": "the API key and the OAuth tokens of a connection are kept only in the platform secure storage (lib/src/connections/connection_store.dart:17), under one key per connection; the connection list and every cache file hold no credential. Of /users/current.json, which includes the API key on stock Redmine, the session cache keeps only the id and the name (lib/src/connections/connection_meta_cache.dart:57), and a cache written by an earlier version is cleaned at the next start (lib/src/connections/connection_manager.dart:61).",
       "provenance": "documented",
       "source": "lib/src/connections/connection.dart Connection doc comment"
     },
@@ -647,7 +647,7 @@
       "property": "oauth-endpoints-same-origin",
       "violation_symptom": "x-credential-misdirected",
       "severity_tier": "security",
-      "conditions": "the authorize and token endpoints the probe advertises are used only when they are http or https and have the same scheme, host and port as the instance address; otherwise /oauth/authorize and /oauth/token on that origin are used (lib/src/auth/oauth_config.dart:66); the redirect URI must use the georeport scheme or the built-in default is used (lib/src/auth/oauth_config.dart:45).",
+      "conditions": "the authorize and token endpoints the probe advertises are used only when they are http or https and have the same scheme, host and port as the instance address; otherwise /oauth/authorize and /oauth/token on that origin are used (lib/src/auth/oauth_config.dart:67); the redirect URI must use the georeport scheme or the built-in default is used (lib/src/auth/oauth_config.dart:45).",
       "provenance": "documented",
       "source": "lib/src/auth/oauth_config.dart oauthConfigFor doc comment"
     },
@@ -655,7 +655,7 @@
       "property": "oauth-pkce-and-state",
       "violation_symptom": "x-auth-bypass",
       "severity_tier": "security",
-      "conditions": "sign-in uses the authorization-code grant with an S256 PKCE challenge over a 64-character verifier from Random.secure (lib/src/auth/pkce.dart:11) and a 128-bit random state that the callback must echo (lib/src/auth/oauth_flow.dart:123); the grant happens in the system browser, so the app never sees the account's sign-in secret (lib/src/auth/oauth_flow.dart:62); the wait for the browser callback gives up after 5 minutes (lib/src/auth/oauth_flow.dart:113), and the token requests that follow time out after 15 s connecting and 30 s receiving; refreshes are single-flight, new tokens are saved before they are used (lib/src/auth/token_manager.dart:95), and a 401 is retried once after a forced refresh.",
+      "conditions": "sign-in uses the authorization-code grant with an S256 PKCE challenge over a 64-character verifier from Random.secure (lib/src/auth/pkce.dart:11) and a 128-bit random state that the callback must echo (lib/src/auth/oauth_flow.dart:115); the grant happens in the system browser, so the app never sees the account's sign-in secret (lib/src/auth/oauth_flow.dart:54); the wait for the browser callback gives up after 5 minutes (lib/src/auth/oauth_flow.dart:105), and the token requests that follow time out after 15 s connecting and 30 s receiving; refreshes are single-flight, new tokens are saved before they are used (lib/src/auth/token_manager.dart:95), and a 401 is retried once after a forced refresh.",
       "provenance": "documented",
       "source": "lib/src/auth/oauth_flow.dart OAuthFlow doc comment"
     },
@@ -663,7 +663,7 @@
       "property": "api-key-verified-before-save",
       "violation_symptom": "wrong-output",
       "severity_tier": "correctness",
-      "conditions": "an API key is saved only after /users/current.json returns a user with a positive id (lib/src/api/gtt_sync_client.dart:344), because the public probe and anonymous contract calls succeed with any key.",
+      "conditions": "an API key is saved only after /users/current.json returns a user with a positive id (lib/src/api/gtt_sync_client.dart:348), because the public probe and anonymous contract calls succeed with any key.",
       "provenance": "documented",
       "source": "lib/src/api/gtt_sync_client.dart validateAuth doc comment"
     },
@@ -671,15 +671,23 @@
       "property": "authenticated-fetch-same-origin",
       "violation_symptom": "x-credential-misdirected",
       "severity_tier": "security",
-      "conditions": "attachment and thumbnail fetches with credentials always go to the connection's own instance; an absolute URL from the instance is reduced to its path below the base (lib/src/api/gtt_sync_client.dart:287) before dio joins it to the base URL.",
+      "conditions": "attachment and thumbnail fetches with credentials always go to the connection's own instance; an absolute URL from the instance is reduced to its path below the base (lib/src/api/gtt_sync_client.dart:291) before dio joins it to the base URL.",
       "provenance": "documented",
       "source": "lib/src/api/gtt_sync_client.dart fetchBytes doc comment"
+    },
+    {
+      "property": "transport-security-enforced",
+      "violation_symptom": "cleartext-transmission",
+      "severity_tier": "security",
+      "conditions": "release and profile builds send nothing without encryption: not to a new or saved instance address (lib/src/connections/connection_manager.dart:107), not to the token endpoint, not after a redirect of a request or a file download (lib/src/api/origin_guard.dart:41), and not for a map style. The rule is a constant the compiler sets (lib/src/api/transport.dart:10), with no setting that changes it. Every Dart socket has the same rule underneath (lib/src/api/https_only_sockets.dart:16), and the settings of Android and iOS have it for native code. A connection saved with http is tried over https at the same host and port; if the server refuses that, the connection stays closed, the user is told why and can enter the https address, and its unsent reports are kept. Without an answer it resumes offline with a client that knows only https, and the home screen says that https is needed.",
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "credentials-confined-to-instance-origin",
       "violation_symptom": "x-credential-misdirected",
       "severity_tier": "security",
-      "conditions": "every request that carries the connection's API key or bearer token goes to the connection's own origin, or to https on the same host when an http address with the default port is moved there, and a redirect to any other origin never carries either. The HTTP client does not follow redirects (lib/src/api/origin_guard.dart:38); the app repeats a GET within the origin, or from http to https on the same host with the default ports, follows a file download elsewhere without credentials, and refuses every other redirect; once the server has pointed to https, the session stays there (lib/src/api/origin_guard.dart:54), and a new connection is saved with, and signs in at, the https address (lib/src/connections/connection_manager.dart:101); a connection saved with an http address is changed to https the first time the server leads there, after one request over http. The token endpoint's client follows no redirects either.",
+      "conditions": "every request that carries the connection's API key or bearer token goes to the connection's own origin, and a redirect to any other origin never carries either. The HTTP client does not follow redirects (lib/src/api/origin_guard.dart:47); the app repeats a GET within the origin, follows a file download elsewhere without credentials, and refuses every other redirect. The token endpoint's client follows no redirects either. One change of origin exists, from http to https on the same host: a connection saved with http by an earlier version is opened at the same port over https, after a request without credentials (lib/src/connections/connection_sessions.dart:139). The user can also move a saved connection to another address, by signing in there again; when the server changes, the old credentials are deleted before the new address is saved.",
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
     },
@@ -743,7 +751,7 @@
       "property": "forget-connection-clears-local-data",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "removing a connection revokes its OAuth access token (best effort) and deletes its secret, its preferences, its session, issues and schema caches, its outbox drafts with their photos, its timers, its capture defaults and its entries in the record of created issues (lib/src/connections/connection_local_data.dart:31). Writes of its secret, session, issues and schema caches and of new drafts are ordered against its removal, so a sign-in, a token refresh or a sync still in flight stores nothing afterwards (lib/src/connections/connection_gate.dart:25). A report being sent at that moment may still record the number of its issue. When a part cannot be deleted the user is told at the removal, and it is tried again at every start until it succeeds (lib/src/connections/connection_manager.dart:411). Limits: downloaded map regions belong to no connection and stay; a draft record the app cannot read is not recognized as belonging to the connection and stays with its photos; what removals by earlier versions left behind (drafts, schema caches) is not cleaned up.",
+      "conditions": "removing a connection revokes its OAuth access token (best effort) and deletes its secret, its preferences, its session, issues and schema caches, its outbox drafts with their photos, its timers, its capture defaults and its entries in the record of created issues (lib/src/connections/connection_local_data.dart:31). Writes of its secret, session, issues and schema caches and of new drafts are ordered against its removal, so a sign-in, a token refresh or a sync still in flight stores nothing afterwards (lib/src/connections/connection_gate.dart:25). A report being sent at that moment may still record the number of its issue. When a part cannot be deleted the user is told at the removal, and it is tried again at every start until it succeeds (lib/src/connections/connection_manager.dart:446). Limits: downloaded map regions belong to no connection and stay; a draft record the app cannot read is not recognized as belonging to the connection and stays with its photos; what removals by earlier versions left behind (drafts, schema caches) is not cleaned up.",
       "provenance": "documented",
       "source": "lib/src/connections/connection_local_data.dart ConnectionLocalData doc comment"
     },
@@ -774,15 +782,8 @@
   ],
   "properties_not_provided": [
     {
-      "property": "transport-security-enforced",
-      "reason": "Refusal of http instance addresses, or any upgrade of them, on Android or iOS. Credentials and data go in clear text to an http instance. Boundary: connection-onboarding, oauth-signin, gtt-sync-client; stated limit: http is accepted on purpose for LAN instances and Android allows cleartext",
-      "false_friend": false,
-      "provenance": "documented",
-      "source": "android/app/src/main/res/xml/network_security_config.xml header comment"
-    },
-    {
       "property": "user-installed-ca-excluded",
-      "reason": "Distrust of certificate authorities the user or a device manager installed. Android release builds trust them. Boundary: gtt-sync-client, oauth-signin; stated limit",
+      "reason": "Distrust of certificate authorities the user or a device manager installed. Native code on Android trusts them, and iOS decides for the app's own requests. Boundary: gtt-sync-client, oauth-signin, content-rendering; stated limit",
       "false_friend": false,
       "provenance": "documented",
       "source": "android/app/src/main/res/xml/network_security_config.xml trust-anchor comment"
@@ -893,7 +894,7 @@
     "publish-a-release"
   ],
   "downstream_responsibilities": [
-    "Enter only an instance address you trust, over https",
+    "Enter only an instance address you trust",
     "Prefer OAuth sign-in and avoid administrator API keys on phones",
     "Keep the device locked and encrypted",
     "Check the location and photos before submitting",
@@ -909,9 +910,9 @@
   ],
   "known_misuse": [
     {
-      "pattern": "Connecting to an http instance over a public network",
-      "why_unsafe": "**Connecting to an `http` instance over a public network.** Looks like it works the same; it hands the API key or token to anyone on the path. Instead: `https`.",
-      "instead": "https"
+      "pattern": "Giving people a debug build, which accepts http",
+      "why_unsafe": "**Giving people a debug build.** Looks like the same app; it accepts `http` and then hands the API key or token to anyone on the path. Instead: a release build.",
+      "instead": "a release build"
     },
     {
       "pattern": "Using an administrator's API key in the app",
@@ -941,21 +942,21 @@
   ],
   "known_non_findings": [
     {
-      "reported_as": "\"cleartext traffic permitted\" against network_security_config.xml",
-      "why_safe": "Covers gtt-sync-client; symptom 'cleartext-transmission'. Exact-match conditions (§1.15): the report shows only the setting, not a path that sends credentials over `http` to an `https` address.",
-      "cites": "properties_not_provided[0]",
-      "suppression": "the report shows only the setting, not a path that sends credentials over http to an https address"
+      "reported_as": "\"cleartext traffic permitted\" against the file under src/debug",
+      "why_safe": "Covers gtt-sync-client; symptom 'cleartext-transmission'. Exact-match conditions (§1.15): the report shows only that file, not a release build that permits or sends cleartext.",
+      "cites": "properties_provided[5]",
+      "suppression": "the report shows only that file, not a release build that permits or sends cleartext"
     },
     {
       "reported_as": "\"app trusts user-installed certificates\"",
       "why_safe": "Covers gtt-sync-client; symptom 'improper-certificate-validation'. Exact-match conditions (§1.15): the report shows only the `<certificates src=\"user\"/>` anchor and no bypass of system validation.",
-      "cites": "properties_not_provided[1]",
+      "cites": "properties_not_provided[0]",
       "suppression": "the report shows only the <certificates src=\"user\"/> anchor and no bypass of system validation"
     },
     {
       "reported_as": "\"release build type falls back to the debug signing config\" in android/app/build.gradle.kts",
       "why_safe": "Covers release-pipeline; symptom 'weak-signing'. Exact-match conditions (§1.15): the release job ran with the keystore secrets set and the signer check passed, or the build was a tester build without them.",
-      "cites": "properties_provided[16]",
+      "cites": "properties_provided[17]",
       "suppression": "the release job ran with the keystore secrets set and the signer check passed, or the build was a tester build without them"
     },
     {
