@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <!-- Optional, or Google Play hides the app from devices without it: a
+         location can also be picked on the map. -->
+    <uses-feature android:name="android.hardware.location" android:required="false"/>
     <!-- The running-timer reminder notification (Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
