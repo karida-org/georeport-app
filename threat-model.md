@@ -2,10 +2,10 @@
 
 ## 1.1 Header
 
-- **Project**: Georeport, the mobile app for GTT-Redmine, version 0.1.0
+- **Project**: Georeport, the mobile app for GTT-Redmine, version 0.2.0
   in `pubspec.yaml` (release tags `v0.1.0` and `v0.1.1`), repository
   <https://github.com/karida-org/georeport-app>.
-- **Version binding**: commit `cbb2ddf3b0156bcaeac2e985f8279a17712ceb52`
+- **Version binding**: commit `40bccfc6a6cc557c3c1928e17b2a41b6948e99be`
   (2026-12-24). A report against version *N* is triaged against the
   model as it stood at *N*, not HEAD. Uncommitted work and unmerged branches
   are not modeled.
@@ -53,7 +53,7 @@
   claim in this model carries either of the last two tags.
 - **Glossary**: a short plain-language key is at the end of this document
   (see "Glossary" after §1.19).
-- **Confidence**: 178 documented / 81 maintainer / 0 inferred / 0 assumption. Counting rule: one tag per parenthesized provenance marker in the body (§1.2 onward, header excluded), table cells and bullets alike; the plugin validator counts the same way.
+- **Confidence**: 180 documented / 81 maintainer / 0 inferred / 0 assumption. Counting rule: one tag per parenthesized provenance marker in the body (§1.2 onward, header excluded), table cells and bullets alike; the plugin validator counts the same way.
 - **Backtest note**: routed a 26-item corpus (4 items with a real historical outcome from this repository's fix commits and closed issues, 22 synthesized) in 13 clusters across 7 of the 8 contract dimensions (no item for recursive topology), first against the draft and again after ratification for the areas the answers changed. Dispositions: 12 `VALID`, 1 `VALID-HARDENING`, 7 `BY-DESIGN: property-disclaimed`, 4 `KNOWN-NON-FINDING`, 1 `OUT-OF-MODEL: adversary-not-in-scope`, 1 `OUT-OF-MODEL: unsupported-component`, 0 `OUT-OF-MODEL: non-default-build`, 0 `OUT-OF-MODEL: dependency-contract`, 0 `MODEL-GAP`. Fail-safe figure: 0 of the 4 historically-fixed items routed to a closing disposition (3 `VALID`, 1 `VALID-HARDENING`). 12 of 26 close outright; 1 escalates, because its licensing disclaimer (`author-content-size-limit`) is absence-based and security-critical, so the silence floor stops it from closing. Nine synthesized items route `VALID`; five of them described gaps in claimed properties at the first modeled commit, which are closed at this one; the same reports would be `VALID` again if a gap came back. Re-routed on 2026-12-24 for the changed areas: the reports about a tracking image in issue text and about a shared `file://` address moved from `BY-DESIGN` to `VALID`, because both are now claimed (the figures above include this). The routing table stays producer-side in an ignored file; only these aggregate figures are published.
 
 Georeport is a cross-platform mobile app, written in Flutter, for people who
@@ -111,8 +111,10 @@ exists for day-to-day development only *(documented, README.md section Developme
 unrelated instances and switches between them *(documented,
 `lib/src/connections/connection_manager.dart` `ConnectionManager` doc
 comment)*. Distribution today is a GitHub Release with an Android APK and
-AAB and an unsigned iOS archive; the AAB is for a future Play Store track
-*(documented, README.md section Releases)*.
+AAB and an unsigned iOS archive; test builds for the internal testing
+track of Google Play are built and uploaded from a maintainer's computer
+*(documented, README.md section Releases)*. On that path Google holds the app
+signing key; the upload key only proves who uploads.
 
 Roles, as the client of a hosted service needs them:
 
@@ -131,7 +133,9 @@ Roles, as the client of a hosted service needs them:
 - **Other apps on the device (untrusted)**: they can send images to the
   share target and open `georeport://` links *(maintainer, 2026-12)*.
 - **Release maintainer (trusted)**: whoever can push to the repository, push
-  a `v*.*.*` tag or run the release workflow by hand *(maintainer, 2026-12)*.
+  a `v*.*.*` tag or run the release workflow by hand *(maintainer, 2026-12)*, and
+  whoever can use the upload key or the service account that uploads to
+  Google Play *(documented, README.md section Google Play)*.
 
 | Component family | Representative entry point | Touches outside the process? | In model? | Provenance |
 | --- | --- | --- | --- | --- |
@@ -143,7 +147,7 @@ Roles, as the client of a hosted service needs them:
 | `capture-outbox` | the capture flow, `exifLocationOf`, `shrinkForUpload`, `DraftStore`, `UploadQueue`, `DraftSubmitter` | camera, photo library, filesystem, network | in | *(documented, `lib/src/capture/queue/draft_store.dart` `DraftStore` doc comment)* |
 | `share-intake` | `MainActivity` in `android/app/src/main/kotlin/org/georeport/MainActivity.kt` and `ShareIntake` in `lib/src/share/share_intake.dart` | other apps' content providers, filesystem (cache) | in | *(documented, `android/app/src/main/kotlin/org/georeport/MainActivity.kt` class comment)* |
 | `on-device-data` | `IssuesCache`, `ConnectionMetaCache`, `SchemaCache`, the timers file, the shared preferences, offline map regions, the Android backup rules | filesystem, preferences | in | *(documented, `lib/src/issues/issues_cache.dart` `IssuesCache` doc comment)* |
-| `release-pipeline` | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `android/app/build.gradle.kts` signing config | GitHub Actions, repository secrets, GitHub Releases | in | *(documented, README.md section Releases)* |
+| `release-pipeline` | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `android/app/build.gradle.kts` signing config, `tool/build_android_release.sh`, `tool/play_upload.sh` | GitHub Actions, repository secrets, GitHub Releases, Google Play | in | *(documented, README.md section Releases)* |
 | `redmine-server` | Redmine with `redmine_gtt` and `redmine_gtt_sync` | network | out (see §1.3) | *(documented, README.md section What it talks to)* |
 | `basemap-provider` | the MapLibre style at `https://tiles.openfreemap.org/styles/liberty` and its tiles | network | out (see §1.3) | *(documented, `lib/src/map/map_style.dart` `mapStyleUrl` doc comment)* |
 | `platform-and-browser` | Android and iOS, the Keystore and Keychain, the system browser, maps apps | device | out (see §1.3) | *(maintainer, 2026-12)* |
@@ -279,7 +283,8 @@ Reachability precondition per component:
 - `on-device-data`: reachable from what the other components write; direct
   access to the files needs the device or a backup of it.
 - `release-pipeline`: reachable from a pull request (CI), a tag push or a
-  manual dispatch (release).
+  manual dispatch (release). The Google Play scripts run only on a
+  maintainer's computer.
 
 ## 1.5 Assumptions about the environment
 
@@ -293,7 +298,7 @@ Reachability precondition per component:
   operating system to keep other apps out *(maintainer, 2026-12)*.
 - **Backup**: on Android, cloud backup and device transfer exclude the
   root, file, database, shared-preference and external domains, and `android:allowBackup` is false at
-  `android/app/src/main/AndroidManifest.xml:14` *(documented, `android/app/src/main/res/xml/data_extraction_rules.xml`
+  `android/app/src/main/AndroidManifest.xml:17` *(documented, `android/app/src/main/res/xml/data_extraction_rules.xml`
   header comment)*. On iOS no file is excluded from device backup
   *(maintainer, 2026-12)*.
 - **Network**: Android permits cleartext HTTP and trusts user-installed
@@ -412,7 +417,7 @@ untabled.
 | share intent | the provider's `DISPLAY_NAME`, reduced to a basename (`android/app/src/main/kotlin/org/georeport/MainActivity.kt:104`) | yes (any app) | resource-name | none: share-name-basename-only | *(documented, `android/app/src/main/kotlin/org/georeport/MainActivity.kt` `copyToCache` comment)* |
 | cache files (`on-device-data`) | issues, session and schema caches; corrupt files are ignored and rebuilt (`lib/src/issues/issues_cache.dart:77`) | no | serialized-state | keep the device locked and encrypted | *(documented, `lib/src/issues/issues_cache.dart` `load` comment)* |
 | pull request (`release-pipeline`) | code that CI runs with a read-only token and no secrets (`.github/workflows/ci.yml:9`) | yes (anyone who opens a pull request) | data, callback-code | none: signing-secrets-only-in-release-job | *(documented, `.github/workflows/ci.yml` `permissions`)* |
-| tag push or manual dispatch | the tag name or the `build-name` input, passed through the environment (`.github/workflows/release.yml:39`) | no (needs write access) | data | protect main and release tags with a repository ruleset | *(documented, `.github/workflows/release.yml` version step comment)* |
+| tag push or manual dispatch | the tag name, passed through the environment | no (needs write access) | data | protect main and release tags with a repository ruleset | *(documented, `.github/workflows/release.yml` version step comment)* |
 
 Size, shape and rate: response bodies are read whole into memory with no
 size limit of the app's own; the contract client times out after 15 s
@@ -502,10 +507,10 @@ in-scope component family):
 | on-device-data | reference lifecycle | claimed | Android excludes all app data from cloud backup and device transfer | §1.11 no-android-cloud-backup | *(documented, `android/app/src/main/res/xml/data_extraction_rules.xml` header comment)* |
 | on-device-data | concurrency/reentrancy | N/A | one app process | §1.7 | *(maintainer, 2026-12)* |
 | on-device-data | resource complexity | N/A | no cap on cached issues, which follow what the trusted instance returns; offline regions are capped at zoom 8 to 14 around the camera | §1.7 | *(documented, `lib/src/map/offline_regions.dart` `downloadCurrentRegion` doc comment)* |
-| release-pipeline | numeric domain | claimed | the version must be one to three dot-separated numbers or the job stops | §1.11 release-signer-checked | *(documented, `.github/workflows/release.yml` version step comment)* |
+| release-pipeline | numeric domain | claimed | the version in `pubspec.yaml` must have the form 1.2.3+4 and match the tag, or the job stops | §1.11 release-signer-checked | *(documented, `.github/workflows/release.yml` version step comment)* |
 | release-pipeline | failure atomicity | claimed | the release is published only after the Android and iOS jobs succeed, and never from a manual run | §1.11 release-signer-checked | *(documented, `.github/workflows/release.yml` release job comment)* |
 | release-pipeline | recursive/cyclic topology | N/A | no data structures | §1.7 | *(maintainer, 2026-12)* |
-| release-pipeline | callback execution | claimed | pull-request code runs without secrets; the dispatch input never becomes script text | §1.11 signing-secrets-only-in-release-job | *(documented, `.github/workflows/release.yml` version step comment)* |
+| release-pipeline | callback execution | claimed | pull-request code runs without secrets; a tag name never becomes script text | §1.11 signing-secrets-only-in-release-job | *(documented, `.github/workflows/release.yml` version step comment)* |
 | release-pipeline | serialization/reconstruction | disclaimed | `SHA256SUMS` comes from the same job as the files; no attestation | §1.12 release-authenticity | *(documented, README.md section Releases)* |
 | release-pipeline | reference lifecycle | disclaimed | no branch or tag rule protects `main` or `v*.*.*` tags | §1.12 release-authenticity | *(maintainer, 2026-12)* |
 | release-pipeline | concurrency/reentrancy | N/A | CI cancels superseded runs; release runs are per tag | §1.7 | *(documented, `.github/workflows/ci.yml` `concurrency`)* |
@@ -608,9 +613,9 @@ and provenance. Resource properties state a threshold.
 - **`share-source-restricted`** (`share-intake`): the share target reads only `content://` addresses that another app's provider serves, never a file path or this app's own data (`android/app/src/main/kotlin/org/georeport/MainActivity.kt:89`); the copy it makes is deleted as soon as the app has read it, and one that was never read at the next start of the activity (`android/app/src/main/kotlin/org/georeport/MainActivity.kt:44`). *Violation symptom*: `info-leak` (an app-private file attached to a report, or a shared photo left in the cache). *Tier*: security-critical. *Voided by*: nothing. *(documented, `android/app/src/main/kotlin/org/georeport/MainActivity.kt` `isFromAnotherApp` comment)*
 - **`issue-images-from-instance-only`** (`content-rendering`): an image named in issue text is loaded only when it is an attachment of the connection's own instance, through the authenticated client; for any other address the image's description is shown and nothing is fetched (`lib/src/widgets/rich_text_body.dart:55`). *Violation symptom*: `x-third-party-request` (opening an issue contacts a host its text names). *Tier*: security-critical. *Voided by*: nothing. *(documented, `lib/src/widgets/rich_text_body.dart` `RichTextBody` doc comment)*
 - **`forget-connection-clears-local-data`** (`credential-storage`, `on-device-data`): removing a connection revokes its OAuth access token (best effort) and deletes its secret, its preferences, its session, issues and schema caches, its outbox drafts with their photos, its timers, its capture defaults and its entries in the record of created issues (`lib/src/connections/connection_local_data.dart:31`). Writes of its secret, session, issues and schema caches and of new drafts are ordered against its removal, so a sign-in, a token refresh or a sync still in flight stores nothing afterwards (`lib/src/connections/connection_gate.dart:25`). A report being sent at that moment may still record the number of its issue. When a part cannot be deleted the user is told at the removal, and it is tried again at every start until it succeeds (`lib/src/connections/connection_manager.dart:411`). Limits: downloaded map regions belong to no connection and stay; a draft record the app cannot read is not recognized as belonging to the connection and stays with its photos; what removals by earlier versions left behind (drafts, schema caches) is not cleaned up. *Violation symptom*: `info-leak` (data of a forgotten instance left on the device). *Tier*: security-critical. *Voided by*: nothing in configuration. *(documented, `lib/src/connections/connection_local_data.dart` `ConnectionLocalData` doc comment)*
-- **`no-android-cloud-backup`** (`on-device-data`): on Android, cloud backup and device-to-device transfer exclude the root, file, database, shared-preference and external domains, and `android:allowBackup` is false (`android/app/src/main/AndroidManifest.xml:14`). *Violation symptom*: `info-leak` (outbox photos, caches or preferences in a backup). *Tier*: security-critical. *Voided by*: nothing in the app; iOS is not covered (§1.12 `ios-backup-exclusion`). *(documented, `android/app/src/main/res/xml/data_extraction_rules.xml` header comment)*
-- **`signing-secrets-only-in-release-job`** (`release-pipeline`): the four signing secrets are referenced only by the Android job of the release workflow, which runs on a `v*.*.*` tag push or a manual dispatch; CI on pull requests runs with `contents: read` and no secrets (`.github/workflows/ci.yml:9`), and the dispatch input reaches the script through the environment, never as script text (the secret values are passed the same way). *Violation symptom*: `info-leak` (a signing secret readable by a pull-request author). *Tier*: security-critical. *Voided by*: a repository writer (trusted, §1.10) pushing a tag or editing the workflow. Search: `grep -rn "secrets\." .github/workflows`: only `.github/workflows/release.yml` matches. *(documented, `.github/workflows/release.yml` version step comment)*
-- **`release-signer-checked`** (`release-pipeline`): the release job reads the signer back out of the APK and fails when the keystore secrets are set but the APK is debug-signed; with no secrets it warns. A tag release publishes only after both build jobs pass; a manual run never publishes. *Violation symptom*: `wrong-output` (a debug-signed release presented as a store build). *Tier*: correctness-only. *Voided by*: removing the secrets, which turns the failure into a warning by design. *(documented, `.github/workflows/release.yml` signer check comment)*
+- **`no-android-cloud-backup`** (`on-device-data`): on Android, cloud backup and device-to-device transfer exclude the root, file, database, shared-preference and external domains, and `android:allowBackup` is false (`android/app/src/main/AndroidManifest.xml:17`). *Violation symptom*: `info-leak` (outbox photos, caches or preferences in a backup). *Tier*: security-critical. *Voided by*: nothing in the app; iOS is not covered (§1.12 `ios-backup-exclusion`). *(documented, `android/app/src/main/res/xml/data_extraction_rules.xml` header comment)*
+- **`signing-secrets-only-in-release-job`** (`release-pipeline`): the four signing secrets are referenced only by the Android job of the release workflow, which runs on a `v*.*.*` tag push or a manual dispatch; CI on pull requests runs with `contents: read` and no secrets (`.github/workflows/ci.yml:9`), and tag names and secret values reach the scripts through the environment, never as script text; the build script for Google Play accepts only a reference to the password, which the password manager resolves for the build process alone. *Violation symptom*: `info-leak` (a signing secret readable by a pull-request author). *Tier*: security-critical. *Voided by*: a repository writer (trusted, §1.10) pushing a tag or editing the workflow. Search: `grep -rn "secrets\." .github/workflows`: only `.github/workflows/release.yml` matches. *(documented, `.github/workflows/release.yml` version step comment)*
+- **`release-signer-checked`** (`release-pipeline`): the release job reads the signer back out of the APK and fails when the keystore secrets are set but the APK is debug-signed; with no secrets it warns; the Google Play scripts refuse a bundle that the upload key did not sign (`tool/play_common.sh` `check_signer`). A tag release publishes only after both build jobs pass; a manual run never publishes. *Violation symptom*: `wrong-output` (a debug-signed release presented as a store build). *Tier*: correctness-only. *Voided by*: removing the secrets, which turns the failure into a warning by design. *(documented, `.github/workflows/release.yml` signer check comment)*
 
 ### Worked routing examples
 
@@ -709,7 +714,8 @@ The organisation that runs the instance:
 The release maintainer:
 
 - **Keep the Android upload key outside the repository** and its secrets
-  only in repository secrets; the keystore and `key.properties` paths are
+  only in repository secrets and a password manager; make no key file for the
+  service account that uploads to Google Play *(documented, README.md section Google Play)*; the keystore and `key.properties` paths are
   ignored by git *(documented, `android/.gitignore` keystore entries)*.
   (`guard-the-signing-key`)
 - **Protect `main` and release tags with a repository ruleset**, since a tag
@@ -762,8 +768,8 @@ describe what the code does, never how well the report was written.
 
 Revise this model when any of these happens:
 
-- a store release (Play Store, App Store, TestFlight) or iOS distribution of
-  any kind;
+- a Google Play release beyond internal testing, or iOS distribution of any
+  kind (App Store, TestFlight);
 - a new way to sign in, a new credential type (for example a device token for
   background location), or a change in where secrets are kept;
 - background location sharing, or any new kind of data sent to the instance
