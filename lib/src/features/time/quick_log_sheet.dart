@@ -133,11 +133,14 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
   /// closes the timer, so time tracked since the first attempt has to be in.
   void _unlock(UnansweredTimeEntry entry) {
     _unanswered = null;
-    final total = ref
+    final timer = ref
         .read(timersProvider.notifier)
-        .timerFor(entry.connectionId, entry.issueId)
-        ?.elapsed(ref.read(clockProvider)());
-    final since = (total ?? Duration.zero) - (entry.timed ?? Duration.zero);
+        .timerFor(entry.connectionId, entry.issueId);
+    final total = timer?.elapsed(ref.read(clockProvider)()) ?? Duration.zero;
+    // None of the time on another timer is in the entry.
+    final since = timer?.id == entry.timerId
+        ? total - (entry.timed ?? Duration.zero)
+        : total;
     if (since >= const Duration(minutes: 1)) {
       final hours = (entry.payload['hours'] as num?)?.toDouble() ?? 0;
       _hours.text = (hours + _hoursOf(since)).toStringAsFixed(2);

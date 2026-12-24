@@ -203,6 +203,29 @@ void main() {
     await unanswered(server.connection);
   });
 
+  test('while the connection is moving, the old server is kept', () async {
+    const user = CurrentUser(id: 5, displayName: 'Aki Mori');
+    ActiveConnection on(String baseUrl, List<ScriptedReply> replies) =>
+        scriptedSession(
+          'a',
+          replies,
+          baseUrl: baseUrl,
+          features: _keyed,
+          currentUser: user,
+        ).connection;
+    final moved = on('https://b.example.org', []);
+    // The new address is stored, but the requests still go to the old one.
+    final entry = await unanswered(
+      on('https://a.example.org', [_lost()]).withConnection(moved.connection),
+    );
+
+    expect(entry.server, 'https://a.example.org');
+    expect(
+      container.read(timeEntryLoggerProvider).canRepeat(moved, entry),
+      isFalse,
+    );
+  });
+
   group('an entry is not repeated', () {
     Future<void> refuses(ActiveConnection session) async {
       final entry = (await stored())!;

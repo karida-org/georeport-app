@@ -121,9 +121,12 @@ class TimeEntryLogger {
       ? null
       : entry.server;
 
+  /// Where the requests of [session] go. The address of its connection can
+  /// already be a new one, while the user is moving it.
+  ///
   /// The same for http and https, since a server may move to the latter.
   static String _serverOf(ActiveConnection session) =>
-      withHttps(withoutUserInfo(session.connection.baseUrl));
+      withHttps(withoutUserInfo(session.client.baseUrl));
 
   /// Sends [entry] again, unchanged. Throws like [log].
   Future<TimeEntryOutcome> repeat(

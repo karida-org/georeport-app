@@ -21,6 +21,7 @@ import '../helpers/scripted_adapter.dart';
 /// Keeps what a test puts on it; nothing is stored.
 class _FakeTimers extends TimersNotifier {
   Duration tracked = Duration.zero;
+  String id = 'first';
 
   @override
   Future<List<IssueTimer>> build() async => const [];
@@ -30,6 +31,7 @@ class _FakeTimers extends TimersNotifier {
       tracked == Duration.zero
       ? null
       : IssueTimer(
+          id: id,
           connectionId: connectionId,
           issueId: issueId,
           projectId: 4,
@@ -277,6 +279,18 @@ void main() {
       expect(button(l10n.timeLogButton), findsOneWidget);
     });
   }
+
+  testWidgets('all time of a newer timer is in the form', (tester) async {
+    await open(tester, [lost], tracked: const Duration(hours: 1));
+    await submit(tester, l10n.timeLogButton);
+    timers
+      ..id = 'second'
+      ..tracked = const Duration(hours: 3);
+    await tester.tap(find.text(l10n.timeUnansweredIsMissing));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<TextField>(hours()).controller!.text, '4.00');
+  });
 
   testWidgets('an entry can be settled without the project', (tester) async {
     await open(tester, [lost]);
