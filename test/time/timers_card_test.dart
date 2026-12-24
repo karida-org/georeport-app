@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/l10n/generated/app_localizations.dart';
+import 'package:georeport/src/api/models/current_user.dart';
 import 'package:georeport/src/connections/connection_manager.dart';
 import 'package:georeport/src/features/time/timers_card.dart';
 import 'package:georeport/src/time/issue_timer.dart';
@@ -27,8 +28,11 @@ class _Timers extends TimersNotifier {
   ];
 
   @override
-  Future<void> pause(String? connectionId, int issueId) async =>
-      paused.add((connectionId, issueId));
+  Future<void> pause(
+    String? connectionId,
+    int issueId, {
+    DateTime? stretch,
+  }) async => paused.add((connectionId, issueId));
 }
 
 class _Paused extends TimersNotifier {
@@ -38,24 +42,38 @@ class _Paused extends TimersNotifier {
 
 void main() {
   testWidgets('shows the time the server has not confirmed', (tester) async {
-    UnansweredTimeEntry entry(String connectionId, int issueId) =>
-        UnansweredTimeEntry(
-          key: '$issueId',
-          connectionId: connectionId,
-          issueId: issueId,
-          projectId: 1,
-          payload: const {'hours': 1.5},
-          createdAt: DateTime.utc(2026, 12, 24),
-        );
+    UnansweredTimeEntry entry(
+      String connectionId,
+      int issueId, {
+      int? account,
+    }) => UnansweredTimeEntry(
+      key: '$issueId',
+      connectionId: connectionId,
+      issueId: issueId,
+      projectId: 1,
+      payload: const {'hours': 1.5},
+      createdAt: DateTime.utc(2026, 12, 24),
+      accountId: account,
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           timersProvider.overrideWith(_Paused.new),
           unansweredTimeEntriesProvider.overrideWith(
-            (ref) async => [entry('a', 7), entry('b', 8)],
+            (ref) async => [
+              entry('a', 7, account: 5),
+              entry('b', 8),
+              entry('a', 9, account: 6),
+            ],
           ),
           connectionManagerProvider.overrideWith(
-            () => FakeConnectionManager(scriptedSession('a', []).connection),
+            () => FakeConnectionManager(
+              scriptedSession(
+                'a',
+                [],
+                currentUser: const CurrentUser(id: 5, displayName: 'Aoi Mori'),
+              ).connection,
+            ),
           ),
         ],
         child: const MaterialApp(
@@ -69,6 +87,7 @@ void main() {
 
     expect(find.text('#7: 1.5 h, not confirmed'), findsOneWidget);
     expect(find.textContaining('#8'), findsNothing);
+    expect(find.textContaining('#9'), findsNothing);
   });
 
   testWidgets('a timer running on another connection can be paused', (
