@@ -61,9 +61,13 @@ String reportFailureText(AppLocalizations l10n, Failure failure) =>
 String photoErrorText(AppLocalizations l10n, Object error) {
   debugPrint('Could not add a photo: $error');
   return switch (error) {
-    PlatformException(code: 'camera_access_denied') =>
+    PlatformException(
+      code: 'camera_access_denied' || 'camera_access_restricted',
+    ) =>
       l10n.photoCameraNotAllowed,
-    PlatformException(code: 'photo_access_denied') =>
+    PlatformException(
+      code: 'photo_access_denied' || 'photo_access_restricted',
+    ) =>
       l10n.photoLibraryNotAllowed,
     PlatformException(code: 'no_available_camera') => l10n.photoNoCamera,
     PlatformException(code: 'invalid_image') ||

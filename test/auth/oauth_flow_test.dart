@@ -336,6 +336,38 @@ void main() {
     });
   });
 
+  group('a code that the server refuses', () {
+    for (final (description, problem) in [
+      ('The code has expired.', SignInProblem.saidByServer),
+      (null, SignInProblem.incomplete),
+    ]) {
+      test('is ${problem.name}', () async {
+        final t = run(
+          respond: callbackFor,
+          adapter: ScriptedAdapter([
+            ScriptedReply(400, {
+              'error': 'invalid_grant',
+              'error_description': ?description,
+            }),
+          ]),
+        );
+
+        await expectLater(
+          t.result,
+          throwsA(
+            isA<OAuthFlowException>()
+                .having((e) => e.problem, 'problem', problem)
+                .having(
+                  (e) => e.message,
+                  'message',
+                  description ?? 'invalid_grant',
+                ),
+          ),
+        );
+      });
+    }
+  });
+
   group('giving up', () {
     test('reports a browser that could not be opened', () async {
       final t = run(respond: (_) => null, canOpen: false);

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/misc.dart';
 
 import '../api/client_auth.dart';
 import '../api/client_errors.dart';
@@ -11,6 +12,7 @@ import '../api/transport.dart';
 import '../auth/token_endpoint.dart';
 import '../connections/connection_gate.dart';
 import '../connections/connection_sessions.dart';
+import '../connections/connection_store.dart';
 
 /// What can go wrong with a request, as far as the user is concerned. The
 /// names are stored with unsent reports, so they must not change.
@@ -60,6 +62,8 @@ class Failure {
   factory Failure.of(Object error) {
     final cause = error is DioException ? error.error : error;
     return switch (cause) {
+      // Thrown while a provider was built that another one needs.
+      ProviderException(:final exception) => Failure.of(exception),
       // Refused, and the sign-in could not be renewed for this reason.
       DioException() => Failure.of(cause),
       ForeignRedirectException(:final origin) => Failure(
@@ -95,7 +99,8 @@ class Failure {
       CredentialsRefusedError() => const Failure(FailureKind.notSignedIn),
       UnusableAnswerError() => const Failure(FailureKind.unusableAnswer),
       NotConnectedError() => const Failure(FailureKind.notConnected),
-      FileSystemException() => const Failure(FailureKind.storage),
+      FileSystemException() ||
+      SecretStoreException() => const Failure(FailureKind.storage),
       OtherAccountException() => const Failure(FailureKind.otherAccount),
       SessionReplacedException() || ConnectionRemovedException() =>
         const Failure(FailureKind.connectionReplaced),

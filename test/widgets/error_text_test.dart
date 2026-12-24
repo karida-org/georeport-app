@@ -2,13 +2,18 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/l10n/generated/app_localizations_en.dart';
 import 'package:georeport/l10n/generated/app_localizations_ja.dart';
 import 'package:georeport/src/api/client_auth.dart';
 import 'package:georeport/src/api/client_errors.dart';
 import 'package:georeport/src/auth/token_endpoint.dart';
+import 'package:georeport/src/connections/active_client.dart';
 import 'package:georeport/src/connections/connection_gate.dart';
+import 'package:georeport/src/connections/connection_manager.dart';
+import 'package:georeport/src/connections/connection_store.dart';
 import 'package:georeport/src/widgets/error_text.dart';
 
 void main() {
@@ -59,9 +64,32 @@ void main() {
       (CredentialsRefusedError(), l10n.errorNotSignedIn),
       (UnusableAnswerError('no id'), l10n.errorUnusableAnswer),
       (const FileSystemException('full', '/data/x'), l10n.errorStorage),
+      (const SecretStoreException('keystore'), l10n.errorStorage),
     ]) {
       expect(errorText(l10n, error), text);
     }
+  });
+
+  test('finds the reason behind a failed provider', () {
+    final container = ProviderContainer(
+      overrides: [
+        connectionManagerProvider.overrideWithBuild(
+          (_, _) => const ConnectionsState(connections: []),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    Object? thrown;
+    try {
+      container.read(activeClientProvider);
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown, isA<ProviderException>());
+    expect(errorText(l10n, thrown!), l10n.errorNotConnected);
   });
 
   test('explains a sign-in in the browser that did not work', () {
@@ -86,7 +114,9 @@ void main() {
 
     for (final (error, text) in [
       (refused('camera_access_denied'), l10n.photoCameraNotAllowed),
+      (refused('camera_access_restricted'), l10n.photoCameraNotAllowed),
       (refused('photo_access_denied'), l10n.photoLibraryNotAllowed),
+      (refused('photo_access_restricted'), l10n.photoLibraryNotAllowed),
       (refused('no_available_camera'), l10n.photoNoCamera),
       (refused('invalid_image'), l10n.photoUnreadable),
       (const FileSystemException('gone', '/a.jpg'), l10n.photoUnreadable),
