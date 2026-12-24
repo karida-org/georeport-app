@@ -136,6 +136,7 @@
   "timeLoggedButGone": "この時間は記録済みですが、その後、削除または移動されています。再度の記録はしていません。",
   "timeUnanswered": "サーバーからの確認が届いていないため、記録されたかどうか分かりません。もう一度送信しても、記録されるのは1回だけです。または、記録があるかをRedmineで確認してください。",
   "timeUnansweredCheck": "サーバーからの確認が届いていません。もう一度送信すると、二重に記録されるおそれがあります。記録があるかをRedmineで確認してください。",
+  "timeUnansweredServer": "送信先: {server}",
   "timeUnansweredIsThere": "記録がある",
   "timeUnansweredIsMissing": "記録がない",
   "timeUnansweredRow": "#{id}: {hours} 時間（未確認）",

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -202,6 +203,42 @@ void main() {
     await unanswered(server.connection);
   });
 
+  test('while the connection is moving, the old server is kept', () async {
+    const user = CurrentUser(id: 5, displayName: 'Aki Mori');
+    ActiveConnection on(String baseUrl, List<ScriptedReply> replies) =>
+        scriptedSession(
+          'a',
+          replies,
+          baseUrl: baseUrl,
+          features: _keyed,
+          currentUser: user,
+        ).connection;
+    final moved = on('https://b.example.org', []);
+    // The new address is stored, but the requests still go to the old one.
+    final entry = await unanswered(
+      on('https://a.example.org', [_lost()]).withConnection(moved.connection),
+    );
+
+    expect(entry.server, 'https://a.example.org');
+    expect(
+      container.read(timeEntryLoggerProvider).canRepeat(moved, entry),
+      isFalse,
+    );
+  });
+
+  test('the address is kept as it was used', () async {
+    final entry = await unanswered(
+      scriptedSession(
+        'a',
+        [_lost()],
+        features: _keyed,
+        baseUrl: 'http://a.example.org',
+      ).connection,
+    );
+
+    expect(entry.server, 'http://a.example.org');
+  });
+
   group('an entry is not repeated', () {
     Future<void> refuses(ActiveConnection session) async {
       final entry = (await stored())!;
@@ -233,6 +270,37 @@ void main() {
 
     test('on another connection', () async {
       await refuses(scriptedSession('b', [], features: _keyed).connection);
+    });
+
+    test('on another server the connection moved to', () async {
+      ActiveConnection movedTo(String baseUrl) => scriptedSession(
+        'a',
+        [],
+        features: _keyed,
+        currentUser: session.currentUser,
+        baseUrl: baseUrl,
+      ).connection;
+      final entry = (await stored())!;
+      final logger = container.read(timeEntryLoggerProvider);
+
+      await refuses(movedTo('https://b.example.org'));
+      expect(
+        logger.movedFrom(movedTo('https://b.example.org'), entry),
+        'https://a.example.org',
+      );
+      // The same server, whichever way it is reached.
+      final plain = movedTo('http://a.example.org');
+      expect(logger.canRepeat(plain, entry), isTrue);
+      expect(logger.movedFrom(plain, entry), isNull);
+      expect(logger.movedFrom(session, entry), isNull);
+    });
+
+    test('when an older version did not keep the server', () async {
+      final file = File('${documents.path}/unanswered-time-entries.json');
+      final [json] = jsonDecode(file.readAsStringSync()) as List;
+      (json as Map).remove('server');
+      file.writeAsStringSync(jsonEncode([json]));
+      await refuses(session);
     });
 
     test('when nobody can tell the account any more', () async {
@@ -338,6 +406,63 @@ void main() {
       expect(timer.elapsed(now), const Duration(hours: 4));
     });
 
+    group('that replaced the logged one is left alone', () {
+      late UnansweredTimeEntry entry;
+      late ActiveConnection session;
+
+      Future<void> replace() async {
+        await startTimer();
+        now = now.add(const Duration(hours: 1));
+        session = scriptedSession('a', [
+          _lost(),
+          _repeated,
+        ], features: _keyed).connection;
+        entry = await unanswered(session);
+        final timers = container.read(timersProvider.notifier);
+        await timers.stop('a', 1);
+        await startTimer();
+        now = now.add(const Duration(hours: 2));
+        await timers.pause('a', 1);
+        // Both are told apart after a restart as well.
+        container = start();
+        await container.read(timersProvider.future);
+      }
+
+      Duration tracked() =>
+          container.read(timersProvider).value!.single.elapsed(now);
+
+      test('by a repeat', () async {
+        await replace();
+        await repeat(session);
+        expect(tracked(), const Duration(hours: 2));
+      });
+
+      test('when the user finds the entry', () async {
+        await replace();
+        await container.read(timeEntryLoggerProvider).confirm(entry);
+        expect(tracked(), const Duration(hours: 2));
+      });
+    });
+
+    test('of an older version closes with its entry', () async {
+      File('${documents.path}/timers.json').writeAsStringSync(
+        jsonEncode([
+          {
+            'connection_id': 'a',
+            'issue_id': 1,
+            'project_id': 4,
+            'subject': 'Fence',
+            'started_at': '2026-12-24T08:00:00Z',
+            'accumulated_s': 3600,
+          },
+        ]),
+      );
+      await container.read(timersProvider.future);
+      await log(scriptedSession('a', [_entry], features: _keyed).connection);
+
+      expect(container.read(timersProvider).value, isEmpty);
+    });
+
     for (final (what, reply) in [
       ('is logged', _entry),
       ('gets no answer', const ScriptedReply(503)),
@@ -431,15 +556,132 @@ void main() {
       expect(container.read(timersProvider).value, isEmpty);
     });
 
-    test('leaves the time on the timer when it is not', () async {
-      await container.read(timeEntryLoggerProvider).discard(entry);
+    for (final features in [_keyed, const <String, bool>{}]) {
+      test('gives its place to a corrected one, features: $features', () async {
+        // An older version could not tell the account.
+        expect(entry.accountId, isNull);
+        final gate = Completer<void>();
+        final session = scriptedSession(
+          'a',
+          [
+            ScriptedReply.after(() => gate.future, 201, const {'id': 32}),
+          ],
+          features: features,
+          currentUser: const CurrentUser(id: 5, displayName: 'Aoi Mori'),
+        ).connection;
+        final request = container
+            .read(timeEntryLoggerProvider)
+            .log(
+              session,
+              issueId: 1,
+              projectId: 4,
+              payload: _payload,
+              replaces: entry,
+            );
+        final store = await container.read(
+          unansweredTimeEntryStoreProvider.future,
+        );
+        await pumpEventQueue();
+        expect(await store.list(), hasLength(1));
+        gate.complete();
 
-      expect(await stored(), isNull);
-      expect(
-        container.read(timersProvider).value!.single.elapsed(now),
-        const Duration(hours: 2),
-      );
-    });
+        expect(await request, TimeEntryOutcome.logged);
+        expect(await store.list(), isEmpty);
+        expect(container.read(timersProvider).value, isEmpty);
+      });
+    }
+  });
+
+  test('a corrected entry without an answer from an older server', () async {
+    await startTimer();
+    now = now.add(const Duration(hours: 1));
+    final first = await unanswered(
+      scriptedSession('a', [_lost()], features: _keyed).connection,
+    );
+    now = now.add(const Duration(hours: 1));
+    final older = scriptedSession('a', [_lost()]);
+    await expectLater(
+      container
+          .read(timeEntryLoggerProvider)
+          .log(
+            older.connection,
+            issueId: 1,
+            projectId: 4,
+            payload: {..._payload, 'hours': 2},
+            replaces: first,
+          ),
+      throwsA(isA<TimeEntryUnansweredException>()),
+    );
+
+    expect(keyOf(older.adapter.requests.single), isNull);
+    final store = await container.read(unansweredTimeEntryStoreProvider.future);
+    final entry = (await store.list()).single;
+    expect(entry.payload['hours'], 2);
+    expect(
+      entry.timed,
+      container.read(timersProvider).value!.single.elapsed(now),
+    );
+    // The server never saw the key, also when it learns about keys later.
+    final updated = scriptedSession('a', [], features: _keyed).connection;
+    final logger = container.read(timeEntryLoggerProvider);
+    expect(logger.canRepeat(updated, entry), isFalse);
+    final moved = scriptedSession('a', [], baseUrl: 'https://new.example');
+    expect(
+      logger.movedFrom(moved.connection, entry),
+      older.connection.client.baseUrl,
+    );
+
+    await logger.confirm(entry);
+    expect(container.read(timersProvider).value, isEmpty);
+  });
+
+  test('a 410 without a key says nothing about an entry', () async {
+    await startTimer();
+    now = now.add(const Duration(hours: 1));
+    final first = await unanswered(
+      scriptedSession('a', [_lost()], features: _keyed).connection,
+    );
+    final older = scriptedSession('a', [const ScriptedReply(410)]);
+
+    await expectLater(
+      container
+          .read(timeEntryLoggerProvider)
+          .log(
+            older.connection,
+            issueId: 1,
+            projectId: 4,
+            payload: _payload,
+            replaces: first,
+          ),
+      throwsA(isA<DioException>()),
+    );
+
+    expect(await stored(), isNull);
+    expect(container.read(timersProvider).value, hasLength(1));
+  });
+
+  test('a refused correction ends like any refused entry', () async {
+    final server = scriptedSession('a', [
+      _lost(),
+      const ScriptedReply(422),
+    ], features: _keyed);
+    final first = await unanswered(server.connection);
+
+    await expectLater(
+      container
+          .read(timeEntryLoggerProvider)
+          .log(
+            server.connection,
+            issueId: 1,
+            projectId: 4,
+            payload: {..._payload, 'hours': 200},
+            replaces: first,
+          ),
+      throwsA(isA<DioException>()),
+    );
+
+    final store = await container.read(unansweredTimeEntryStoreProvider.future);
+    expect(await store.list(), isEmpty);
   });
 
   test('a request on its way is joined, not sent twice', () async {

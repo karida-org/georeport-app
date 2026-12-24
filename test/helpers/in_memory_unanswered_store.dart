@@ -13,14 +13,16 @@ class InMemoryUnansweredStore extends UnansweredTimeEntryStore {
   Future<List<UnansweredTimeEntry>> list() async => List.of(entries);
 
   @override
-  Future<void> put(UnansweredTimeEntry entry) async => entries
-    ..removeWhere(
-      (e) =>
-          e.connectionId == entry.connectionId &&
-          e.issueId == entry.issueId &&
-          e.accountId == entry.accountId,
-    )
-    ..add(entry);
+  Future<void> put(UnansweredTimeEntry entry, {String? replaces}) async =>
+      entries
+        ..removeWhere(
+          (e) =>
+              e.key == replaces ||
+              (e.connectionId == entry.connectionId &&
+                  e.issueId == entry.issueId &&
+                  e.accountId == entry.accountId),
+        )
+        ..add(entry);
 
   @override
   Future<bool> remove(String key) async {
