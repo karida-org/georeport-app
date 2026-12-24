@@ -8,14 +8,16 @@ SchemaCustomField _field({
   required int id,
   required String name,
   bool required = false,
+  String format = 'string',
+  bool multiple = false,
 }) {
   return SchemaCustomField(
     id: id,
     name: name,
-    fieldFormat: 'string',
+    fieldFormat: format,
     required: required,
-    multiple: false,
-    possibleValues: const [],
+    multiple: multiple,
+    possibleValues: format == 'list' ? const ['A', 'B'] : const [],
     trackerIds: const [],
   );
 }
@@ -120,16 +122,52 @@ void main() {
     expect(changes.last, (1, null));
   });
 
-  testWidgets('locks the text inputs while a submission is in flight', (
+  testWidgets('locks every input while a submission is in flight', (
     tester,
   ) async {
-    // Only the subject and description today. The custom field editors and
-    // the optional-fields toggle stay live, which is issue #91; this test
-    // claims exactly what holds rather than what should.
-    await pump(tester, fields: const [], enabled: false);
+    // The values were copied when the send started, so an edit accepted now
+    // would be shown and then dropped.
+    final changes = <int>[];
+    var toggled = 0;
+    await pump(
+      tester,
+      fields: [
+        _field(id: 1, name: 'Text', format: 'text'),
+        _field(id: 2, name: 'Number', format: 'int'),
+        _field(id: 3, name: 'Choice', format: 'list'),
+        _field(id: 4, name: 'Choices', format: 'list', multiple: true),
+        _field(id: 5, name: 'Flag', format: 'bool'),
+        _field(id: 6, name: 'Switch', format: 'bool', required: true),
+        _field(id: 7, name: 'Day', format: 'date'),
+      ],
+      values: const {7: '2026-12-24'},
+      showOptional: true,
+      enabled: false,
+      onFieldChanged: (id, _) => changes.add(id),
+      onToggleOptional: () => toggled++,
+    );
 
-    final fields = tester.widgetList<TextField>(find.byType(TextField));
-    expect(fields, hasLength(2));
-    expect(fields.every((field) => field.enabled == false), isTrue);
+    final inputs = tester.widgetList<TextField>(find.byType(TextField));
+    expect(inputs, hasLength(4));
+    expect(inputs.every((input) => input.enabled == false), isTrue);
+
+    for (final target in [
+      find.byType(DropdownButtonFormField<String?>),
+      find.byType(FilterChip).first,
+      find.byType(CheckboxListTile),
+      find.byType(SwitchListTile),
+      find.byIcon(Icons.clear),
+      find.byIcon(Icons.expand_less),
+      find.text('Day'),
+    ]) {
+      await tester.ensureVisible(target);
+      await tester.tap(target, warnIfMissed: false);
+      await tester.pumpAndSettle();
+    }
+    expect(find.byType(DatePickerDialog), findsNothing);
+    // An open menu would show its other choices.
+    expect(find.text('B').hitTestable(), findsOneWidget);
+    expect(changes, isEmpty);
+    expect(toggled, 0);
   });
 }
