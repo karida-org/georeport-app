@@ -6,6 +6,7 @@ import '../storage/documents.dart';
 import '../storage/serial_queue.dart';
 import 'issue_timer.dart';
 import 'timer_store.dart';
+import 'uuid.dart';
 
 final timerStoreProvider = FutureProvider<TimerStore>((ref) async {
   final documents = await ref.watch(documentsDirectoryProvider.future);
@@ -82,6 +83,7 @@ class TimersNotifier extends AsyncNotifier<List<IssueTimer>> {
       timers = [
         ...timers,
         IssueTimer(
+          id: newUuid(),
           connectionId: connectionId,
           issueId: issueId,
           projectId: projectId,
@@ -146,7 +148,8 @@ class TimersNotifier extends AsyncNotifier<List<IssueTimer>> {
         return elapsed;
       });
 
-  /// Takes time that was [logged] off a timer that may have been used since.
+  /// Takes time that was [logged] off the timer [timerId], which may have been
+  /// used since. One that has replaced it is left alone.
   /// A paused timer goes when no whole minute is left on it; a running one
   /// stays, because the user is working. The exception is the [stretch] that
   /// was logged: a timer running since then ends with it.
@@ -154,13 +157,14 @@ class TimersNotifier extends AsyncNotifier<List<IssueTimer>> {
     String? connectionId,
     int issueId,
     Duration logged, {
+    required String? timerId,
     DateTime? stretch,
   }) => _changes.run(() async {
     await future;
     final now = _now;
     await _commit([
       for (final timer in _timers)
-        if (!_is(timer, connectionId, issueId))
+        if (!_is(timer, connectionId, issueId) || timer.id != timerId)
           timer
         else if (timer.isRunning
             ? stretch == null || timer.runningSince != stretch

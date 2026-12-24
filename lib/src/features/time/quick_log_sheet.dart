@@ -61,6 +61,10 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
   /// An entry of this issue that the server has not confirmed. It can only be
   /// sent again as it is, so the form shows it without letting it change.
   UnansweredTimeEntry? _unanswered;
+
+  /// The entry that the form corrects, because it is not on the server. It
+  /// stays stored until the corrected one is sent.
+  UnansweredTimeEntry? _replaces;
   bool _looking = true;
 
   ActiveConnection? get _session =>
@@ -133,12 +137,17 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
   /// closes the timer, so time tracked since the first attempt has to be in.
   void _unlock(UnansweredTimeEntry entry) {
     _unanswered = null;
-    final total = ref
+    final timer = ref
         .read(timersProvider.notifier)
-        .timerFor(entry.connectionId, entry.issueId)
-        ?.elapsed(ref.read(clockProvider)());
-    final since = (total ?? Duration.zero) - (entry.timed ?? Duration.zero);
-    if (since >= const Duration(minutes: 1)) {
+        .timerFor(entry.connectionId, entry.issueId);
+    final total = timer?.elapsed(ref.read(clockProvider)()) ?? Duration.zero;
+    // None of the time on another timer is in the entry. On the same one, a
+    // few seconds are only the time it took to come here.
+    final sameTimer = timer?.id == entry.timerId;
+    final since = sameTimer ? total - (entry.timed ?? Duration.zero) : total;
+    if (sameTimer
+        ? since >= const Duration(minutes: 1)
+        : since > Duration.zero) {
       final hours = (entry.payload['hours'] as num?)?.toDouble() ?? 0;
       _hours.text = (hours + _hoursOf(since)).toStringAsFixed(2);
     }
@@ -147,28 +156,31 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
   /// Rounded up to the minute, so a just-started timer never logs zero.
   static double _hoursOf(Duration time) => (time.inSeconds / 60).ceil() / 60;
 
-  /// The user looked on the server, and the entry [isThere] or not.
+  /// The user looked on the server, and the entry [isThere] or not. When
+  /// the sheet [hasForm], one that is not there can be corrected. Without it
+  /// the entry just ends, and its time stays on the timer.
   Future<void> _resolve(
     UnansweredTimeEntry entry, {
     required bool isThere,
+    required bool hasForm,
   }) async {
-    final l10n = AppLocalizations.of(context);
-    final logger = ref.read(timeEntryLoggerProvider);
-    final container = ProviderScope.containerOf(context, listen: false);
-    try {
-      await (isThere ? logger.confirm(entry) : logger.discard(entry));
-      container.invalidate(myTimeSummaryProvider);
-      if (!mounted) {
-        return;
-      }
-      if (isThere) {
-        Navigator.pop(context);
-        return;
-      }
+    if (!isThere && hasForm) {
       setState(() {
         _unlock(entry);
+        _replaces = entry;
         _error = null;
       });
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
+    try {
+      final logger = ref.read(timeEntryLoggerProvider);
+      await (isThere ? logger.confirm(entry) : logger.discard(entry));
+      container.invalidate(myTimeSummaryProvider);
+      if (mounted) {
+        Navigator.pop(context);
+      }
     } on Exception catch (error) {
       if (mounted) {
         setState(() => _error = errorText(l10n, error));
@@ -218,6 +230,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
           'spent_on': _spentOn.toIso8601String().split('T').first,
           if (_comment.text.trim().isNotEmpty) 'comments': _comment.text.trim(),
         },
+        replaces: _replaces,
       );
     });
   }
@@ -265,10 +278,13 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     } catch (error) {
       if (mounted) {
         setState(() {
-          // The server refused it, so the user can correct it. With any other
-          // error an unconfirmed entry stays one.
-          if (_unanswered case final entry? when error is DioException) {
-            _unlock(entry);
+          // The server refused it, so nothing is stored any more and the user
+          // can correct it. With any other error an unconfirmed entry stays.
+          if (error is DioException) {
+            _replaces = null;
+            if (_unanswered case final entry?) {
+              _unlock(entry);
+            }
           }
           _error = l10n.timeLogFailed(errorText(l10n, error));
         });
@@ -299,7 +315,8 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(l10n.timeLogFailed('$error')),
-            if (_unanswered case final entry?) ..._settling(l10n, entry),
+            if (_unanswered case final entry?)
+              ..._settling(l10n, entry, hasForm: false),
           ],
         ),
         data: (data) => _looking
@@ -310,17 +327,22 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
   }
 
   /// What can be done about [entry], under the form or in its place.
-  List<Widget> _settling(AppLocalizations l10n, UnansweredTimeEntry entry) {
-    final canRepeat = ref
-        .read(timeEntryLoggerProvider)
-        .canRepeat(ref.watch(connectionManagerProvider).value?.active, entry);
+  List<Widget> _settling(
+    AppLocalizations l10n,
+    UnansweredTimeEntry entry, {
+    required bool hasForm,
+  }) {
+    final logger = ref.read(timeEntryLoggerProvider);
+    final session = ref.watch(connectionManagerProvider).value?.active;
+    final canRepeat = logger.canRepeat(session, entry);
     return [
       const SizedBox(height: 16),
       UnansweredNotice(
         canRepeat: canRepeat,
+        movedFrom: logger.movedFrom(session, entry),
         onResolved: _submitting
             ? null
-            : (isThere) => _resolve(entry, isThere: isThere),
+            : (isThere) => _resolve(entry, isThere: isThere, hasForm: hasForm),
       ),
       ..._sending(
         l10n.timeSendAgainButton,
@@ -424,7 +446,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
           decoration: InputDecoration(labelText: l10n.timeCommentLabel),
         ),
         if (unanswered != null)
-          ..._settling(l10n, unanswered)
+          ..._settling(l10n, unanswered, hasForm: true)
         else
           ..._sending(l10n.timeLogButton, () => _submit(section)),
       ],

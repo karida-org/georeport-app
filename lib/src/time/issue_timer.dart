@@ -9,6 +9,7 @@ class IssueTimer {
     required this.projectId,
     required this.subject,
     required this.startedAt,
+    this.id,
     this.connectionId,
     this.accumulated = Duration.zero,
     this.runningSince,
@@ -18,6 +19,7 @@ class IssueTimer {
     issueId: (json['issue_id'] as num?)?.toInt() ?? 0,
     projectId: (json['project_id'] as num?)?.toInt() ?? 0,
     subject: json['subject'] as String? ?? '',
+    id: json['id'] as String?,
     connectionId: json['connection_id'] as String?,
     startedAt:
         DateTime.tryParse(json['started_at'] as String? ?? '')?.toUtc() ??
@@ -28,6 +30,10 @@ class IssueTimer {
     runningSince: DateTime.tryParse(json['running_since'] as String? ?? '')
         ?.toUtc(),
   );
+
+  /// Tells this timer from an earlier or later one for the same issue. Null
+  /// only for a timer written by an older version.
+  final String? id;
 
   /// The saved connection the issue lives on. Issue numbers repeat between
   /// instances, so the number alone does not name an issue. Null only for a
@@ -74,12 +80,14 @@ class IssueTimer {
     projectId: projectId,
     subject: subject,
     startedAt: startedAt ?? this.startedAt,
+    id: id,
     connectionId: connectionId ?? this.connectionId,
     accumulated: accumulated ?? this.accumulated,
     runningSince: clearRunning ? null : (runningSince ?? this.runningSince),
   );
 
   Map<String, dynamic> toJson() => {
+    'id': ?id,
     'connection_id': ?connectionId,
     'issue_id': issueId,
     'project_id': projectId,
