@@ -10,10 +10,14 @@ class UnansweredNotice extends StatelessWidget {
   const UnansweredNotice({
     required this.canRepeat,
     required this.onResolved,
+    this.movedFrom,
     super.key,
   });
 
   final bool canRepeat;
+
+  /// The server to look at, when it is no longer the connection's.
+  final String? movedFrom;
   final void Function(bool isThere)? onResolved;
 
   @override
@@ -24,6 +28,8 @@ class UnansweredNotice extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(canRepeat ? l10n.timeUnanswered : l10n.timeUnansweredCheck),
+        if (movedFrom case final server?)
+          Text(l10n.timeUnansweredServer(server)),
         Wrap(
           children: [
             TextButton(
