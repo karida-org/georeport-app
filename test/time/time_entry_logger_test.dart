@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/src/api/models/current_user.dart';
 import 'package:georeport/src/connections/active_connection.dart';
+import 'package:georeport/src/connections/connection_gate.dart';
 import 'package:georeport/src/storage/documents.dart';
 import 'package:georeport/src/time/time_entry_logger.dart';
 import 'package:georeport/src/time/timers_notifier.dart';
@@ -633,6 +634,63 @@ void main() {
 
     await logger.confirm(entry);
     expect(container.read(timersProvider).value, isEmpty);
+  });
+
+  test('a 410 without a key says nothing about an entry', () async {
+    await startTimer();
+    now = now.add(const Duration(hours: 1));
+    final first = await unanswered(
+      scriptedSession('a', [_lost()], features: _keyed).connection,
+    );
+    final older = scriptedSession('a', [const ScriptedReply(410)]);
+
+    await expectLater(
+      container
+          .read(timeEntryLoggerProvider)
+          .log(
+            older.connection,
+            issueId: 1,
+            projectId: 4,
+            payload: _payload,
+            replaces: first,
+          ),
+      throwsA(isA<DioException>()),
+    );
+
+    expect((await stored())?.key, first.key);
+    expect(container.read(timersProvider).value, hasLength(1));
+  });
+
+  test('a refusal after the connection was removed stores nothing', () async {
+    final first = await unanswered(
+      scriptedSession('a', [_lost()], features: _keyed).connection,
+    );
+    final store = await container.read(unansweredTimeEntryStoreProvider.future);
+    final server = scriptedSession('a', [
+      ScriptedReply.after(
+        () async {
+          await container.read(connectionGateProvider).close('a');
+          await store.removeFor('a');
+        },
+        422,
+        const {},
+      ),
+    ], features: _keyed);
+
+    await expectLater(
+      container
+          .read(timeEntryLoggerProvider)
+          .log(
+            server.connection,
+            issueId: 1,
+            projectId: 4,
+            payload: _payload,
+            replaces: first,
+          ),
+      throwsA(isA<DioException>()),
+    );
+
+    expect(await store.list(), isEmpty);
   });
 
   test('a refused correction leaves the entry it was for', () async {

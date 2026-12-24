@@ -159,6 +159,25 @@ class TimeEntryLogger {
     _ref.invalidate(unansweredTimeEntriesProvider);
   }
 
+  /// Stores [entry] again [instead] of its refused correction, unless the
+  /// connection was removed meanwhile, with all that was kept for it.
+  Future<void> _restore(
+    UnansweredTimeEntry entry, {
+    required UnansweredTimeEntry instead,
+  }) async {
+    final store = await _store;
+    try {
+      await _ref
+          .read(connectionGateProvider)
+          .write(
+            entry.connectionId,
+            () => store.put(entry, replaces: instead.key),
+          );
+    } on ConnectionRemovedException {
+      return;
+    }
+  }
+
   /// [replaces] is stored again when the server refuses [entry].
   ///
   /// [stretch] is when the timer was started that the user is logging now. It
@@ -178,7 +197,7 @@ class TimeEntryLogger {
       if (_notLogged(error.response?.statusCode, repeated: repeated)) {
         await (replaces == null
             ? discard(entry)
-            : (await _store).put(replaces, replaces: entry.key));
+            : _restore(replaces, instead: entry));
         rethrow;
       }
       await _pauseTimer(entry, stretch);
@@ -193,7 +212,8 @@ class TimeEntryLogger {
   }
 
   /// 201 for the first attempt that arrives, 200 for a repeated one, and 410
-  /// when the entry it logged is no longer there.
+  /// when the entry it logged is no longer there. Without a key, a 410 says
+  /// nothing about an entry.
   static Future<TimeEntryOutcome> _deliver(
     ActiveConnection session,
     UnansweredTimeEntry entry,
@@ -206,7 +226,7 @@ class TimeEntryLogger {
       );
       return TimeEntryOutcome.logged;
     } on DioException catch (error) {
-      if (error.response?.statusCode == 410) {
+      if (entry.keyed && error.response?.statusCode == 410) {
         return TimeEntryOutcome.goneSince;
       }
       rethrow;

@@ -88,23 +88,29 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     unawaited(_findUnanswered());
   }
 
-  Future<void> _findUnanswered() async {
+  /// The entry of this issue that is stored, if any.
+  Future<UnansweredTimeEntry?> _stored() async {
     final connectionId = ref.read(activeConnectionIdProvider);
-    UnansweredTimeEntry? found;
+    final accountId = _session?.currentUser?.id;
     try {
       final store = await ref.read(unansweredTimeEntryStoreProvider.future);
-      found = connectionId == null
+      return connectionId == null
           ? null
           : await store.find(
               connectionId,
               widget.issueId,
-              accountId: _session?.currentUser?.id,
+              accountId: accountId,
             );
       // Unreadable storage must not keep anyone from logging time.
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
       debugPrint('Could not look for unanswered time entries: $error');
+      return null;
     }
+  }
+
+  Future<void> _findUnanswered() async {
+    final found = await _stored();
     if (!mounted) {
       return;
     }
@@ -135,9 +141,11 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
 
   /// Opens the form again after an entry that is not on the server. Logging it
   /// closes the timer, so time tracked since the first attempt has to be in.
-  void _unlock(UnansweredTimeEntry entry) {
+  /// The next one [replaces] what is stored: [entry], or the one that came
+  /// back because [entry] was itself a refused correction.
+  void _unlock(UnansweredTimeEntry entry, {UnansweredTimeEntry? replaces}) {
     _unanswered = null;
-    _replaces = entry;
+    _replaces = replaces ?? entry;
     final timer = ref
         .read(timersProvider.notifier)
         .timerFor(entry.connectionId, entry.issueId);
@@ -276,12 +284,13 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
       // the sheet stays open so nothing typed is lost.
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
+      final stored = mounted && _unanswered != null ? await _stored() : null;
       if (mounted) {
         setState(() {
           // The server refused it, so the user can correct it. With any other
           // error an unconfirmed entry stays one.
           if (_unanswered case final entry? when error is DioException) {
-            _unlock(entry);
+            _unlock(entry, replaces: stored);
           }
           _error = l10n.timeLogFailed(errorText(l10n, error));
         });

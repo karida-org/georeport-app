@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/l10n/generated/app_localizations.dart';
+import 'package:georeport/src/api/models/current_user.dart';
 import 'package:georeport/src/api/models/project_schema.dart';
 import 'package:georeport/src/connections/connection_manager.dart';
 import 'package:georeport/src/features/capture/capture_providers.dart';
@@ -11,6 +12,7 @@ import 'package:georeport/src/features/time/quick_log_sheet.dart';
 import 'package:georeport/src/time/issue_timer.dart';
 import 'package:georeport/src/time/time_entry_logger.dart';
 import 'package:georeport/src/time/timers_notifier.dart';
+import 'package:georeport/src/time/unanswered_time_entry.dart';
 import 'package:georeport/src/time/unanswered_time_entry_store.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -79,12 +81,14 @@ void main() {
     bool schema = true,
     Duration tracked = Duration.zero,
     String? baseUrl,
+    CurrentUser? user,
   }) async {
     final server = scriptedSession(
       'a',
       replies,
       baseUrl: baseUrl,
       features: {TimeEntryLogger.capability: keyed},
+      currentUser: user,
     );
     await tester.pumpWidget(
       ProviderScope(
@@ -231,6 +235,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(l10n.timeLogged), findsOneWidget);
     expect(server.requests, hasLength(1));
+  });
+
+  testWidgets('a correction refused in between is for the same entry', (
+    tester,
+  ) async {
+    // Of an older version, which did not keep the account.
+    store.entries.add(
+      UnansweredTimeEntry(
+        key: 'first',
+        connectionId: 'a',
+        issueId: 1,
+        projectId: 4,
+        payload: const {'hours': 2},
+        createdAt: DateTime.now().toUtc(),
+      ),
+    );
+    final answer = Completer<void>();
+    await open(tester, [
+      ScriptedReply.after(() => answer.future, 422, const {}),
+      const ScriptedReply(201, {'id': 31}),
+    ], user: const CurrentUser(id: 5, displayName: 'Sora Field'));
+    await tester.tap(find.text(l10n.timeUnansweredIsMissing));
+    await tester.pumpAndSettle();
+    await tester.enterText(hours(), '200');
+    await tester.tap(button(l10n.timeLogButton));
+    await tester.pump();
+    Navigator.of(tester.element(hours())).pop();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(store.entries.single.key, 'first');
+
+    await tester.enterText(hours(), '3');
+    await tester.ensureVisible(button(l10n.timeLogButton));
+    await submit(tester, l10n.timeLogButton);
+    expect(find.text(l10n.timeLogged), findsOneWidget);
+    expect(store.entries, isEmpty);
   });
 
   testWidgets('an entry found on the server closes the sheet', (tester) async {
