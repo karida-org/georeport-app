@@ -12,6 +12,7 @@ import 'package:georeport/src/capture/queue/queued_draft.dart';
 import 'package:georeport/src/capture/schema_cache.dart';
 import 'package:georeport/src/connections/connection_gate.dart';
 import 'package:georeport/src/connections/connection_manager.dart';
+import 'package:georeport/src/connections/connection_meta_cache.dart';
 import 'package:georeport/src/connections/connection_sessions.dart';
 import 'package:georeport/src/connections/connection_store.dart';
 import 'package:georeport/src/location/location_sharing_preference.dart';
@@ -26,6 +27,7 @@ import '../helpers/instance_adapter.dart';
 /// Fails the operations a test names, like a locked or broken keystore.
 class _FlakySecretStore extends InMemorySecretStore {
   bool Function(String operation, String key) fails = (_, _) => false;
+  void Function(String key) onWrite = (_) {};
 
   void _check(String operation, String key) {
     if (fails(operation, key)) {
@@ -42,6 +44,7 @@ class _FlakySecretStore extends InMemorySecretStore {
   @override
   Future<void> write(String key, String value) async {
     _check('write', key);
+    onWrite(key);
     return super.write(key, value);
   }
 
@@ -430,5 +433,68 @@ void main() {
     await slow;
 
     expect(stateOf(container).active, isNull);
+  });
+
+  group('signing in as another account', () {
+    Future<int?> cachedAccount(String id) async =>
+        (await ConnectionMetaCache(documents).load(id))?.currentUser?.id;
+
+    test('is not undone by a session that was still opening', () async {
+      final container = start();
+      final id = await connect(container, 'a.example.org');
+      final server = instance('a.example.org')..accounts['new'] = 6;
+      final manager = await managerOf(container);
+
+      final hold = Completer<void>();
+      server.hold = hold.future;
+      final slow = manager.activate(id);
+      await pumpEventQueue();
+      server.hold = null;
+      await manager.reauthenticateApiKey(id, 'new');
+      hold.complete();
+      await slow;
+
+      expect(stateOf(container).active?.currentUser?.id, 6);
+      expect(await cachedAccount(id), 6);
+    });
+
+    test('leaves no account behind when the new one is not known', () async {
+      final container = start();
+      final id = await connect(container, 'a.example.org');
+      expect(await cachedAccount(id), 5);
+
+      final manager = await managerOf(container);
+      // The key is good, but the network goes before the session opens.
+      final server = instance('a.example.org');
+      secrets.onWrite = (key) {
+        if (key.contains(id)) {
+          server.offline = true;
+        }
+      };
+      await manager.reauthenticateApiKey(id, 'new');
+
+      expect(stateOf(container).active?.connection.id, id);
+      expect(stateOf(container).active?.currentUser, isNull);
+    });
+
+    test('keeps the old credentials when the old account cannot be '
+        'forgotten', () async {
+      final container = start();
+      final id = await connect(container, 'a.example.org');
+      final manager = await managerOf(container);
+
+      Process.runSync('chmod', ['555', documents.path]);
+      addTearDown(() => Process.runSync('chmod', ['755', documents.path]));
+      await expectLater(
+        manager.reauthenticateApiKey(id, 'new'),
+        throwsA(isA<FileSystemException>()),
+      );
+      Process.runSync('chmod', ['755', documents.path]);
+
+      expect(
+        (await ConnectionStore(secrets).readSecret(id))?['api_key'],
+        'key-of-a.example.org',
+      );
+    });
   });
 }

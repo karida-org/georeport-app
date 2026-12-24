@@ -387,7 +387,6 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
               : current.withSaved(connection.copyWith(baseUrl: address));
         });
       }
-      await _sessions.forgetUser(connectionId);
       await store();
     } on ConnectionRemovedException {
       // Signing in takes long enough for the user to remove the connection.
