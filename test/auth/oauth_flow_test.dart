@@ -228,26 +228,30 @@ void main() {
       );
     });
 
-    test('checks the error before the state', () async {
-      // A denial carries no usable state on some servers; reporting "state
-      // mismatch" would hide what actually happened from the user.
-      final t = run(
-        respond: (_) => Uri.parse(
-          'georeport://oauth/callback?error=access_denied&state=whatever',
-        ),
-      );
-
-      await expectLater(
-        t.result,
-        throwsA(
-          isA<OAuthFlowException>().having(
-            (e) => e.message,
-            'message',
-            'access_denied',
+    test(
+      'does not repeat error text from a callback it cannot match',
+      () async {
+        // Any app or web page can open this address while a sign-in is waiting.
+        // Its text must not appear as if the server had said it.
+        final t = run(
+          respond: (_) => Uri.parse(
+            'georeport://oauth/callback?error=access_denied&state=whatever'
+            '&error_description=Call+this+number',
           ),
-        ),
-      );
-    });
+        );
+
+        await expectLater(
+          t.result,
+          throwsA(
+            isA<OAuthFlowException>().having(
+              (e) => e.message,
+              'message',
+              allOf(contains('state mismatch'), isNot(contains('number'))),
+            ),
+          ),
+        );
+      },
+    );
 
     test('rejects a callback carrying no code', () async {
       final t = run(

@@ -1,5 +1,6 @@
 package org.georeport
 
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -38,6 +39,9 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        // Dart deletes each copy once it has read it. What is still here was
+        // never picked up, and no longer will be by a new engine.
+        sharedDir().listFiles()?.forEach { it.delete() }
         deliver(collectSharedImages(intent))
     }
 
@@ -74,8 +78,24 @@ class MainActivity : FlutterActivity() {
             intent.removeExtra(Intent.EXTRA_STREAM)
             setIntent(intent)
         }
-        return uris.mapNotNull(::copyToCache)
+        return uris.filter(::isFromAnotherApp).mapNotNull(::copyToCache)
     }
+
+    /**
+     * The resolver opens an address with this app's own rights, so a sender
+     * must not be able to name a file it could not read itself: only content
+     * from another app's provider is accepted.
+     */
+    private fun isFromAnotherApp(uri: Uri): Boolean {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
+        // As the resolver reads it: decoded, and without a "user@" prefix.
+        val name = uri.authority?.substringAfterLast('@') ?: return false
+        // An unknown provider is fine: Android hides most other apps, but
+        // never this one.
+        return packageManager.resolveContentProvider(name, 0)?.packageName != packageName
+    }
+
+    private fun sharedDir() = File(cacheDir, "shared")
 
     private fun copyToCache(uri: Uri): String? = runCatching {
         // DISPLAY_NAME comes from another app's content provider; reduce it
@@ -84,7 +104,7 @@ class MainActivity : FlutterActivity() {
             .substringAfterLast('/')
             .substringAfterLast('\\')
             .ifBlank { "shared.jpg" }
-        val dir = File(cacheDir, "shared").apply { mkdirs() }
+        val dir = sharedDir().apply { mkdirs() }
         val target = File(dir, "${System.nanoTime()}-$name")
         contentResolver.openInputStream(uri)!!.use { input ->
             target.outputStream().use { output -> input.copyTo(output) }

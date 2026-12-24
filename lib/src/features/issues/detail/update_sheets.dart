@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../l10n/generated/app_localizations.dart';
 import '../../../api/models/issue_document.dart';
 import '../../../capture/issue_draft.dart';
+import '../../../capture/photo_copies.dart';
 import '../../../media/mime.dart';
 import '../issue_providers.dart';
 import '../issue_update.dart';
@@ -103,7 +104,7 @@ class _UpdateSheetState extends ConsumerState<_UpdateSheet> {
           ? await _picker.pickMultiImage()
           : [await _picker.pickImage(source: source)].nonNulls.toList();
       for (final image in images) {
-        final bytes = await image.readAsBytes();
+        final bytes = await takePickedPhoto(image);
         if (!mounted) {
           return;
         }

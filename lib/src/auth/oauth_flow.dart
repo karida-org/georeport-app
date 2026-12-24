@@ -118,11 +118,13 @@ class OAuthFlow {
       await subscription.cancel();
     }
     final params = callback.queryParameters;
-    if (params['error'] != null) {
-      throw OAuthFlowException(params['error_description'] ?? params['error']!);
-    }
+    // First of all: without the state this is not an answer to our request,
+    // and any text in it is not from the server.
     if (params['state'] != state) {
       throw const OAuthFlowException('Sign-in was rejected: state mismatch.');
+    }
+    if (params['error'] != null) {
+      throw OAuthFlowException(params['error_description'] ?? params['error']!);
     }
     final code = params['code'];
     if (code == null || code.isEmpty) {
