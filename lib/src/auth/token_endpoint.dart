@@ -64,6 +64,14 @@ OAuthTokens tokensFromResponseBody(Object? body) {
       'The server returned an unexpected token response.',
     );
   }
+  // Not the same as a missing one: the server may have replaced the old one,
+  // which would then fail at the next renewal.
+  final refreshToken = body['refresh_token'];
+  if (refreshToken != null && (refreshToken is! String || refreshToken == '')) {
+    throw const UnusableTokenAnswerException(
+      'The server returned an unusable refresh token.',
+    );
+  }
   final tokens = OAuthTokens.fromTokenResponse(body);
   if (tokens.accessToken.isEmpty) {
     throw const UnusableTokenAnswerException(

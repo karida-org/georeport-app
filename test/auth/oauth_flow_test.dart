@@ -398,7 +398,6 @@ void main() {
       );
       final tokens = tokensFromResponseBody(const {
         'access_token': 'a',
-        'refresh_token': 5,
         'expires_in': 'soon',
         'scope': ['view_issues'],
       });
@@ -406,6 +405,23 @@ void main() {
       expect(tokens.refreshToken, isNull);
       expect(tokens.expiresAt, isNull);
       expect(tokens.scopes, isEmpty);
+    });
+
+    test('rejects a refresh token that cannot be used', () {
+      for (final unusable in [5, '']) {
+        expect(
+          () => tokensFromResponseBody({
+            'access_token': 'a',
+            'refresh_token': unusable,
+          }),
+          throwsA(isA<UnusableTokenAnswerException>()),
+        );
+      }
+      final without = tokensFromResponseBody(const {
+        'access_token': 'a',
+        'refresh_token': null,
+      });
+      expect(without.refreshToken, isNull);
     });
 
     test('rejects a response with no access token', () async {

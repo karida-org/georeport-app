@@ -325,7 +325,8 @@ class GttSyncClient implements IssueSubmitApi {
   /// knows them but does not let them read the account. Throws a
   /// [SignInExpiredException] when it does not know them: that makes the
   /// caller anonymous rather than failing, and an anonymous answer looks like
-  /// "everything has been deleted".
+  /// "everything has been deleted". When the sign-in could not be renewed,
+  /// the [DioException] that says why stays.
   Future<int?> signedInUserId() async {
     try {
       return await validateAuth();
@@ -334,6 +335,11 @@ class GttSyncClient implements IssueSubmitApi {
     } on DioException catch (error) {
       switch (error.response?.statusCode) {
         case 401:
+          // A sign-in that could not be renewed may still be good.
+          if (error.error case DioException(:final error)
+              when error is! SignInExpiredException) {
+            break;
+          }
           throw const SignInExpiredException();
         case 403:
           return null;
