@@ -447,6 +447,77 @@ void main() {
     expect(stateOf(container).active, isNull);
   });
 
+  group('when the server does not say whose session it is', () {
+    const lookup = '/users/current.json';
+
+    /// The account of a session opened after a restart, whose lists it may use,
+    /// and the account kept for the next time.
+    Future<(int?, int?, int?)> reopened(String id) async {
+      final container = start();
+      await (await managerOf(container)).activate(id);
+      final kept = await ConnectionMetaCache(documents).load(id);
+      final active = stateOf(container).active!;
+      return (active.currentUser?.id, active.listOwnerId, kept?.listOwnerId);
+    }
+
+    test('the lists are still those of these credentials, but nothing is '
+        'sent as that account', () async {
+      final id = await connect(start(), 'a.example.org');
+      instance('a.example.org').failing.add(lookup);
+
+      expect(await reopened(id), (null, 5, 5));
+    });
+
+    test('also when the app is opened offline after that', () async {
+      final id = await connect(start(), 'a.example.org');
+      final server = instance('a.example.org')..failing.add(lookup);
+      await reopened(id);
+      // Twice, since the second one has only the remembered account to go by.
+      expect(await reopened(id), (null, 5, 5));
+
+      server.offline = true;
+      expect(await reopened(id), (null, 5, 5));
+    });
+
+    test('until it is forgotten for another sign-in', () async {
+      final id = await connect(start(), 'a.example.org');
+      instance('a.example.org').failing.add(lookup);
+      await reopened(id);
+
+      final cache = ConnectionMetaCache(documents);
+      await cache.forgetUser(id);
+      final kept = await cache.load(id);
+      expect(kept, isNotNull);
+      expect(kept!.listOwnerId, isNull);
+    });
+
+    test('unless the server refuses the credentials', () async {
+      final id = await connect(start(), 'a.example.org');
+      instance('a.example.org')
+        ..failing.add(lookup)
+        ..failingStatus = 401;
+
+      expect(await reopened(id), (null, null, null));
+    });
+
+    test('it is never the account of the credentials before', () async {
+      final container = start();
+      final id = await connect(container, 'a.example.org');
+      final server = instance('a.example.org')..accounts['new'] = 6;
+      final manager = await managerOf(container);
+      // The key is good, but the account cannot be read once it is stored.
+      secrets.onWrite = (key) {
+        if (key.contains(id)) {
+          server.failing.add(lookup);
+        }
+      };
+      await manager.reauthenticateApiKey(id, 'new');
+
+      expect(stateOf(container).active?.connection.id, id);
+      expect(stateOf(container).active?.listOwnerId, isNull);
+    });
+  });
+
   group('signing in as another account', () {
     Future<int?> cachedAccount(String id) async =>
         (await ConnectionMetaCache(documents).load(id))?.currentUser?.id;
@@ -468,6 +539,52 @@ void main() {
 
       expect(stateOf(container).active?.currentUser?.id, 6);
       expect(await cachedAccount(id), 6);
+    });
+
+    test('removes the issues, but not what is still unsent', () async {
+      final container = start();
+      final id = await connect(container, 'a.example.org');
+      await fill(container, id);
+      final issues = File('${documents.path}/issues-$id.json');
+      expect(issues.existsSync(), isTrue);
+
+      final manager = await managerOf(container);
+      await manager.reauthenticateApiKey(id, 'new');
+
+      expect(issues.existsSync(), isFalse);
+      final schemas = await container.read(schemaCacheProvider.future);
+      expect(await schemas.read(id, 4), isNull);
+      final drafts = await container.read(draftStoreProvider.future);
+      expect((await drafts.list()).map((d) => d.id), ['draft-$id']);
+      expect(
+        container.read(timersProvider).value?.map((t) => t.connectionId),
+        contains(id),
+      );
+    });
+
+    test('refuses what the session before still wants to save', () async {
+      final container = start();
+      final id = await connect(container, 'a.example.org');
+      final before = stateOf(container).active!.signIn;
+      final gate = container.read(connectionGateProvider);
+      final manager = await managerOf(container);
+
+      var saved = false;
+      late Future<void> late;
+      // Asked for while the credentials are being stored, so it is next.
+      secrets.onWrite = (_) {
+        secrets.onWrite = (_) {};
+        late = expectLater(
+          gate.write(id, signIn: before, () async => saved = true),
+          throwsA(isA<SessionReplacedException>()),
+        );
+      };
+      await manager.reauthenticateApiKey(id, 'new');
+      await late;
+
+      expect(saved, isFalse);
+      final after = stateOf(container).active!.signIn;
+      expect(await gate.write(id, signIn: after, () async => 1), 1);
     });
 
     test('leaves no account behind when the new one is not known', () async {

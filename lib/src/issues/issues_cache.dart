@@ -32,14 +32,19 @@ class IssuesCache {
 
   static const _version = 1;
 
-  Future<CachedIssues?> load() async {
+  /// The saved state, or null when there is none for [accountId]: the list of
+  /// another account shows what this one may not see. Null stands for a session
+  /// that could not read its account. A file of an earlier version of the app
+  /// does not say whose it is; a sign-in deletes it, so it is taken as it is.
+  Future<CachedIssues?> load({required int? accountId}) async {
     try {
       if (!await _file.exists()) {
         return null;
       }
       final json =
           jsonDecode(await _file.readAsString()) as Map<String, dynamic>;
-      if (json['version'] != _version) {
+      if (json['version'] != _version ||
+          (json.containsKey('account_id') && json['account_id'] != accountId)) {
         return null;
       }
       final issues = <int, BundleIssue>{};
@@ -84,9 +89,14 @@ class IssuesCache {
       BundleProject.fromJson(project as Map<String, dynamic>),
   ];
 
-  Future<void> save(IssuesState state, {required DateTime syncedAt}) async {
+  Future<void> save(
+    IssuesState state, {
+    required DateTime syncedAt,
+    required int? accountId,
+  }) async {
     final json = <String, dynamic>{
       'version': _version,
+      'account_id': accountId,
       'cursor': state.cursor,
       'synced_at': syncedAt.toUtc().toIso8601String(),
       'loaded_at': ?state.loadedAt?.toUtc().toIso8601String(),

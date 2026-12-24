@@ -12,7 +12,9 @@ class ActiveConnection {
     required this.capabilities,
     this.styleSettings = const GttStyleSettings(),
     this.currentUser,
+    this.lastAccountId,
     this.newScopes = const [],
+    this.signIn = 0,
   });
 
   final Connection connection;
@@ -27,10 +29,22 @@ class ActiveConnection {
   /// hides identity-scoped features such as "assigned to me".
   final CurrentUser? currentUser;
 
+  /// The account these credentials had the last time, for a session that could
+  /// not read its [currentUser]. Tells whose lists are on this device and no
+  /// more: nothing may be sent or offered because of it.
+  final int? lastAccountId;
+
+  /// Whose lists on this device are the ones of this session.
+  int? get listOwnerId => currentUser?.id ?? lastAccountId;
+
   /// Scopes the server advertises beyond what this session's OAuth grant
   /// carries; non-empty invites a re-authorization (see
   /// `newlyAdvertisedScopes`). Always empty for API-key sessions.
   final List<String> newScopes;
+
+  /// Which sign-in of the connection this session belongs to. Another one can
+  /// be of another account, also when neither could read its [currentUser].
+  final int signIn;
 
   ActiveConnection withConnection(Connection renamed) => ActiveConnection(
     connection: renamed,
@@ -38,7 +52,9 @@ class ActiveConnection {
     capabilities: capabilities,
     styleSettings: styleSettings,
     currentUser: currentUser,
+    lastAccountId: lastAccountId,
     newScopes: newScopes,
+    signIn: signIn,
   );
 }
 

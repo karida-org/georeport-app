@@ -7,8 +7,9 @@ import 'package:dio/dio.dart';
 /// A small Redmine: answers what a session asks for while it opens. Unlike a
 /// scripted adapter it answers by path, for tests that run several sessions.
 class InstanceAdapter implements HttpClientAdapter {
-  /// Paths answered with a 500.
+  /// Paths answered with [failingStatus].
   final failing = <String>{};
+  int failingStatus = 500;
 
   /// Holds back every answer until it completes.
   Future<void>? hold;
@@ -62,7 +63,7 @@ class InstanceAdapter implements HttpClientAdapter {
     }
     final path = uri.path;
     if (failing.contains(path)) {
-      return _json(500, const {});
+      return _json(failingStatus, const {});
     }
     return switch (path) {
       '/gtt_sync/capabilities' => _json(200, const {

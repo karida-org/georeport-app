@@ -38,6 +38,23 @@ final issuesProvider =
       IssuesNotifier.new,
     );
 
+/// The issues to work with outside the list itself: null until those of the
+/// signed-in account are there, where [issuesProvider] may still have the ones
+/// from before.
+final currentIssuesProvider = Provider.autoDispose<IssuesState?>((ref) {
+  // While a list is loading, a new owner alone does not change the state of
+  // [issuesProvider], so nobody would be told.
+  ref
+    ..watch(activeConnectionIdProvider)
+    ..watch(listOwnerIdProvider)
+    ..watch(activeSignInProvider);
+  ref.watch(issuesProvider);
+  return ref.watch(issuesProvider.notifier).current;
+});
+
+/// Whose list it is. The sign-in tells accounts apart that nobody could read.
+typedef _Owner = ({String? connectionId, int? accountId, int signIn});
+
 class IssuesNotifier extends AsyncNotifier<IssuesState> {
   static const _maxFeedPages = 20;
 
@@ -76,7 +93,17 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
   /// Captured at build time: every later write goes to THIS connection's
   /// file, even if the active connection changes mid-request.
   IssuesCache? _cache;
-  String? _connectionId;
+  _Owner? _owner;
+
+  /// What was shown when the [_owner] changed. Riverpod keeps it as the value
+  /// until there is a new one, also when loading that fails.
+  IssuesState? _leftOver;
+
+  /// The list of the account that is signed in now, or null without one.
+  IssuesState? get current {
+    final held = state.value;
+    return identical(held, _leftOver) ? null : held;
+  }
 
   /// [Notifier.ref] is always the one of the latest build, also in a request
   /// that began before the user switched the connection. So whatever awaits an
@@ -108,17 +135,25 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     // and the store decides for itself to reload.
     ref.watch(draftSubmittedProvider);
     final client = ref.watch(activeClientProvider);
-    final connectionId = ref.watch(activeConnectionIdProvider);
+    final account = ref.read(listOwnerIdProvider);
+    final owner = (
+      connectionId: ref.watch(activeConnectionIdProvider),
+      accountId: account,
+      signIn: ref.read(activeSignInProvider),
+    );
+    if (owner != _owner) {
+      _leftOver = state.value;
+      _owner = owner;
+    }
     final cache = await ref.watch(issuesCacheProvider.future);
     if (ref.mounted) {
-      _connectionId = connectionId;
       _cache = cache;
     }
 
     // Cache first: a restart — online or offline — starts from the last
     // known state, and the change feed catches up from its cursor (one
     // small request) instead of a full bundle reload.
-    final cached = await cache?.load();
+    final cached = await cache?.load(accountId: account);
     if (cached != null && !ref.mounted) {
       return cached.state;
     }
@@ -141,7 +176,6 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     // The cursor is taken before the bundle loads: the feed is at-least-once
     // and applied idempotently, so overlap is safe while a gap would not be.
     final asked = DateTime.now();
-    final account = ref.read(signedInUserIdProvider);
     final Bundle bundle;
     try {
       bundle = await client.bundle();
@@ -162,7 +196,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
       loadedAt: asked,
     );
     if (ref.mounted) {
-      await _persist(fresh);
+      await _persist(fresh, owner);
     }
     return fresh;
   }
@@ -171,18 +205,19 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
   /// pull-to-refresh can surface the problem while the shown data stays.
   Future<void> refresh() async {
     final ref = this.ref;
-    final current = state.value;
-    if (current == null) {
-      ref.invalidateSelf();
-      return;
-    }
     if (state.isLoading) {
       // The list is still the one from before, maybe of another connection.
       await future;
       return;
     }
+    final current = this.current;
+    if (current == null) {
+      ref.invalidateSelf();
+      return;
+    }
     final client = ref.read(activeClientProvider);
-    final account = ref.read(signedInUserIdProvider);
+    final owner = _owner;
+    final account = ref.read(listOwnerIdProvider);
     try {
       var next = current;
       var pages = 0;
@@ -239,7 +274,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
       }
       state = AsyncData(next);
       _recordSync(ref, healthy: true);
-      await _persist(next);
+      await _persist(next, owner);
       if (ref.mounted &&
           (incomplete ||
               next.lacksProject ||
@@ -258,16 +293,23 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
   /// Best effort: a failed cache write must never take down a successful
   /// sync (the next one retries anyway). Writes go through the cache
   /// captured at build time, so they stay bound to their connection.
-  Future<void> _persist(IssuesState state) async {
+  /// Saved as the list of the [owner] that asked for it: another one can have
+  /// signed in by the time the answer is here.
+  Future<void> _persist(IssuesState state, _Owner? owner) async {
     final cache = _cache;
-    final connectionId = _connectionId;
+    final connectionId = owner?.connectionId;
     if (cache == null || connectionId == null) {
       return;
     }
     try {
       await _gate.write(
         connectionId,
-        () => cache.save(state, syncedAt: DateTime.now()),
+        signIn: owner?.signIn,
+        () => cache.save(
+          state,
+          syncedAt: DateTime.now(),
+          accountId: owner?.accountId,
+        ),
       );
     } on Exception catch (error) {
       debugPrint('Issues cache write failed (ignored): $error');
@@ -350,7 +392,8 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
       return;
     }
     final asked = DateTime.now();
-    final account = ref.read(signedInUserIdProvider);
+    final owner = _owner;
+    final account = ref.read(listOwnerIdProvider);
     final bundle = await client.bundle();
     if (!ref.mounted) {
       return;
@@ -373,7 +416,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     );
     state = AsyncData(fresh);
     _recordSync(ref, healthy: true);
-    await _persist(fresh);
+    await _persist(fresh, owner);
   }
 
   /// Data served from disk shows how old it is: the cached last-sync time
@@ -400,7 +443,6 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (_refreshing ||
         !ref.mounted ||
-        state.value == null ||
         state.isLoading ||
         !ref.read(isOnlineProvider) ||
         (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {

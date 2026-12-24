@@ -15,7 +15,7 @@ class CaptureDefaultsSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final lastProjectId = ref.watch(lastProjectProvider).value;
-    final projects = ref.watch(issuesProvider).value?.allProjects ?? const [];
+    final projects = ref.watch(currentIssuesProvider)?.allProjects ?? const [];
     final projectName = lastProjectId == null
         ? null
         : projects

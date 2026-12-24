@@ -39,7 +39,7 @@ List<BundleIssue> todayIssues(
 
 /// Today's list for the signed-in user, derived from the loaded bundle.
 final todayIssuesProvider = Provider.autoDispose<List<BundleIssue>>((ref) {
-  final issues = ref.watch(issuesProvider).value?.sorted ?? const [];
+  final issues = ref.watch(currentIssuesProvider)?.sorted ?? const [];
   final user = ref.watch(connectionManagerProvider).value?.active?.currentUser;
   return todayIssues(
     issues,
