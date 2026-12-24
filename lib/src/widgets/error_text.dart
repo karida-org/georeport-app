@@ -16,6 +16,8 @@ import '../connections/connection_sessions.dart';
 String errorText(AppLocalizations l10n, Object error) {
   final cause = error is DioException ? error.error : error;
   return switch (cause) {
+    // Refused, and the sign-in could not be renewed for this reason.
+    DioException() => errorText(l10n, cause),
     ForeignRedirectException(:final origin) => l10n.errorForeignRedirect(
       origin,
     ),
@@ -33,7 +35,12 @@ String errorText(AppLocalizations l10n, Object error) {
 /// For a request without a readable reason: what became of it.
 String? _connectionMessage(AppLocalizations l10n, Object error) {
   if (error is! DioException) {
-    return _isLostConnection(error) ? l10n.errorConnection : null;
+    return switch (error) {
+      _ when _isLostConnection(error) => l10n.errorConnection,
+      // An answer without the expected content.
+      FormatException() || TypeError() => l10n.errorUnusableAnswer,
+      _ => null,
+    };
   }
   return switch (error.type) {
     DioExceptionType.connectionTimeout ||

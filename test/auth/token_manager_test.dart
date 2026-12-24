@@ -89,7 +89,7 @@ void main() {
     expect(manager.tokens.scopes, ['view_issues', 'log_time']);
   });
 
-  test('forceRefresh reports failure without throwing', () async {
+  test('forceRefresh passes on why it failed', () async {
     final manager = TokenManager(
       tokenUrl: 'https://demo.example.org/oauth/token',
       clientId: 'abc',
@@ -106,7 +106,7 @@ void main() {
           ),
     );
 
-    expect(await manager.forceRefresh(), isFalse);
+    await expectLater(manager.forceRefresh(), throwsA(isA<DioException>()));
   });
 
   test('a failed save keeps the old tokens for the next attempt', () async {
@@ -135,7 +135,7 @@ void main() {
           },
     );
 
-    expect(await manager.forceRefresh(), isFalse);
+    await expectLater(manager.forceRefresh(), throwsException);
     expect(manager.tokens.accessToken, 'a1');
 
     failSave = false;

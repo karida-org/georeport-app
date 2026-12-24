@@ -217,6 +217,46 @@ void main() {
       );
     });
 
+    final options = RequestOptions(path: '/oauth/token');
+    DioException answered(int status) => DioException.badResponse(
+      statusCode: status,
+      requestOptions: options,
+      response: Response<dynamic>(requestOptions: options, statusCode: status),
+    );
+    for (final (what, failure, text) in [
+      ('refused', answered(400), l10n.errorSignInAgain),
+      ('answered with 503', answered(503), l10n.errorServerStatus(503)),
+      (
+        'not answered',
+        DioException.receiveTimeout(
+          timeout: const Duration(seconds: 30),
+          requestOptions: options,
+        ),
+        l10n.errorTimeout,
+      ),
+      (
+        'not possible',
+        DioException.connectionError(requestOptions: options, reason: 'lost'),
+        l10n.errorConnection,
+      ),
+    ]) {
+      test('says why after a 401 when the renewal was $what', () async {
+        final dio = _dioWith(
+          OAuthAuth(_manager(accessToken: 'expired', refreshFails: failure)),
+          ScriptedAdapter([const ScriptedReply(401)]),
+        );
+
+        await expectLater(
+          dio.get<dynamic>('/gtt_sync/bundle'),
+          throwsA(
+            isA<DioException>()
+                .having((e) => e.response?.statusCode, 'statusCode', 401)
+                .having((e) => errorText(l10n, e), 'text', text),
+          ),
+        );
+      });
+    }
+
     test('surfaces the 401 when there is no refresh token at all', () async {
       final adapter = ScriptedAdapter([const ScriptedReply(401)]);
       final dio = _dioWith(

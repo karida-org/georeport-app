@@ -41,7 +41,13 @@ void main() {
   });
 
   test('falls back to the error itself', () {
-    expect(errorText(l10n, const FormatException('bad')), contains('bad'));
+    expect(errorText(l10n, Exception('bad')), contains('bad'));
+  });
+
+  test('explains an answer without the expected content', () {
+    for (final error in [const FormatException('bad'), TypeError()]) {
+      expect(errorText(l10n, error), l10n.errorUnusableAnswer);
+    }
   });
 
   test('explains a request that got no usable answer', () {

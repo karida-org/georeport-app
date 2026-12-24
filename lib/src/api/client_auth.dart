@@ -87,9 +87,17 @@ class _BearerInterceptor extends Interceptor {
       return handler.next(err);
     }
     final sent = options.headers['Authorization'];
-    if (!await _manager.forceRefresh(
-      rejected: sent is String ? sent.replaceFirst('Bearer ', '') : null,
-    )) {
+    try {
+      if (!await _manager.forceRefresh(
+        rejected: sent is String ? sent.replaceFirst('Bearer ', '') : null,
+      )) {
+        return handler.next(err);
+      }
+    } on DioException catch (error) {
+      // The answer stays, since it is certain that the request was refused.
+      // Why the sign-in could not be renewed is what the user has to know.
+      return handler.next(err.copyWith(error: _notRenewed(options, error)));
+    } on Exception {
       return handler.next(err);
     }
     options.extra[_retried] = true;
