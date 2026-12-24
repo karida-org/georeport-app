@@ -287,14 +287,19 @@ class DraftSubmitter {
     final updated = draft.copyWith(
       attempts: attempts,
       nextAttemptAt: DateTime.now().toUtc().add(retryDelay(attempts)),
-      lastError: error is DioException
-          ? error.message ?? error.type.name
-          : '$error',
+      lastError: _reason(error),
     );
     return await _store.update(updated)
         ? SubmitRetryLater(updated)
         : const SubmitDiscarded();
   }
+
+  static String _reason(Object error) => switch (error) {
+    // Refused, and the sign-in could not be renewed for this reason.
+    DioException(error: final DioException cause) => _reason(cause),
+    DioException() => error.message ?? error.type.name,
+    _ => '$error',
+  };
 
   static List<String> _validationErrors(DioException error) {
     final data = error.response?.data;

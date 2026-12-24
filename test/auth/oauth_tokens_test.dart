@@ -15,6 +15,16 @@ void main() {
     expect(tokens.scopes, isEmpty);
   });
 
+  test('a lifetime that makes no sense counts as unknown', () {
+    for (final seconds in [double.infinity, double.nan, 1e13, -5]) {
+      final tokens = OAuthTokens.fromTokenResponse({
+        'access_token': 'a',
+        'expires_in': seconds,
+      });
+      expect(tokens.expiresAt, isNull, reason: '$seconds');
+    }
+  });
+
   test('scopes survive the storage round trip', () {
     final stored = OAuthTokens.fromJson(
       const OAuthTokens(

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:georeport/src/api/client_auth.dart';
 import 'package:georeport/src/capture/issue_draft.dart';
 import 'package:georeport/src/capture/queue/draft_store.dart';
 import 'package:georeport/src/capture/queue/draft_submitter.dart';
@@ -237,6 +238,25 @@ void main() {
       expect(
         (result as SubmitRetryLater).draft.state,
         QueuedDraftState.creating,
+      );
+    });
+
+    test('a 401 keeps the reason why the sign-in was not renewed', () async {
+      final refused = dioError(status: 401);
+      final draft = await queue();
+      api.createError = refused.copyWith(
+        error: DioException(
+          requestOptions: refused.requestOptions,
+          error: const SignInExpiredException(),
+          message: '${const SignInExpiredException()}',
+        ),
+      );
+
+      final result = await submitter().process(draft);
+
+      expect(
+        (result as SubmitRetryLater).draft.lastError,
+        '${const SignInExpiredException()}',
       );
     });
 

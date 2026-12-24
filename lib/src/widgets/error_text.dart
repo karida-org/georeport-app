@@ -8,6 +8,7 @@ import '../api/models/answered_user.dart';
 import '../api/origin_guard.dart';
 import '../api/transport.dart';
 import '../auth/token_endpoint.dart';
+import '../connections/connection_gate.dart';
 import '../connections/connection_sessions.dart';
 
 /// What to tell the user about [error]: in their language where the app knows
@@ -31,6 +32,8 @@ String errorText(AppLocalizations l10n, Object error) {
     SignInNotSavedException() => l10n.errorSignInNotSaved,
     UnusableTokenAnswerException() => l10n.errorUnusableAnswer,
     OtherAccountException() => l10n.errorOtherAccount,
+    SessionReplacedException() ||
+    ConnectionRemovedException() => l10n.errorConnectionReplaced,
     _ => _serverMessage(error) ?? _connectionMessage(l10n, error) ?? '$error',
   };
 }

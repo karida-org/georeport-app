@@ -15,7 +15,8 @@ class OAuthTokens {
       _ => null,
     };
     final expiresIn = switch (json['expires_in']) {
-      final num seconds => seconds.toInt(),
+      final num seconds when seconds >= 0 && seconds <= _longestLife =>
+        seconds.toInt(),
       _ => null,
     };
     final scope = text('scope');
@@ -42,6 +43,9 @@ class OAuthTokens {
           .toList(),
     );
   }
+
+  /// In seconds, about 30 years. More is a mistake, or too much for a date.
+  static const _longestLife = 1000000000;
 
   final String accessToken;
   final String? refreshToken;

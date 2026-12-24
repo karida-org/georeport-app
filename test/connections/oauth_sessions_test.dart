@@ -56,9 +56,11 @@ void main() {
   late ConnectionSessions sessions;
   late Completer<OAuthTokens> answer;
   late Completer<void> asked;
+  late InstanceAdapter instance;
   var refreshes = 0;
 
   setUp(() async {
+    instance = InstanceAdapter();
     documents = Directory.systemTemp.createTempSync('oauth_sessions_test');
     secrets = _FailingSecretStore();
     store = ConnectionStore(secrets);
@@ -85,7 +87,7 @@ void main() {
             baseUrl: baseUrl,
             auth: auth,
             dio: Dio(BaseOptions(baseUrl: baseUrl))
-              ..httpClientAdapter = InstanceAdapter(),
+              ..httpClientAdapter = instance,
           ),
         ),
       ],
@@ -156,6 +158,30 @@ void main() {
       expect((await opening).listOwnerId, isNull);
     },
   );
+
+  for (final (status, account) in [(503, 5), (400, null)]) {
+    test('a renewal answered with $status after a 401 leaves the last known '
+        'account at $account', () async {
+      answer.complete(const OAuthTokens(accessToken: 'new'));
+      expect((await sessions.open(_connection)).currentUser?.id, 5);
+
+      sessions = ConnectionSessions(container.read(_refProvider), store);
+      instance
+        ..failing.add('/users/current.json')
+        ..failingStatus = 401;
+      final options = RequestOptions(path: '/oauth/token');
+      answer = Completer()
+        ..future.ignore()
+        ..completeError(
+          DioException(
+            requestOptions: options,
+            response: Response(requestOptions: options, statusCode: status),
+          ),
+        );
+
+      expect((await sessions.open(_connection)).listOwnerId, account);
+    });
+  }
 
   test('says when the renewed sign-in cannot be saved', () async {
     secrets.writeFails = true;

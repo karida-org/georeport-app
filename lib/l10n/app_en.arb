@@ -39,6 +39,7 @@
   "errorTimeout": "The server did not answer in time.",
   "errorNotSignedIn": "The server did not accept your sign-in. Sign in again, or check the API key.",
   "errorUnusableAnswer": "The app could not use the answer of the server. Try again later.",
+  "errorConnectionReplaced": "This connection was removed or signed in again in the meantime. Try again.",
   "errorSignInNotSaved": "This device could not save the renewed sign-in. Try again.",
   "errorServerStatus": "The server answered with an error (code {status}).",
   "@errorServerStatus": {
