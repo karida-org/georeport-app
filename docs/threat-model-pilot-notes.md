@@ -94,6 +94,17 @@ Written in the bank's style, for a future "mobile app" section:
 
 ## Candidate issues (kept out of the model)
 
+Status on 2026-12-24. The descriptions below are kept as they were written;
+they describe the code of the first model.
+
+| Candidate | Status |
+|---|---|
+| 1 to 7, 10, 11, 14 to 18, 20 to 22 | fixed, with tests where the code can be tested without a device |
+| 19 | the draft is checked again right before the create request; a discard after that point cannot be undone, and the app says so |
+| 8 | open: iOS backups. Decide before an App Store release (Q15) |
+| 9 | open: repository rulesets, a setting for the maintainer (Q19) |
+| 12, 13 | accepted limits, disclaimed in the model (Q17, Q18) |
+
 Confirmed by reading the code:
 
 1. **The offline session cache stores the API key.**
@@ -556,3 +567,27 @@ authenticated client, and the outbox sends queued drafts once the instance
 is reachable again. That is intended behaviour, so the matrix row was
 corrected and no candidate issue was added.
 
+## Correction of 2026-12-24
+
+The model was compared with the code again after the fixes. No answer of the
+maintainer changed; what changed is what the code does:
+
+- the "not met" exceptions of `credentials-in-secure-storage-only`,
+  `credentials-confined-to-instance-origin`, `authenticated-fetch-same-origin`,
+  `drafts-bound-to-connection`, `issue-create-at-most-once`,
+  `location-sharing-opt-in-per-connection` and
+  `forget-connection-clears-local-data` are gone, because the gaps are closed;
+- as the answers to Q7 and Q8 said, two disclaimers became claims after their
+  fixes: `issue-images-from-instance-only` and `share-source-restricted`. The
+  size of shared images stays disclaimed, as `share-size-limit`;
+- `clean-up-before-handover` asks only for removing every connection, since a
+  removal now takes the drafts along.
+
+Two limits are now stated in the model: a lost answer to a create request is
+recognized by project, subject and time, since the server offers no key for
+it; and what removals by earlier versions left on a device is not cleaned up.
+
+The fixes had their own review by fresh subagents, report-only. It found that
+the first version deleted no photo copies on Android, because they are not in
+the system's temporary folder there, and that a wrong device clock could still
+hide a created issue from the check. Both are fixed.
