@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/l10n/generated/app_localizations_en.dart';
@@ -34,8 +36,27 @@ void main() {
   });
 
   test('falls back to the error itself', () {
-    expect(errorText(l10n, answered('<html>')), contains('422'));
     expect(errorText(l10n, const FormatException('bad')), contains('bad'));
+  });
+
+  test('explains a request that got no usable answer', () {
+    final options = RequestOptions(path: '/issues/1.json');
+    DioException failed(DioExceptionType type, [Object? cause]) =>
+        DioException(requestOptions: options, type: type, error: cause);
+
+    for (final error in [
+      failed(DioExceptionType.connectionError),
+      failed(DioExceptionType.connectionTimeout),
+      failed(DioExceptionType.unknown, const HttpException('closed early')),
+      const SocketException('Failed host lookup'),
+    ]) {
+      expect(errorText(l10n, error), l10n.errorConnection);
+    }
+    expect(
+      errorText(l10n, failed(DioExceptionType.receiveTimeout)),
+      l10n.errorTimeout,
+    );
+    expect(errorText(l10n, answered('<html>')), l10n.errorServerStatus(422));
   });
 
   test('explains an expired sign-in in the language of the user', () {

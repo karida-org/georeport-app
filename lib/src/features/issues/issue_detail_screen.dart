@@ -10,6 +10,7 @@ import '../../connections/connection_manager.dart';
 import '../../map/issue_style.dart';
 import '../../shell/session_guard.dart';
 import '../../time/timers_notifier.dart';
+import '../../widgets/error_text.dart';
 import '../../widgets/rich_text_body.dart';
 import '../time/quick_log_gate.dart';
 import '../time/quick_log_sheet.dart';
@@ -193,7 +194,7 @@ class _IssueDetailScreenState extends ConsumerState<IssueDetailScreen> {
       body: document.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) =>
-            Center(child: Text(l10n.issuesLoadFailed('$error'))),
+            Center(child: Text(l10n.issuesLoadFailed(errorText(l10n, error)))),
         data: (issue) => _IssueDetail(issue: issue),
       ),
     );

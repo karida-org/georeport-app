@@ -153,7 +153,7 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
       body: schema.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) =>
-            Center(child: Text(l10n.issuesLoadFailed('$error'))),
+            Center(child: Text(l10n.issuesLoadFailed(errorText(l10n, error)))),
         data: (schema) => _form(context, l10n, schema),
       ),
     );

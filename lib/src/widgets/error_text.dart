@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 
 import '../../l10n/generated/app_localizations.dart';
@@ -9,7 +11,8 @@ import '../connections/connection_sessions.dart';
 
 /// What to tell the user about [error]: in their language where the app knows
 /// what went wrong, otherwise in the server's own words (Redmine lists what is
-/// wrong with a value), otherwise the error as it is.
+/// wrong with a value). Failed connections and other answers get a sentence
+/// of their own; anything else is shown as it is.
 String errorText(AppLocalizations l10n, Object error) {
   final cause = error is DioException ? error.error : error;
   return switch (cause) {
@@ -22,9 +25,32 @@ String errorText(AppLocalizations l10n, Object error) {
     SignInExpiredException() ||
     MissingCredentialsException() => l10n.errorSignInAgain,
     OtherAccountException() => l10n.errorOtherAccount,
-    _ => _serverMessage(error) ?? '$error',
+    _ => _serverMessage(error) ?? _connectionMessage(l10n, error) ?? '$error',
   };
 }
+
+/// For a request without a readable reason: what became of it.
+String? _connectionMessage(AppLocalizations l10n, Object error) {
+  if (error is! DioException) {
+    return _isLostConnection(error) ? l10n.errorConnection : null;
+  }
+  return switch (error.type) {
+    DioExceptionType.connectionTimeout ||
+    DioExceptionType.connectionError => l10n.errorConnection,
+    DioExceptionType.sendTimeout ||
+    DioExceptionType.receiveTimeout => l10n.errorTimeout,
+    DioExceptionType.badResponse => switch (error.response?.statusCode) {
+      final int status => l10n.errorServerStatus(status),
+      _ => null,
+    },
+    // A connection that ends before the answer is complete, for example.
+    _ when _isLostConnection(error.error) => l10n.errorConnection,
+    _ => null,
+  };
+}
+
+bool _isLostConnection(Object? error) =>
+    error is SocketException || error is HttpException || error is TlsException;
 
 String? _serverMessage(Object error) {
   final data = error is DioException ? error.response?.data : null;

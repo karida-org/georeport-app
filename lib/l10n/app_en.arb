@@ -35,6 +35,16 @@
   "errorHttpsRequired": "The server leads to an address without encryption. The app connects over https only.",
   "homeNeedsHttps": "The app now needs https and has not reached this server that way yet. If this message stays while you are online, ask the person who runs the server to turn on https, or change the address under \"Switch instance\".",
   "errorHttpsNotOffered": "The server could not be reached over https at this address, and the app no longer connects without encryption. Your unsent reports stay on this device. Ask the person who runs the server to turn on https. If its https address is different, change the address here.",
+  "errorConnection": "The server could not be reached, or the connection was lost. Check your network.",
+  "errorTimeout": "The server did not answer in time.",
+  "errorServerStatus": "The server answered with an error (code {status}).",
+  "@errorServerStatus": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
   "errorCertificate": "The certificate of the server is not valid for this device. It may have expired, be for another address, or come from a private authority. Check the date of this device, and ask the person who runs the server.",
   "connectSavedWithoutHttps": "Saved without encryption. The app now needs https; tap to try it. Unsent reports stay on this device.",
   "connectChangeAddressAction": "Change address",

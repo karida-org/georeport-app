@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../map/offline_regions.dart';
+import '../../widgets/error_text.dart';
 
 /// Map-related controls in one panel, opened from the button beside the
 /// filter row: offline area download and stored-area management. Keeps the
@@ -109,7 +110,7 @@ class _MapControlsSheetState extends State<_MapControlsSheet> {
       );
     } on Exception catch (error) {
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.mapDownloadFailed('$error'))),
+        SnackBar(content: Text(l10n.mapDownloadFailed(errorText(l10n, error)))),
       );
     } finally {
       if (mounted) {
