@@ -1,12 +1,12 @@
 {
   "spec_version": 1,
   "repository": "https://github.com/karida-org/georeport-app",
-  "commit": "cbb2ddf3b0156bcaeac2e985f8279a17712ceb52",
+  "commit": "40bccfc6a6cc557c3c1928e17b2a41b6948e99be",
   "date": "2026-12-16",
   "scope_subpath": null,
   "description": "Georeport is a Flutter mobile app (Android and iOS) for field work on a GTT-Redmine instance. It is a client of the redmine_gtt_sync contract: the user enters an instance address, signs in with an API key or OAuth (PKCE, system browser), captures issues from photos with a location into an offline outbox, works on issues on a map, logs time and can opt in to sharing their position. Credentials stay in platform secure storage and on the instance's origin. Caches and drafts are plain files in the app sandbox.",
   "confidence": {
-    "documented": 259,
+    "documented": 261,
     "inferred": 0
   },
   "components": [
@@ -222,9 +222,9 @@
     },
     {
       "component": "release-pipeline",
-      "boundary": "`release-pipeline`: reachable from a pull request (CI), a tag push or a manual dispatch (release).",
+      "boundary": "`release-pipeline`: reachable from a pull request (CI), a tag push or a manual dispatch (release). The Google Play scripts run only on a maintainer's computer.",
       "provenance": "documented",
-      "reachability_precondition": "reachable from a pull request (CI), a tag push or a manual dispatch (release). "
+      "reachability_precondition": "reachable from a pull request (CI), a tag push or a manual dispatch (release). The Google Play scripts run only on a maintainer's computer. "
     }
   ],
   "entry_points": [
@@ -509,7 +509,7 @@
     },
     {
       "entry_point": "tag-push-or-manual-dispatch",
-      "parameter": "the-tag-name-or-the-build-name-input-passed-throug",
+      "parameter": "the-tag-name-passed-through-the-environment",
       "attacker_controllable": "no",
       "component": "release-pipeline",
       "caller_must_enforce": "protect main and release tags with a repository ruleset",
@@ -528,7 +528,7 @@
     ],
     "does_not": [
       "**Runtime**: Flutter 3.50 on the stable channel, pinned to 3.50.3 in CI. Android `compileSdk` 37 with Flutter's default `minSdk` and `targetSdk`. Dart code runs on one isolate; concurrency is asynchronous, not parallel.",
-      "**Backup**: on Android, cloud backup and device transfer exclude the root, file, database, shared-preference and external domains, and `android:allowBackup` is false at `android/app/src/main/AndroidManifest.xml:14`. On iOS no file is excluded from device backup.",
+      "**Backup**: on Android, cloud backup and device transfer exclude the root, file, database, shared-preference and external domains, and `android:allowBackup` is false at `android/app/src/main/AndroidManifest.xml:17`. On iOS no file is excluded from device backup.",
       "**Network**: Android permits cleartext HTTP and trusts user-installed certificate authorities in release builds. iOS ships no App Transport Security exception in `ios/Runner/Info.plist`, but App Transport Security does not govern the Dart-owned sockets the app uses through dio's default adapter, so `http` instances work on iOS as well and nothing on iOS stops cleartext.",
       "**No child processes and no dynamic code loading** in `lib/src/` or `MainActivity.kt`.",
       "**Filesystem writes**: the outbox under the documents directory, the issues, session and schema caches and the timers file there, MapLibre's offline region store, and copies of shared and picked photos under the cache directory, deleted once read (a picked copy that the app never got to read stays there until the system clears the cache).",
@@ -751,7 +751,7 @@
       "property": "no-android-cloud-backup",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "on Android, cloud backup and device-to-device transfer exclude the root, file, database, shared-preference and external domains, and android:allowBackup is false (android/app/src/main/AndroidManifest.xml:14).",
+      "conditions": "on Android, cloud backup and device-to-device transfer exclude the root, file, database, shared-preference and external domains, and android:allowBackup is false (android/app/src/main/AndroidManifest.xml:17).",
       "provenance": "documented",
       "source": "android/app/src/main/res/xml/data_extraction_rules.xml header comment"
     },
@@ -759,7 +759,7 @@
       "property": "signing-secrets-only-in-release-job",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "the four signing secrets are referenced only by the Android job of the release workflow, which runs on a v*.*.* tag push or a manual dispatch; CI on pull requests runs with contents: read and no secrets (.github/workflows/ci.yml:9), and the dispatch input reaches the script through the environment, never as script text (the secret values are passed the same way).",
+      "conditions": "the four signing secrets are referenced only by the Android job of the release workflow, which runs on a v*.*.* tag push or a manual dispatch; CI on pull requests runs with contents: read and no secrets (.github/workflows/ci.yml:9), and tag names and secret values reach the scripts through the environment, never as script text; the build script for Google Play accepts only a reference to the password, which the password manager resolves for the build process alone.",
       "provenance": "documented",
       "source": ".github/workflows/release.yml version step comment"
     },
@@ -767,7 +767,7 @@
       "property": "release-signer-checked",
       "violation_symptom": "wrong-output",
       "severity_tier": "correctness",
-      "conditions": "the release job reads the signer back out of the APK and fails when the keystore secrets are set but the APK is debug-signed; with no secrets it warns. A tag release publishes only after both build jobs pass; a manual run never publishes.",
+      "conditions": "the release job reads the signer back out of the APK and fails when the keystore secrets are set but the APK is debug-signed; with no secrets it warns; the Google Play scripts refuse a bundle that the upload key did not sign (tool/play_common.sh check_signer). A tag release publishes only after both build jobs pass; a manual run never publishes.",
       "provenance": "documented",
       "source": ".github/workflows/release.yml signer check comment"
     }

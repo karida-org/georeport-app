@@ -11,11 +11,6 @@ on:
   # discover that a secret is missing or that the keystore format is one the
   # Android Gradle Plugin cannot read.
   workflow_dispatch:
-    inputs:
-      build-name:
-        description: 'Version to stamp the build with (no leading v)'
-        required: false
-        default: '0.0.0'
 
 permissions:
   contents: read
@@ -29,35 +24,32 @@ jobs:
     name: Resolve version
     runs-on: ubuntu-latest
     outputs:
-      build-name: ${{ steps.resolve.outputs.build-name }}
       label: ${{ steps.resolve.outputs.label }}
     steps:
-      # The input arrives through the environment rather than being
-      # interpolated into the script, which would let its contents run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # pubspec.yaml is the one source of the version name and of the version
+      # code after the "+", for these builds and for the ones uploaded to
+      # Google Play. A tag has to match it. A pre-release suffix names only
+      # the release: v0.2.0-rc1 builds as 0.2.0, since iOS takes nothing but
+      # numbers separated by dots.
       - id: resolve
-        env:
-          INPUT_BUILD_NAME: ${{ inputs.build-name }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = 'workflow_dispatch' ]; then
-            LABEL="v$INPUT_BUILD_NAME"
-            BUILD_NAME="$INPUT_BUILD_NAME"
-          else
-            LABEL="$GITHUB_REF_NAME"
-            BUILD_NAME="${GITHUB_REF_NAME#v}"
-          fi
-          # A pre-release suffix names the release but cannot go in the
-          # version: flutter writes --build-name straight into
-          # CFBundleShortVersionString, which takes one to three integers
-          # separated by dots and nothing else. v0.2.0-rc1 therefore builds
-          # as 0.2.0 while the artifacts keep the full tag in their names.
-          BUILD_NAME="${BUILD_NAME%%-*}"
-          if ! printf '%s' "$BUILD_NAME" |
-              grep -Eq '^[0-9]+(\.[0-9]+){0,2}$'; then
-            echo "::error::'$BUILD_NAME' is not a usable version. Expected" \
-              "one to three dot-separated numbers, for example 0.1.0."
+          VERSION="$(awk '/^version:/ {print $2; exit}' pubspec.yaml)"
+          if ! printf '%s' "$VERSION" |
+              grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\+[1-9][0-9]*$'; then
+            echo "::error::'$VERSION' in pubspec.yaml is not a usable" \
+              "version. Expected for example 0.2.0+4."
             exit 1
           fi
-          echo "build-name=$BUILD_NAME" >> "$GITHUB_OUTPUT"
+          LABEL="v${VERSION%%+*}"
+          if [ "$GITHUB_EVENT_NAME" = 'push' ]; then
+            if [ "${GITHUB_REF_NAME%%-*}" != "$LABEL" ]; then
+              echo "::error::The tag does not match version $VERSION in" \
+                "pubspec.yaml. Raise the version first, then tag."
+              exit 1
+            fi
+            LABEL="$GITHUB_REF_NAME"
+          fi
           echo "label=$LABEL" >> "$GITHUB_OUTPUT"
 
   android:
@@ -103,20 +95,13 @@ jobs:
             printf 'keyPassword=%s\n' "${KEY_PASSWORD//\\/\\\\}"
           } > android/key.properties
 
-      # The tag names the user-facing version; the run number keeps the
-      # Android versionCode monotonic without per-release pubspec bumps. A
-      # manual run has no tag, so it takes its version from the input.
-      # The input arrives through the environment rather than being
-      # interpolated into the script, which would let its contents run.
+      # Version name and code come from pubspec.yaml.
       - name: Build
         env:
-          BUILD_NAME: ${{ needs.version.outputs.build-name }}
           LABEL: ${{ needs.version.outputs.label }}
         run: |
-          flutter build apk --release \
-            --build-name "$BUILD_NAME" --build-number "$GITHUB_RUN_NUMBER"
-          flutter build appbundle --release \
-            --build-name "$BUILD_NAME" --build-number "$GITHUB_RUN_NUMBER"
+          flutter build apk --release
+          flutter build appbundle --release
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk \
             "dist/georeport-$LABEL-android.apk"
@@ -172,11 +157,9 @@ jobs:
       # released revision and the input for a future TestFlight pipeline.
       - name: Build
         env:
-          BUILD_NAME: ${{ needs.version.outputs.build-name }}
           LABEL: ${{ needs.version.outputs.label }}
         run: |
-          flutter build ipa --release --no-codesign \
-            --build-name "$BUILD_NAME" --build-number "$GITHUB_RUN_NUMBER"
+          flutter build ipa --release --no-codesign
           mkdir -p dist
           (cd build/ios/archive && zip -qry \
             "$GITHUB_WORKSPACE/dist/georeport-$LABEL-ios-unsigned.xcarchive.zip" \

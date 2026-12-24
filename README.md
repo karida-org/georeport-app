@@ -47,17 +47,81 @@ created by `flutter pub get` and are not committed.
 
 ## Releases
 
+`version` in `pubspec.yaml` is the only source of the version, for GitHub
+releases and for Google Play alike. The number after the `+` is the Android
+version code. Google Play accepts each code once and phones update only to a
+higher one, so raise it by at least one, in a pull request, before every
+upload and every release. Codes 1 to 3 are used up by earlier releases.
+
 Pushing a tag matching `v*.*.*` builds release artifacts and publishes them
 on a GitHub Release (`.github/workflows/release.yml`): an Android APK for
-direct installation, an AAB for a future Play Store track, an unsigned iOS
-archive, and a `SHA256SUMS` file. The version name comes from the tag and
-the Android version code from the workflow run number, so no `pubspec.yaml`
-bump is needed per release.
+direct installation, an AAB, an unsigned iOS archive, and a `SHA256SUMS`
+file. The tag has to match the version in `pubspec.yaml`; a suffix such as
+`-rc1` is allowed.
 
 Android release signing is optional and configured through repository
 secrets (`ANDROID_KEYSTORE` as base64, `ANDROID_KEYSTORE_PASSWORD`,
 `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Without them the APK/AAB are
 debug-signed: fine for early testers, not accepted by app stores.
+
+### Google Play
+
+Test builds for the internal testing track of `org.georeport` are built and
+uploaded from a maintainer's computer. The scripts are for the maintainers;
+they hold no secrets and name no accounts.
+
+**Set up once**
+
+1. Put the upload keystore on your computer, outside the repository, and
+   name it in `android/key.properties` (git-ignored). Leave the passwords
+   out:
+
+   ```properties
+   storeFile=/absolute/path/to/upload-keystore.jks
+   keyAlias=your-key-alias
+   ```
+
+2. Set these in your shell profile:
+
+   | Variable | Value |
+   |---|---|
+   | `GEOREPORT_UPLOAD_PASSWORD_REF` | 1Password secret reference of the keystore password, `op://<vault>/<item>/<field>` |
+   | `GEOREPORT_PLAY_SERVICE_ACCOUNT` | address of the service account that uploads |
+   | `CLOUDSDK_ACTIVE_CONFIG_NAME` | the gcloud configuration to use; set it only for this command if your default differs |
+
+3. In Google Cloud, enable the Google Play Android Developer API and the IAM
+   Service Account Credentials API, and give your own account the role
+   Service Account Token Creator on the service account. No key file is
+   needed.
+4. In Play Console, invite the service account as a user, for this app only,
+   with the permissions to view app information, edit and delete draft apps,
+   and release to testing tracks.
+
+**Build**
+
+```sh
+tool/build_android_release.sh
+```
+
+This writes `dist/georeport-<version>.aab` and fails unless the bundle is
+signed with the upload key. `--check` only checks the setup.
+
+**Upload**
+
+The very first bundle of a new app has to be uploaded by hand in Play
+Console; the API accepts the ones after it:
+
+```sh
+tool/play_upload.sh --notes-ja "..." --notes-en "..."
+```
+
+The release is saved as a draft. Publish it in Play Console or with
+`tool/play_upload.sh --publish-draft`, or add `--publish` to send it to the
+internal testers right away.
+
+Google Play signs what it delivers with its own key. An app installed from a
+GitHub Release therefore cannot be updated from Google Play, or the other
+way round: uninstall it first, after sending what is in the outbox.
 
 ## Contributing
 

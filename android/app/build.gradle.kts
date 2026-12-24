@@ -7,10 +7,11 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Release signing is optional: CI decodes the upload keystore into
-// android/key.properties for tagged releases, while local builds and CI runs
-// without the secrets fall back to debug signing (still installable for
-// early testers, but not accepted by app stores).
+// Release signing is optional: CI writes the upload key's details and
+// passwords to android/key.properties, and tool/build_android_release.sh
+// passes the password through the environment. Without a password the build
+// falls back to debug signing (installable for early testers, not accepted
+// by app stores); both callers check the signer afterwards.
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
@@ -20,6 +21,10 @@ if (keystorePropertiesFile.exists()) {
 fun keystoreProperty(name: String): String =
     keystoreProperties.getProperty(name)
         ?: error("android/key.properties is missing '$name'")
+
+val uploadStorePassword: String? =
+    keystoreProperties.getProperty("storePassword")
+        ?: System.getenv("GEOREPORT_UPLOAD_STORE_PASSWORD")?.ifEmpty { null }
 
 android {
     namespace = "org.georeport"
@@ -37,10 +42,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Final: Google Play never lets an app change it.
         applicationId = "org.georeport"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -48,23 +51,20 @@ android {
     }
 
     signingConfigs {
-        if (keystorePropertiesFile.exists()) {
+        if (uploadStorePassword != null && keystorePropertiesFile.exists()) {
             create("release") {
                 keyAlias = keystoreProperty("keyAlias")
-                keyPassword = keystoreProperty("keyPassword")
+                keyPassword = keystoreProperties.getProperty("keyPassword") ?: uploadStorePassword
                 storeFile = file(keystoreProperty("storeFile"))
-                storePassword = keystoreProperty("storePassword")
+                storePassword = uploadStorePassword
             }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = if (keystorePropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig =
+                signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 }
