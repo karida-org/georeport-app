@@ -150,6 +150,8 @@ void main() {
     await submit(tester, l10n.timeLogButton);
 
     expect(find.text(l10n.timeUnanswered), findsOneWidget);
+    expect(find.text(l10n.errorConnection), findsOneWidget);
+    expect(find.textContaining('DioException'), findsNothing);
     expect(tester.widget<TextField>(hours()).enabled, isFalse);
 
     // Another start of the app, another time the sheet is opened.
