@@ -1,4 +1,5 @@
 import 'geojson.dart';
+import 'project_schema.dart';
 
 /// A `{@id, id, name}` reference from the issue document.
 class NamedRef {
@@ -80,6 +81,8 @@ class CustomFieldValue {
     required this.id,
     required this.name,
     required this.values,
+    this.multiple = false,
+    this.writable = true,
   });
 
   factory CustomFieldValue.fromJson(Map<String, dynamic> json) {
@@ -97,12 +100,19 @@ class CustomFieldValue {
       id: (json['id'] as num?)?.toInt() ?? 0,
       name: json['name'] as String? ?? '',
       values: values,
+      multiple: json['multiple'] == true || values.length > 1,
+      // Servers before this flag sent none; the form then offers the field.
+      writable: json['writable'] != false,
     );
   }
 
   final int id;
   final String name;
   final List<String> values;
+  final bool multiple;
+
+  /// Whether this user may change the field on this issue as it stands.
+  final bool writable;
 }
 
 class AttachmentInfo {
@@ -146,6 +156,7 @@ class EditingContract {
     required this.canAddAttachments,
     this.canLogTime = false,
     required this.statusTransitions,
+    this.references = const {},
   });
 
   factory EditingContract.fromJson(Map<String, dynamic> json) {
@@ -162,6 +173,7 @@ class EditingContract {
             in json['status_transitions'] as List<dynamic>? ?? const [])
           NamedRef.fromJson(status as Map<String, dynamic>),
       ],
+      references: parseReferences(json['references']),
     );
   }
 
@@ -173,7 +185,15 @@ class EditingContract {
   /// Whether this user may log time on this issue (server-side:
   /// `Issue#time_loggable?`, i.e. `:log_time` plus the closed-issues rule).
   final bool canLogTime;
+
+  /// Where the workflow leads from here. Check [canChangeStatus] first: the
+  /// server lists these without regard to the edit permission.
   final List<NamedRef> statusTransitions;
+
+  /// Selectable options per reference field, for this issue.
+  final Map<String, List<SchemaOption>> references;
+
+  bool get canChangeStatus => fields.contains('status_id');
 }
 
 /// Parsed `GET /gtt_sync/issues/:id` JSON-LD document.

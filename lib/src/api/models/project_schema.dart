@@ -9,11 +9,11 @@ class SchemaOption {
   final String name;
 }
 
-/// The schema's reference options, narrowed rather than cast: an unexpected
+/// Reference options of a schema or an issue, narrowed rather than cast: an unexpected
 /// shape yields no options (the picker hides) instead of throwing during
 /// parse. Entries without a usable id and name are dropped, since neither
 /// a nameless option nor one Redmine cannot resolve is selectable.
-Map<String, List<SchemaOption>> _references(Object? raw) {
+Map<String, List<SchemaOption>> parseReferences(Object? raw) {
   if (raw is! Map<String, dynamic>) {
     return const {};
   }
@@ -61,7 +61,7 @@ class ProjectSchema {
       writable: (json['writable'] as List<dynamic>? ?? const [])
           .whereType<String>()
           .toSet(),
-      references: _references(json['references']),
+      references: parseReferences(json['references']),
       timeEntry: json['time_entry'] is Map<String, dynamic>
           ? TimeEntrySection.fromJson(
               json['time_entry'] as Map<String, dynamic>,

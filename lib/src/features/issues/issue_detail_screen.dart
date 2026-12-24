@@ -273,7 +273,8 @@ class _IssueDetail extends ConsumerWidget {
           const Divider(height: 32),
           CustomFieldsSection(fields: issue.customFields),
         ],
-        if (issue.editable.statusTransitions.isNotEmpty) ...[
+        if (issue.editable.canChangeStatus &&
+            issue.editable.statusTransitions.isNotEmpty) ...[
           const Divider(height: 32),
           Text(
             l10n.issueAllowedStatusChanges,
@@ -284,8 +285,8 @@ class _IssueDetail extends ConsumerWidget {
             spacing: 8,
             runSpacing: 4,
             children: [
-              // The contract only lists transitions Redmine will accept, so
-              // every chip is a real one-tap action (with an optional note).
+              // Redmine accepts each of these from a user who may change the
+              // status, so every chip is a real one-tap action (with an optional note).
               for (final status in issue.editable.statusTransitions)
                 ActionChip(
                   label: Text(status.name),

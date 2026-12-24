@@ -5,6 +5,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../api/models/project_schema.dart';
 import '../../connections/active_client.dart';
 import '../../time/timers_notifier.dart';
+import '../../widgets/error_text.dart';
 import '../capture/capture_providers.dart';
 import 'time_providers.dart';
 
@@ -109,7 +110,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
       if (mounted) {
-        setState(() => _error = l10n.timeLogFailed('$error'));
+        setState(() => _error = l10n.timeLogFailed(errorText(l10n, error)));
       }
     } finally {
       if (mounted) {

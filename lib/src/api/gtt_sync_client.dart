@@ -301,6 +301,32 @@ class GttSyncClient implements IssueSubmitApi {
     return Uint8List.fromList(response.data ?? const []);
   }
 
+  /// The current time on the server's clock, as far as it is known.
+  DateTime toServerTime(DateTime deviceTime) =>
+      _clock.toServerTime(deviceTime).toUtc();
+
+  /// Whether the server still recognizes the credentials. A key it does not
+  /// know makes the caller anonymous rather than failing, and an anonymous
+  /// answer looks like "everything has been deleted".
+  Future<bool> isSignedIn() async {
+    try {
+      await validateAuth();
+      return true;
+    } on StateError {
+      return false;
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      if (status == 401) {
+        return false;
+      }
+      // Known to the server, just not allowed to read the account.
+      if (status == 403) {
+        return true;
+      }
+      rethrow;
+    }
+  }
+
   /// Cheapest authenticated call on the contract, used to verify credentials
   /// before persisting them: the change feed with a now-cursor returns an
   /// empty page, but only for a caller Redmine accepts.

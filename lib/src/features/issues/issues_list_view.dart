@@ -8,6 +8,7 @@ import '../../api/models/bundle.dart';
 import '../../api/models/geojson.dart';
 import '../../api/models/gtt_style_settings.dart';
 import '../../map/issue_style.dart';
+import '../../widgets/error_text.dart';
 import 'issues_store.dart';
 
 class IssuesListView extends ConsumerWidget {
@@ -35,8 +36,11 @@ class IssuesListView extends ConsumerWidget {
           await ref.read(issuesProvider.notifier).refresh();
         } on Exception catch (error) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(SnackBar(content: Text('$refreshFailed $error')));
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('$refreshFailed ${errorText(l10n, error)}'),
+              ),
+            );
           }
         }
       },
