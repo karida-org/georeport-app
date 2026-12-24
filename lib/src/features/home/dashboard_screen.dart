@@ -30,7 +30,10 @@ class DashboardScreen extends ConsumerWidget {
         if (active != null)
           Card(
             child: ListTile(
-              leading: const Icon(Icons.account_circle),
+              leading: Icon(
+                Icons.account_circle,
+                color: Theme.of(context).colorScheme.primary,
+              ),
               title: Text(
                 active.currentUser?.displayName ?? active.connection.label,
               ),

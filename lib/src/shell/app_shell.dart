@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../brand/brand_logo.dart';
 import '../connections/connection_manager.dart';
 import '../issues/sync_status.dart';
 import '../net/connectivity.dart';
@@ -36,18 +36,7 @@ class AppShell extends ConsumerWidget {
     final sync = ref.watch(syncStatusProvider);
     return Scaffold(
       appBar: AppBar(
-        title: Row(
-          children: [
-            SvgPicture.asset(
-              Theme.of(context).brightness == Brightness.dark
-                  ? 'assets/brand/georeport-mark-dark.svg'
-                  : 'assets/brand/georeport-mark.svg',
-              height: 28,
-            ),
-            const SizedBox(width: 10),
-            Text(l10n.appTitle),
-          ],
-        ),
+        title: const BrandLockup(),
         actions: [
           PopupMenuButton<_MenuAction>(
             icon: const Icon(Icons.menu),

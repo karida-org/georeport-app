@@ -49,11 +49,7 @@ class CustomFieldEditor extends StatelessWidget {
             ? (value! as List).whereType<String>().toSet()
             : <String>{};
         return InputDecorator(
-          decoration: InputDecoration(
-            labelText: label,
-            enabled: enabled,
-            border: const OutlineInputBorder(),
-          ),
+          decoration: InputDecoration(labelText: label, enabled: enabled),
           child: Wrap(
             spacing: 8,
             runSpacing: 4,
@@ -76,10 +72,7 @@ class CustomFieldEditor extends StatelessWidget {
       case 'list':
         return DropdownButtonFormField<String?>(
           initialValue: value as String?,
-          decoration: InputDecoration(
-            labelText: label,
-            border: const OutlineInputBorder(),
-          ),
+          decoration: InputDecoration(labelText: label),
           items: [
             if (!field.required)
               DropdownMenuItem(value: null, child: Text(l10n.captureFieldNone)),
@@ -119,10 +112,7 @@ class CustomFieldEditor extends StatelessWidget {
         return TextFormField(
           initialValue: value as String?,
           enabled: enabled,
-          decoration: InputDecoration(
-            labelText: label,
-            border: const OutlineInputBorder(),
-          ),
+          decoration: InputDecoration(labelText: label),
           keyboardType: TextInputType.numberWithOptions(
             signed: true,
             decimal: field.fieldFormat == 'float',
@@ -133,10 +123,7 @@ class CustomFieldEditor extends StatelessWidget {
         return TextFormField(
           initialValue: value as String?,
           enabled: enabled,
-          decoration: InputDecoration(
-            labelText: label,
-            border: const OutlineInputBorder(),
-          ),
+          decoration: InputDecoration(labelText: label),
           maxLines: field.fieldFormat == 'text' ? 3 : 1,
           onChanged: (text) => onChanged(text.isEmpty ? null : text),
         );
@@ -186,7 +173,6 @@ class _DateField extends StatelessWidget {
         decoration: InputDecoration(
           labelText: label,
           enabled: enabled,
-          border: const OutlineInputBorder(),
           suffixIcon: clearable && parsed != null
               ? IconButton(
                   icon: const Icon(Icons.clear),

@@ -215,8 +215,10 @@ class _IssueDetail extends ConsumerWidget {
         active?.capabilities.textFormatting == 'common_mark' ||
         active?.capabilities.textFormatting == 'markdown';
     final dateFormat = DateFormat.yMMMd(l10n.localeName);
-    final statusColor = _parseHex(
-      statusColorFor(issue.status.id, style?.statusColors ?? const {}),
+    Color statusColor(NamedRef status) => statusColorFor(
+      status.id,
+      serverColors: style?.statusColors ?? const {},
+      brightness: theme.brightness,
     );
 
     return ListView(
@@ -229,9 +231,9 @@ class _IssueDetail extends ConsumerWidget {
           runSpacing: 4,
           children: [
             Chip(
+              avatar: _StatusDot(statusColor(issue.status)),
               label: Text(issue.status.name),
-              backgroundColor: statusColor.withValues(alpha: 0.15),
-              side: BorderSide(color: statusColor),
+              side: BorderSide(color: statusColor(issue.status)),
               visualDensity: VisualDensity.compact,
             ),
             Chip(
@@ -263,7 +265,7 @@ class _IssueDetail extends ConsumerWidget {
           ),
         if (issue.geometry != null) ...[
           const SizedBox(height: 12),
-          IssueMapSnippet(issue: issue, styleSettings: style),
+          IssueMapSnippet(issue: issue),
         ],
         if (issue.description case final String description) ...[
           const Divider(height: 32),
@@ -289,7 +291,9 @@ class _IssueDetail extends ConsumerWidget {
               // status, so every chip is a real one-tap action (with an optional note).
               for (final status in issue.editable.statusTransitions)
                 ActionChip(
+                  avatar: _StatusDot(statusColor(status)),
                   label: Text(status.name),
+                  side: BorderSide(color: statusColor(status)),
                   visualDensity: VisualDensity.compact,
                   onPressed: () => showStatusUpdateSheet(
                     context,
@@ -319,11 +323,22 @@ class _IssueDetail extends ConsumerWidget {
       ],
     );
   }
+}
 
-  Color _parseHex(String hex) {
-    final value = int.tryParse(hex.replaceFirst('#', ''), radix: 16);
-    return value == null ? const Color(0xFF00695C) : Color(0xFF000000 | value);
-  }
+class _StatusDot extends StatelessWidget {
+  const _StatusDot(this.color);
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SizedBox.square(
+      dimension: 10,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+    ),
+  );
 }
 
 class _FieldRow extends StatelessWidget {

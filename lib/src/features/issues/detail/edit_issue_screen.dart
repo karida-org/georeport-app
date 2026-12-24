@@ -178,10 +178,7 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
         if (_can('subject'))
           TextField(
             controller: _subject,
-            decoration: InputDecoration(
-              labelText: l10n.captureSubjectLabel,
-              border: const OutlineInputBorder(),
-            ),
+            decoration: InputDecoration(labelText: l10n.captureSubjectLabel),
           ),
         if (_can('description')) ...[
           const SizedBox(height: 16),
@@ -191,7 +188,6 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
             maxLines: 8,
             decoration: InputDecoration(
               labelText: l10n.captureDescriptionLabel,
-              border: const OutlineInputBorder(),
             ),
           ),
         ],
@@ -199,10 +195,7 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
           const SizedBox(height: 16),
           DropdownButtonFormField<int>(
             initialValue: _priorityId,
-            decoration: InputDecoration(
-              labelText: l10n.issuePriorityLabel,
-              border: const OutlineInputBorder(),
-            ),
+            decoration: InputDecoration(labelText: l10n.issuePriorityLabel),
             items: [
               for (final option in priorities)
                 DropdownMenuItem(value: option.id, child: Text(option.name)),
@@ -214,10 +207,7 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
           const SizedBox(height: 16),
           DropdownButtonFormField<int>(
             initialValue: _assigneeId,
-            decoration: InputDecoration(
-              labelText: l10n.issueAssigneeLabel,
-              border: const OutlineInputBorder(),
-            ),
+            decoration: InputDecoration(labelText: l10n.issueAssigneeLabel),
             items: [
               DropdownMenuItem(value: null, child: Text(l10n.captureFieldNone)),
               for (final option in assignees)
@@ -231,7 +221,6 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
           InputDecorator(
             decoration: InputDecoration(
               labelText: l10n.issueDueDateLabel,
-              border: const OutlineInputBorder(),
               suffixIcon: _dueDate == null
                   ? null
                   : IconButton(
@@ -268,7 +257,6 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
           InputDecorator(
             decoration: InputDecoration(
               labelText: '${l10n.issueDoneRatioLabel}: $_doneRatio%',
-              border: const OutlineInputBorder(),
             ),
             child: Slider(
               value: _doneRatio.toDouble(),

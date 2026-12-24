@@ -213,7 +213,6 @@ class _UpdateSheetState extends ConsumerState<_UpdateSheet> {
               labelText: _isStatusChange
                   ? l10n.issueNoteOptionalLabel
                   : l10n.issueCommentLabel,
-              border: const OutlineInputBorder(),
             ),
           ),
           if (widget.allowPhotos) ...[
