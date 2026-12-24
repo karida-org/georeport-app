@@ -64,8 +64,10 @@ class IssuesListView extends ConsumerWidget {
       itemBuilder: (context, index) {
         final issue = issues[index];
         final summary = issue.summary;
-        final statusColor = _parseHex(
-          statusColorFor(summary.statusId, style?.statusColors ?? const {}),
+        final statusColor = statusColorFor(
+          summary.statusId,
+          serverColors: style?.statusColors ?? const {},
+          brightness: theme.brightness,
         );
         final trackerName = style?.trackerNames[summary.trackerId];
         final statusName = style?.statusNames[summary.statusId];
@@ -114,11 +116,6 @@ class IssuesListView extends ConsumerWidget {
         );
       },
     );
-  }
-
-  Color _parseHex(String hex) {
-    final value = int.tryParse(hex.replaceFirst('#', ''), radix: 16);
-    return value == null ? const Color(0xFF00695C) : Color(0xFF000000 | value);
   }
 }
 

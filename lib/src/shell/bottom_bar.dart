@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../brand/report_colors.dart';
 
 /// The five-slot bottom bar: Issues, Map, a raised Home button in the
 /// center, Capture, and Time. Home, Issues, Map, and Time are stateful
@@ -59,6 +60,7 @@ class GeoreportBottomBar extends StatelessWidget {
                 icon: Icons.add_a_photo_outlined,
                 selectedIcon: Icons.add_a_photo,
                 label: l10n.navCapture,
+                color: ReportColors.of(context).ink,
                 selected: false,
                 onTap: () => context.push('/capture'),
               ),
@@ -84,6 +86,7 @@ class _BarItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.color,
   });
 
   final IconData icon;
@@ -92,10 +95,14 @@ class _BarItem extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  /// Set only for the Report item, which keeps its own color.
+  final Color? color;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final color = selected ? scheme.primary : scheme.onSurfaceVariant;
+    final color =
+        this.color ?? (selected ? scheme.primary : scheme.onSurfaceVariant);
     return Expanded(
       child: InkWell(
         onTap: onTap,

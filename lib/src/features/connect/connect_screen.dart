@@ -1,7 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,10 +11,14 @@ import '../../api/models/capabilities.dart';
 import '../../api/transport.dart';
 import '../../auth/oauth_config.dart';
 import '../../auth/oauth_flow.dart';
+import '../../brand/brand_logo.dart';
+import '../../brand/contours.dart';
+import '../../connections/connection.dart';
 import '../../connections/connection_manager.dart';
 import '../../connections/http_allowed_provider.dart';
 import '../../widgets/error_text.dart';
 import 'saved_connections_list.dart';
+import 'start_screen.dart';
 
 /// Onboarding and instance switching: probe an instance from its URL, then
 /// sign in with the browser (when the instance advertises a mobile OAuth
@@ -186,67 +190,62 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
     final manager = ref.watch(connectionManagerProvider);
     final connections = manager.value?.connections ?? const [];
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.appTitle)),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // The brand mark picks its variant by theme; clearspace
-                // (one dot-diameter around the mark) comes from the padding.
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 20),
-                  child: SvgPicture.asset(
-                    Theme.of(context).brightness == Brightness.dark
-                        ? 'assets/brand/georeport-mark-dark.svg'
-                        : 'assets/brand/georeport-mark.svg',
-                    height: 72,
-                  ),
-                ),
-                Text(
-                  l10n.homeTagline,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-                const SizedBox(height: 24),
-                if (manager.isLoading && connections.isEmpty)
-                  const Center(child: CircularProgressIndicator())
-                else ...[
-                  if (connections.isNotEmpty) ...[
-                    Text(
-                      l10n.connectSavedInstances,
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 8),
-                    SavedConnectionsList(connections: connections),
-                    const SizedBox(height: 24),
-                    Text(
-                      l10n.connectAddInstance,
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  _buildInstanceForm(l10n),
-                ],
-                if (_error != null) ...[
-                  const SizedBox(height: 16),
-                  Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+    if (manager.isLoading && connections.isEmpty) {
+      return const StartScreen();
+    }
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // Light status bar icons, because the artwork reaches the top edge.
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        body: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _Banner(),
+              SafeArea(
+                top: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 528),
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: _buildContent(l10n, connections),
                     ),
                   ),
-                ],
-              ],
-            ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildContent(AppLocalizations l10n, List<Connection> connections) {
+    final theme = Theme.of(context);
+    final heading = theme.textTheme.titleSmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l10n.homeTagline, style: theme.textTheme.bodyLarge),
+        const SizedBox(height: 24),
+        if (connections.isNotEmpty) ...[
+          Text(l10n.connectSavedInstances, style: heading),
+          const SizedBox(height: 8),
+          SavedConnectionsList(connections: connections),
+          const SizedBox(height: 24),
+          Text(l10n.connectAddInstance, style: heading),
+          const SizedBox(height: 12),
+        ],
+        _buildInstanceForm(l10n),
+        if (_error case final String error) ...[
+          const SizedBox(height: 16),
+          Text(error, style: TextStyle(color: theme.colorScheme.error)),
+        ],
+      ],
     );
   }
 
@@ -263,7 +262,6 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
           decoration: InputDecoration(
             labelText: l10n.connectInstanceUrlLabel,
             hintText: 'https://redmine.example.org',
-            border: const OutlineInputBorder(),
           ),
           keyboardType: TextInputType.url,
           autocorrect: false,
@@ -319,10 +317,7 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
             const SizedBox(height: 8),
             TextField(
               controller: _apiKeyController,
-              decoration: InputDecoration(
-                labelText: l10n.connectApiKeyLabel,
-                border: const OutlineInputBorder(),
-              ),
+              decoration: InputDecoration(labelText: l10n.connectApiKeyLabel),
               obscureText: true,
               autocorrect: false,
               enabled: !_busy,
@@ -335,6 +330,34 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
           ],
         ],
       ],
+    );
+  }
+}
+
+/// The contour artwork with the name, up to the top edge of the screen.
+class _Banner extends StatelessWidget {
+  const _Banner();
+
+  @override
+  Widget build(BuildContext context) {
+    // Lower on a phone held sideways, so the form stays in view.
+    final height = MediaQuery.sizeOf(context).height < 500 ? 140.0 : 268.0;
+    return SizedBox(
+      height: height,
+      child: const Stack(
+        fit: StackFit.expand,
+        children: [
+          ContourArt(layout: ContourLayout.banner),
+          SafeArea(
+            bottom: false,
+            minimum: EdgeInsets.all(24),
+            child: Align(
+              alignment: AlignmentDirectional.bottomStart,
+              child: Wordmark(height: 40, onArtwork: true),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

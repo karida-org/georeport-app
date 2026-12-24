@@ -1,10 +1,16 @@
 # Georeport brand assets
 
-Source images for the generated launcher icons and splash screens. The
-runtime vector marks live in `assets/brand/` (bundled with the app); the
-Material themes live in `lib/src/theme.dart`.
+The logo is a hill drawn as contours, with a coral spot near its top: the
+place of a report.
 
-## Regenerating icons and splash
+| Where | What |
+|---|---|
+| `assets/brand/` | symbol and name as SVG, bundled with the app |
+| `lib/src/brand/` | colors, and the contour artwork as code |
+| `lib/src/theme.dart` | the light and dark theme |
+| `brand/icons/` | sources of the launcher icons and the start screen |
+
+## Regenerating icons and the start screen
 
 Both generators read their configuration from `pubspec.yaml`:
 
@@ -14,18 +20,31 @@ dart run flutter_launcher_icons
 dart run flutter_native_splash:create
 ```
 
-Note: `flutter_launcher_icons` is known to overwrite the boolean
-`ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS` build setting
-in `ios/Runner.xcodeproj/project.pbxproj` with `AppIcon`; restore it to
-`YES` after regenerating.
+They also change things they should not. Check the diff and undo these:
 
-`app-icon-play-512.png` is the Play Store listing icon; it is not used by
-the generators.
+- `ios/Runner.xcodeproj/project.pbxproj`: the build setting
+  `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS` must stay
+  `YES`.
+- `ios/Runner/Info.plist`: only the indentation changes.
+- `web/index.html`: a second `viewport` tag that stops people from zooming.
+
+The images in `web/icons/` and `app-icon-play-512.png` (the icon of the Play
+Store listing) do not come from the generators.
+
+## The start screen
+
+The system shows only the coral spot on dark green, the same in both themes.
+`StartScreen` begins with the same picture and lets the contours grow from the
+spot. If the size of the spot in `splash-spot.png` changes, change
+`_systemSpotRadius` in `lib/src/brand/contours.dart` as well.
 
 ## Usage rules
 
-- The red dot means "a report": it appears in the logo and on map markers
-  only. Buttons, links, and selection states stay green.
-- Keep clearspace of one dot-diameter around the mark.
-- Typography is IBM Plex Sans with IBM Plex Sans JP as the fallback family
-  (both SIL OFL, bundled under `fonts/` with the license).
+- Coral means "a report". Apart from the contour artwork, use it only for the
+  Report button and for the place of a report. Errors have their own red.
+- Buttons, links and selected items are green in the light theme and lime in
+  the dark theme.
+- Use `symbol-small.svg` up to about 30 pixels, `symbol.svg` above that.
+- Do not write the name in a font; use the wordmark files.
+- Text in the app is IBM Plex Sans with IBM Plex Sans JP as the fallback (both
+  SIL OFL, bundled under `fonts/` with the license).
