@@ -115,9 +115,16 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
       location: draft.location,
       customFieldValues: draft.customFieldValues,
     );
+    // After a new sign-in that could not be opened, the session before goes
+    // on. The outbox would send its report with the new credentials later,
+    // which can be another account's.
     final entry = await ref
         .read(connectionGateProvider)
-        .write(queued.connectionId, () => store.add(queued, draft.photos));
+        .write(
+          queued.connectionId,
+          signIn: active.signIn,
+          () => store.add(queued, draft.photos),
+        );
     final SubmitResult? result;
     try {
       await _refresh();

@@ -27,6 +27,13 @@ void main() {
   Future<void> settle() =>
       Future<void>.delayed(const Duration(milliseconds: 20));
 
+  /// Waits for something that has to happen, however busy the machine is.
+  Future<void> until(bool Function() reached) async {
+    for (var i = 0; i < 500 && !reached(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
+
   setUp(() async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
@@ -34,13 +41,17 @@ void main() {
     a.adapter.requests.clear();
     b.adapter.requests.clear();
     fix = Completer();
+    var asked = false;
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     manager = FakeConnectionManager(a.connection);
     final container = ProviderContainer(
       overrides: [
         connectionManagerProvider.overrideWith(() => manager),
         isOnlineProvider.overrideWithValue(true),
-        deviceLocationProvider.overrideWithValue(() => fix.future),
+        deviceLocationProvider.overrideWithValue(() {
+          asked = true;
+          return fix.future;
+        }),
       ],
     );
     addTearDown(container.dispose);
@@ -51,7 +62,7 @@ void main() {
     await container.read(connectionManagerProvider.future);
     // Sharing is on, so starting asks for a first position right away.
     container.listen(locationSharingProvider, (_, _) {});
-    await settle();
+    await until(() => asked);
   });
 
   Future<void> fixArrives() {
@@ -61,6 +72,7 @@ void main() {
 
   test('sends the position to the connection it was shared with', () async {
     await fixArrives();
+    await until(() => a.adapter.requests.isNotEmpty);
     expect(
       a.adapter.requests.single.uri.toString(),
       'https://a.example.org/gtt_sync/users/me/location',
