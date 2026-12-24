@@ -78,12 +78,18 @@ void main() {
         l10n.errorUnusableAnswer,
       );
     }
+    for (final cause in const [
+      SessionReplacedException(),
+      ConnectionRemovedException(),
+    ]) {
+      expect(
+        errorText(l10n, failed(DioExceptionType.unknown, cause)),
+        l10n.errorConnectionReplaced,
+      );
+    }
     expect(
-      errorText(
-        l10n,
-        failed(DioExceptionType.unknown, const SessionReplacedException()),
-      ),
-      '${const SessionReplacedException()}',
+      errorText(l10n, failed(DioExceptionType.unknown, Exception('stopped'))),
+      contains('stopped'),
     );
   });
 
