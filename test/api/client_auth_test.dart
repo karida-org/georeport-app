@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/l10n/generated/app_localizations_en.dart';
 import 'package:georeport/src/api/client_auth.dart';
+import 'package:georeport/src/api/gtt_sync_client.dart';
 import 'package:georeport/src/api/never_sent.dart';
 import 'package:georeport/src/auth/oauth_tokens.dart';
 import 'package:georeport/src/auth/token_endpoint.dart';
@@ -290,6 +291,39 @@ void main() {
         );
       });
     }
+
+    test('the account check keeps why the renewal failed', () async {
+      Future<int?> check(Exception? failure, {String? refreshToken = 'r1'}) =>
+          GttSyncClient(
+            baseUrl: 'https://demo.example.org',
+            dio: _dioWith(
+              OAuthAuth(
+                _manager(
+                  accessToken: 'expired',
+                  refreshToken: refreshToken,
+                  refreshFails: failure,
+                ),
+              ),
+              ScriptedAdapter([const ScriptedReply(401)]),
+            ),
+          ).signedInUserId();
+
+      await expectLater(
+        check(answered(503)),
+        throwsA(
+          isA<DioException>()
+              .having((e) => e.response?.statusCode, 'statusCode', 401)
+              .having(
+                (e) => errorText(l10n, e),
+                'text',
+                l10n.errorServerStatus(503),
+              ),
+        ),
+      );
+      final expired = throwsA(isA<SignInExpiredException>());
+      await expectLater(check(answered(400)), expired);
+      await expectLater(check(null, refreshToken: null), expired);
+    });
 
     test('surfaces the 401 when there is no refresh token at all', () async {
       final adapter = ScriptedAdapter([const ScriptedReply(401)]);
