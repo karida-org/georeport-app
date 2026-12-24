@@ -124,6 +124,11 @@
     }
   },
   "outboxStateFailed": "サーバーに拒否されました",
+  "outboxStateNotSent": "送信できませんでした",
+  "reportNotAllowed": "このアカウントには、このレポートを送信する権限がありません。サーバーの管理者に確認してください。",
+  "reportNotFound": "レポートの送信先がサーバーで見つかりませんでした。プロジェクトが削除されたか、終了した可能性があります。",
+  "reportTooLarge": "レポートのサイズがサーバーの上限を超えています。写真が大きすぎる可能性があります。",
+  "reportNotPrepared": "レポートの送信を準備できませんでした。写真が見つからないか、壊れている可能性があります。",
   "outboxRetry": "今すぐ再試行",
   "outboxDiscard": "破棄",
   "outboxDiscardTitle": "このレポートを破棄しますか?",

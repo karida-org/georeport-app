@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/src/capture/queue/queued_draft.dart';
+import 'package:georeport/src/errors/failure.dart';
 import 'package:latlong2/latlong.dart';
 
 QueuedDraft sampleDraft() => QueuedDraft(
@@ -30,7 +31,7 @@ QueuedDraft sampleDraft() => QueuedDraft(
   attempts: 2,
   tokenResets: 1,
   nextAttemptAt: DateTime.utc(2026, 8, 12, 5, 5),
-  lastError: 'timeout',
+  failure: const Failure(FailureKind.status, status: 503),
 );
 
 void main() {
@@ -54,7 +55,33 @@ void main() {
     expect(revived.attempts, 2);
     expect(revived.tokenResets, 1);
     expect(revived.nextAttemptAt, draft.nextAttemptAt);
-    expect(revived.lastError, 'timeout');
+    expect(revived.failure?.kind, FailureKind.status);
+    expect(revived.failure?.status, 503);
+  });
+
+  group('a reason that an earlier version stored as text', () {
+    Failure? read(QueuedDraftState state, String text) => QueuedDraft.fromJson({
+      ...sampleDraft().copyWith(state: state, clearFailure: true).toJson(),
+      'last_error': text,
+    }).failure;
+
+    test('is kept for a rejected draft', () {
+      final said = read(QueuedDraftState.failed, 'Subject cannot be blank');
+      expect(said?.kind, FailureKind.server);
+      expect(said?.text, 'Subject cannot be blank');
+      final status = read(QueuedDraftState.failed, 'HTTP 413');
+      expect(status?.kind, FailureKind.status);
+      expect(status?.status, 413);
+    });
+
+    test('is left out for a waiting one, which finds it again', () {
+      for (final state in [
+        QueuedDraftState.pending,
+        QueuedDraftState.creating,
+      ]) {
+        expect(read(state, 'The connection errored: lost'), isNull);
+      }
+    });
   });
 
   test('payload carries only uploaded photos and the geojson feature', () {

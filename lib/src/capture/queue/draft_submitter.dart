@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../api/issue_submit_api.dart';
 import '../../api/never_sent.dart';
+import '../../errors/failure.dart';
 import '../image_shrink.dart';
 import 'draft_store.dart';
 import 'queued_draft.dart';
@@ -158,7 +159,14 @@ class DraftSubmitter {
         // The photos vanished because the user discarded the draft.
         return const SubmitDiscarded();
       }
-      return _failWith(current, '$error');
+      debugPrint('Report not sent: $error');
+      return _failWith(
+        current,
+        // The client complains this way about an answer without content.
+        error is StateError || error is TypeError
+            ? const Failure(FailureKind.unusableAnswer)
+            : const Failure(FailureKind.notPrepared),
+      );
     }
     return _created(current, issueId);
   }
@@ -238,13 +246,13 @@ class DraftSubmitter {
           error,
         );
       }
-      return _fail(draft, error);
+      return _failWith(draft, Failure.of(error));
     }
     // Other non-retryable client errors: permission lost (403), project
     // gone (404), malformed request (400), photo over the server's limit
     // (413). Retrying cannot fix these; the user has to act.
     if (const {400, 403, 404, 410, 413}.contains(status)) {
-      return _fail(draft, error);
+      return _failWith(draft, Failure.of(error));
     }
     // Everything else (timeouts after sending, 5xx, lost responses, auth
     // hiccups) leaves the outcome unknown; the state on disk decides
@@ -252,18 +260,10 @@ class DraftSubmitter {
     return _retryLater(draft, error);
   }
 
-  Future<SubmitResult> _fail(QueuedDraft draft, DioException error) {
-    final errors = _validationErrors(error);
-    return _failWith(
-      draft,
-      errors.isEmpty ? 'HTTP ${error.response?.statusCode}' : errors.join('; '),
-    );
-  }
-
-  Future<SubmitResult> _failWith(QueuedDraft draft, String message) async {
+  Future<SubmitResult> _failWith(QueuedDraft draft, Failure failure) async {
     final failed = draft.copyWith(
       state: QueuedDraftState.failed,
-      lastError: message,
+      failure: failure,
     );
     return await _store.update(failed)
         ? SubmitFailed(failed)
@@ -271,28 +271,19 @@ class DraftSubmitter {
   }
 
   Future<SubmitResult> _retryLater(QueuedDraft draft, Object error) async {
+    debugPrint('Report not sent, trying again later: $error');
     final attempts = draft.attempts + 1;
+    final failure = Failure.of(error);
     final updated = draft.copyWith(
       attempts: attempts,
       nextAttemptAt: DateTime.now().toUtc().add(retryDelay(attempts)),
-      lastError: _reason(error),
+      failure: error is! DioException && failure.kind == FailureKind.other
+          ? const Failure(FailureKind.unusableAnswer)
+          : failure,
     );
     return await _store.update(updated)
         ? SubmitRetryLater(updated)
         : const SubmitDiscarded();
-  }
-
-  static String _reason(Object error) => switch (error) {
-    // Refused, and the sign-in could not be renewed for this reason.
-    DioException(error: final DioException cause) => _reason(cause),
-    DioException() => error.message ?? error.type.name,
-    _ => '$error',
-  };
-
-  static List<String> _validationErrors(DioException error) {
-    final data = error.response?.data;
-    final errors = data is Map<String, dynamic> ? data['errors'] : null;
-    return errors is List ? errors.whereType<String>().toList() : const [];
   }
 }
 

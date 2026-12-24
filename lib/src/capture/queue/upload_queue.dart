@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../connections/connection_gate.dart';
 import '../../connections/connection_manager.dart';
+import '../../errors/failure.dart';
 import '../issue_draft.dart';
 import 'draft_store.dart';
 import 'draft_submitted_signal.dart';
@@ -133,7 +134,7 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
         return null;
       case SubmitFailed(draft: final rejected):
         throw QueueSubmitException(
-          rejected.lastError ?? 'Rejected',
+          rejected.failure ?? const Failure(FailureKind.unusableAnswer),
           draftId: rejected.id,
         );
       case SubmitDiscarded():
@@ -325,12 +326,12 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
 
 /// A permanent server-side rejection of a submitted draft.
 class QueueSubmitException implements Exception {
-  const QueueSubmitException(this.message, {required this.draftId});
-  final String message;
+  const QueueSubmitException(this.failure, {required this.draftId});
+  final Failure failure;
 
   /// The rejected entry, still in the outbox.
   final String draftId;
 
   @override
-  String toString() => message;
+  String toString() => '$failure';
 }

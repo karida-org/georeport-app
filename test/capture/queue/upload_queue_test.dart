@@ -94,7 +94,7 @@ void main() {
       container.read(uploadQueueProvider.notifier).submit(draft),
       throwsA(
         isA<QueueSubmitException>()
-            .having((e) => e.message, 'message', 'Inspector cannot be blank')
+            .having((e) => e.failure.text, 'text', 'Inspector cannot be blank')
             .having((e) => e.draftId, 'draftId', isNotEmpty),
       ),
     );
