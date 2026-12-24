@@ -62,7 +62,7 @@ class _BearerInterceptor extends Interceptor {
   /// A failed renewal, as a failure of [options] that has no response: what
   /// the token endpoint answered says nothing about the request itself.
   static DioException _notRenewed(RequestOptions options, DioException error) {
-    final refused = const {400, 401}.contains(error.response?.statusCode);
+    final refused = const {400, 401, 403}.contains(error.response?.statusCode);
     return DioException(
       requestOptions: options,
       type: error.response == null ? error.type : DioExceptionType.unknown,

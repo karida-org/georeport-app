@@ -288,6 +288,7 @@ class ConnectionSessions {
   }) async {
     GttStyleSettings style = const GttStyleSettings();
     CurrentUser? user;
+    CurrentUser? lastKnown;
     try {
       style = await client.styleSettings();
     } on Exception catch (error) {
@@ -299,7 +300,7 @@ class ConnectionSessions {
     } on Exception catch (error) {
       debugPrint('Current user unavailable: $error');
       if (!_refusesCredentials(error)) {
-        user = await _lastKnownUser(connection.id, signIn);
+        lastKnown = await _lastKnownUser(connection.id, signIn);
       }
     }
     // The offline-resume snapshot; failures are ignored because a session
@@ -313,7 +314,7 @@ class ConnectionSessions {
           connection.id,
           capabilities: capabilities,
           styleSettings: style,
-          currentUser: user,
+          currentUser: user ?? lastKnown,
         ),
       );
     } on Exception catch (error) {
@@ -325,6 +326,7 @@ class ConnectionSessions {
       capabilities: capabilities,
       styleSettings: style,
       currentUser: user,
+      lastAccountId: lastKnown?.id,
       newScopes: newScopes,
       signIn: signIn,
     );

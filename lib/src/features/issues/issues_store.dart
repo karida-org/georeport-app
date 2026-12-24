@@ -46,7 +46,7 @@ final currentIssuesProvider = Provider.autoDispose<IssuesState?>((ref) {
   // [issuesProvider], so nobody would be told.
   ref
     ..watch(activeConnectionIdProvider)
-    ..watch(signedInUserIdProvider)
+    ..watch(listOwnerIdProvider)
     ..watch(activeSignInProvider);
   ref.watch(issuesProvider);
   return ref.watch(issuesProvider.notifier).current;
@@ -135,7 +135,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     // and the store decides for itself to reload.
     ref.watch(draftSubmittedProvider);
     final client = ref.watch(activeClientProvider);
-    final account = ref.read(signedInUserIdProvider);
+    final account = ref.read(listOwnerIdProvider);
     final owner = (
       connectionId: ref.watch(activeConnectionIdProvider),
       accountId: account,
@@ -217,7 +217,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     }
     final client = ref.read(activeClientProvider);
     final owner = _owner;
-    final account = ref.read(signedInUserIdProvider);
+    final account = ref.read(listOwnerIdProvider);
     try {
       var next = current;
       var pages = 0;
@@ -393,7 +393,7 @@ class IssuesNotifier extends AsyncNotifier<IssuesState> {
     }
     final asked = DateTime.now();
     final owner = _owner;
-    final account = ref.read(signedInUserIdProvider);
+    final account = ref.read(listOwnerIdProvider);
     final bundle = await client.bundle();
     if (!ref.mounted) {
       return;

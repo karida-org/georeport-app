@@ -140,7 +140,7 @@ void main() {
           ),
         );
 
-      expect((await opening).currentUser, isNull);
+      expect((await opening).listOwnerId, isNull);
     },
   );
 
