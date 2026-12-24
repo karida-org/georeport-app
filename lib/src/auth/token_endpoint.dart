@@ -12,6 +12,11 @@ class OAuthFlowException implements Exception {
   String toString() => message;
 }
 
+/// The token endpoint answered with something that holds no tokens.
+class UnusableTokenAnswerException extends OAuthFlowException {
+  const UnusableTokenAnswerException(super.message);
+}
+
 /// The HTTP client for the token endpoint. Bounded, because a refresh holds
 /// up every request that waits for it, and without redirects, because the
 /// request body carries the grant.
@@ -55,13 +60,15 @@ Future<OAuthTokens> refreshTokens({
 /// of a TypeError that would bypass Exception-based handling.
 OAuthTokens tokensFromResponseBody(Object? body) {
   if (body is! Map<String, dynamic>) {
-    throw const OAuthFlowException(
+    throw const UnusableTokenAnswerException(
       'The server returned an unexpected token response.',
     );
   }
   final tokens = OAuthTokens.fromTokenResponse(body);
   if (tokens.accessToken.isEmpty) {
-    throw const OAuthFlowException('The server returned no access token.');
+    throw const UnusableTokenAnswerException(
+      'The server returned no access token.',
+    );
   }
   return tokens;
 }

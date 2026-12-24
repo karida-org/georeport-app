@@ -391,6 +391,23 @@ void main() {
       );
     });
 
+    test('takes a value of another type as not given', () {
+      expect(
+        () => tokensFromResponseBody(const {'access_token': 5}),
+        throwsA(isA<UnusableTokenAnswerException>()),
+      );
+      final tokens = tokensFromResponseBody(const {
+        'access_token': 'a',
+        'refresh_token': 5,
+        'expires_in': 'soon',
+        'scope': ['view_issues'],
+      });
+      expect(tokens.accessToken, 'a');
+      expect(tokens.refreshToken, isNull);
+      expect(tokens.expiresAt, isNull);
+      expect(tokens.scopes, isEmpty);
+    });
+
     test('rejects a response with no access token', () async {
       expect(
         () => tokensFromResponseBody(const {'token_type': 'Bearer'}),

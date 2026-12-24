@@ -9,11 +9,19 @@ class OAuthTokens {
   });
 
   factory OAuthTokens.fromTokenResponse(Map<String, dynamic> json) {
-    final expiresIn = (json['expires_in'] as num?)?.toInt();
-    final scope = json['scope'] as String?;
+    // What is not of the expected type counts as not given.
+    String? text(String key) => switch (json[key]) {
+      final String value => value,
+      _ => null,
+    };
+    final expiresIn = switch (json['expires_in']) {
+      final num seconds => seconds.toInt(),
+      _ => null,
+    };
+    final scope = text('scope');
     return OAuthTokens(
-      accessToken: json['access_token'] as String? ?? '',
-      refreshToken: json['refresh_token'] as String?,
+      accessToken: text('access_token') ?? '',
+      refreshToken: text('refresh_token'),
       expiresAt: expiresIn == null
           ? null
           : DateTime.now().toUtc().add(Duration(seconds: expiresIn)),

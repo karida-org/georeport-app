@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/l10n/generated/app_localizations_en.dart';
 import 'package:georeport/src/api/client_auth.dart';
 import 'package:georeport/src/auth/oauth_tokens.dart';
+import 'package:georeport/src/auth/token_endpoint.dart';
 import 'package:georeport/src/auth/token_manager.dart';
 import 'package:georeport/src/widgets/error_text.dart';
 
@@ -15,6 +16,7 @@ TokenManager _manager({
   String? refreshToken = 'r1',
   OAuthTokens? refreshedTo,
   Exception? refreshFails,
+  Duration expiresIn = const Duration(hours: 1),
   void Function()? onRefresh,
 }) {
   return TokenManager(
@@ -23,7 +25,7 @@ TokenManager _manager({
     tokens: OAuthTokens(
       accessToken: accessToken,
       refreshToken: refreshToken,
-      expiresAt: DateTime.now().add(const Duration(hours: 1)),
+      expiresAt: DateTime.now().add(expiresIn),
     ),
     onTokensChanged: (_) async {},
     refresher:
@@ -239,7 +241,37 @@ void main() {
         DioException.connectionError(requestOptions: options, reason: 'lost'),
         l10n.errorConnection,
       ),
+      (
+        'answered without tokens',
+        const UnusableTokenAnswerException('no access token'),
+        l10n.errorUnusableAnswer,
+      ),
+      ('not saved', const SignInNotSavedException(), l10n.errorSignInNotSaved),
     ]) {
+      test('says why before a request when the renewal was $what', () async {
+        final adapter = ScriptedAdapter([const ScriptedReply(200)]);
+        final dio = _dioWith(
+          OAuthAuth(
+            _manager(
+              accessToken: 'old',
+              expiresIn: Duration.zero,
+              refreshFails: failure,
+            ),
+          ),
+          adapter,
+        );
+
+        await expectLater(
+          dio.get<dynamic>('/gtt_sync/bundle'),
+          throwsA(
+            isA<DioException>()
+                .having((e) => e.response, 'response', isNull)
+                .having((e) => errorText(l10n, e), 'text', text),
+          ),
+        );
+        expect(adapter.requests, isEmpty);
+      });
+
       test('says why after a 401 when the renewal was $what', () async {
         final dio = _dioWith(
           OAuthAuth(_manager(accessToken: 'expired', refreshFails: failure)),

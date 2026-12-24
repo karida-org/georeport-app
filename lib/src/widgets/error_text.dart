@@ -7,6 +7,7 @@ import '../api/client_auth.dart';
 import '../api/models/answered_user.dart';
 import '../api/origin_guard.dart';
 import '../api/transport.dart';
+import '../auth/token_endpoint.dart';
 import '../connections/connection_sessions.dart';
 
 /// What to tell the user about [error]: in their language where the app knows
@@ -27,6 +28,8 @@ String errorText(AppLocalizations l10n, Object error) {
     SignInExpiredException() ||
     MissingCredentialsException() => l10n.errorSignInAgain,
     SignInNotRenewedException(:final status) => l10n.errorServerStatus(status),
+    SignInNotSavedException() => l10n.errorSignInNotSaved,
+    UnusableTokenAnswerException() => l10n.errorUnusableAnswer,
     OtherAccountException() => l10n.errorOtherAccount,
     _ => _serverMessage(error) ?? _connectionMessage(l10n, error) ?? '$error',
   };

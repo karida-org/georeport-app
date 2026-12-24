@@ -237,7 +237,12 @@ class ConnectionSessions {
         if (!identical(_tokens[connectionId], manager)) {
           throw const SessionReplacedException();
         }
-        await _store.writeSecret(connectionId, _oauthSecret(config, fresh));
+        try {
+          await _store.writeSecret(connectionId, _oauthSecret(config, fresh));
+        } on Exception catch (error) {
+          debugPrint('Could not save a renewed sign-in: $error');
+          throw const SignInNotSavedException();
+        }
       }),
     );
   }

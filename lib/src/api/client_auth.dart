@@ -52,7 +52,7 @@ class _BearerInterceptor extends Interceptor {
     final String token;
     try {
       token = await _manager.accessToken();
-    } on DioException catch (error) {
+    } on Exception catch (error) {
       return handler.reject(_notRenewed(options, error));
     }
     options.headers['Authorization'] = 'Bearer $token';
@@ -61,7 +61,14 @@ class _BearerInterceptor extends Interceptor {
 
   /// A failed renewal, as a failure of [options] that has no response: what
   /// the token endpoint answered says nothing about the request itself.
-  static DioException _notRenewed(RequestOptions options, DioException error) {
+  static DioException _notRenewed(RequestOptions options, Exception error) {
+    if (error is! DioException) {
+      return DioException(
+        requestOptions: options,
+        error: error,
+        message: '$error',
+      );
+    }
     final status = error.response?.statusCode;
     final refused = const {400, 401, 403}.contains(status);
     return DioException(
@@ -93,12 +100,10 @@ class _BearerInterceptor extends Interceptor {
       )) {
         return handler.next(err);
       }
-    } on DioException catch (error) {
+    } on Exception catch (error) {
       // The answer stays, since it is certain that the request was refused.
       // Why the sign-in could not be renewed is what the user has to know.
       return handler.next(err.copyWith(error: _notRenewed(options, error)));
-    } on Exception {
-      return handler.next(err);
     }
     options.extra[_retried] = true;
     try {
@@ -116,6 +121,15 @@ class SignInExpiredException implements Exception {
 
   @override
   String toString() => 'The sign-in has expired. Sign in again.';
+}
+
+/// The sign-in was renewed, but this device could not save it. The next request
+/// tries again.
+class SignInNotSavedException implements Exception {
+  const SignInNotSavedException();
+
+  @override
+  String toString() => 'The renewed sign-in could not be saved.';
 }
 
 /// The instance answered the renewal with an error of its own. The sign-in
