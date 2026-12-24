@@ -42,6 +42,12 @@ final issuesProvider =
 /// signed-in account are there, where [issuesProvider] may still have the ones
 /// from before.
 final currentIssuesProvider = Provider.autoDispose<IssuesState?>((ref) {
+  // While a list is loading, a new owner alone does not change the state of
+  // [issuesProvider], so nobody would be told.
+  ref
+    ..watch(activeConnectionIdProvider)
+    ..watch(signedInUserIdProvider)
+    ..watch(activeSignInProvider);
   ref.watch(issuesProvider);
   return ref.watch(issuesProvider.notifier).current;
 });

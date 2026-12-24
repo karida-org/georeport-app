@@ -128,6 +128,28 @@ void main() {
     expect(projectsOf(container), [8]);
   });
 
+  test('while the list before is still being loaded again', () async {
+    final never = Completer<void>();
+    final manager = FakeConnectionManager(
+      session(5, [ScriptedReply(200, bundle(5, 7))]),
+    );
+    final container = await start(manager);
+    await container.read(issuesProvider.future);
+    container.listen(currentIssuesProvider, (_, _) {});
+    // Without a file, loading again has to wait for the server.
+    File('${documents.path}/issues-a.json').deleteSync();
+    ScriptedReply waiting(int user, int project) =>
+        ScriptedReply.after(() => never.future, 200, bundle(user, project));
+    manager.switchTo(session(5, [waiting(5, 7)]));
+    await pumpEventQueue();
+    expect(container.read(issuesProvider).isLoading, isTrue);
+    expect(projectsOf(container), [7]);
+
+    manager.switchTo(session(6, [waiting(6, 8)]));
+    await pumpEventQueue();
+    expect(container.read(currentIssuesProvider), isNull);
+  });
+
   test('when neither account is known', () async {
     final answer = Completer<void>();
     final manager = FakeConnectionManager(
