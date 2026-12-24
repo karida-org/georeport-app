@@ -35,8 +35,11 @@ class IssuesState {
   /// Whether [page] says that issues held here are gone.
   bool wouldRemove(ChangesPage page) {
     final known = page.knownIds;
-    return known != null && byId.keys.any((id) => !known.contains(id));
+    return known != null && holdsOther(known);
   }
+
+  /// Whether issues are held here that are not in [ids].
+  bool holdsOther(Set<int> ids) => byId.keys.any((id) => !ids.contains(id));
 
   /// Whether issues are held whose project is not listed. The feed brings
   /// issues of new projects, but not the projects.

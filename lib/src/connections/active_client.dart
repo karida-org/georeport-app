@@ -26,3 +26,13 @@ final activeConnectionIdProvider = Provider.autoDispose<String?>(
     ),
   ),
 );
+
+/// The id of the account signed in on the active connection; null when the
+/// session could not read it.
+final signedInUserIdProvider = Provider.autoDispose<int?>(
+  (ref) => ref.watch(
+    connectionManagerProvider.select(
+      (state) => state.value?.active?.currentUser?.id,
+    ),
+  ),
+);

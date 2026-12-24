@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/src/api/client_auth.dart';
 import 'package:georeport/src/api/gtt_sync_client.dart';
+import 'package:georeport/src/api/models/answered_user.dart';
 import 'package:georeport/src/connections/active_client.dart';
 import 'package:georeport/src/features/issues/issues_store.dart';
 import 'package:georeport/src/net/connectivity.dart';
@@ -17,7 +18,7 @@ void main() {
   late _Feed feed;
   late ProviderContainer container;
 
-  ProviderContainer open() {
+  ProviderContainer open({int? account = 5}) {
     final container = ProviderContainer(
       retry: (_, _) => null,
       overrides: [
@@ -29,6 +30,7 @@ void main() {
           ),
         ),
         activeConnectionIdProvider.overrideWithValue('a'),
+        signedInUserIdProvider.overrideWithValue(account),
         issuesCacheProvider.overrideWith((ref) async => null),
         isOnlineProvider.overrideWithValue(true),
       ],
@@ -64,6 +66,121 @@ void main() {
     await expectLater(refresh(), throwsA(isA<SignInExpiredException>()));
 
     expect(held(), {1, 2});
+  });
+
+  test('a list for the public does not replace the one of an account on an '
+      'older server', () async {
+    feed
+      ..rejectCursor = true
+      ..issues = {1: 7}
+      ..signedIn = false;
+    await expectLater(refresh(), throwsA(isA<SignInExpiredException>()));
+
+    expect(held(), {1, 2});
+  });
+
+  group('a server that says whose view it sent', () {
+    test('may remove issues from the list of that account', () async {
+      feed
+        ..user = {'id': 5, 'logged_in': true}
+        ..knownIds = [1];
+      await refresh();
+
+      expect(held(), {1});
+      expect(feed.accountRequests, 0, reason: 'the answer says it already');
+    });
+
+    test('removes nothing for another account', () async {
+      feed
+        ..user = {'id': 6, 'logged_in': true}
+        ..knownIds = [1];
+      await expectLater(refresh(), throwsA(isA<OtherAccountException>()));
+
+      expect(held(), {1, 2});
+    });
+
+    test('removes nothing for a visitor', () async {
+      // The credentials got lost on the way, but the account is fine.
+      feed
+        ..user = {'id': 2, 'logged_in': false}
+        ..knownIds = [1];
+      await expectLater(refresh(), throwsA(isA<SignInExpiredException>()));
+
+      expect(held(), {1, 2});
+    });
+
+    test('does not move the cursor to the one of another account', () async {
+      feed
+        ..user = {'id': 6, 'logged_in': true}
+        ..nextSince = 'theirs';
+      await expectLater(refresh(), throwsA(isA<OtherAccountException>()));
+
+      expect(
+        container.read(issuesProvider).requireValue.cursor,
+        isNot('theirs'),
+      );
+    });
+
+    test('does not replace the list when it is loaded again', () async {
+      feed
+        ..rejectCursor = true
+        ..issues = {1: 7}
+        ..user = {'id': 6, 'logged_in': true};
+      await expectLater(refresh(), throwsA(isA<OtherAccountException>()));
+
+      expect(held(), {1, 2});
+    });
+
+    test('does not start a list for another account', () async {
+      feed.user = {'id': 6, 'logged_in': true};
+      await expectLater(
+        open().read(issuesProvider.future),
+        throwsA(isA<OtherAccountException>()),
+      );
+    });
+
+    test('is compared with the account on the server when the session does not '
+        'know its own', () async {
+      feed.user = {'id': 5, 'logged_in': true};
+      container = open(account: null);
+      await container.read(issuesProvider.future);
+
+      feed.knownIds = [1];
+      await refresh();
+      expect(held(), {1});
+
+      feed
+        ..user = {'id': 6, 'logged_in': true}
+        ..knownIds = [];
+      await expectLater(refresh(), throwsA(isA<OtherAccountException>()));
+      expect(held(), {1});
+    });
+
+    test('is asked for the account only once', () async {
+      feed.user = {'id': 5, 'logged_in': true};
+      container = open(account: null);
+      await container.read(issuesProvider.future);
+      await refresh();
+      await refresh();
+      expect(feed.accountRequests, 1);
+
+      feed
+        ..user = {'id': 6, 'logged_in': true}
+        ..nextSince = 'theirs';
+      await expectLater(refresh(), throwsA(isA<OtherAccountException>()));
+    });
+
+    test('is believed when nobody can tell the account', () async {
+      feed
+        ..user = {'id': 5, 'logged_in': true}
+        ..accountStatus = 403;
+      container = open(account: null);
+      await container.read(issuesProvider.future);
+
+      feed.knownIds = [1];
+      await refresh();
+      expect(held(), {1});
+    });
   });
 
   test('an issue of a new project brings the project along', () async {
@@ -128,6 +245,12 @@ class _Feed implements HttpClientAdapter {
   List<int> knownIds = [1, 2];
   List<int> changed = [];
   bool signedIn = true;
+
+  /// The `user` key, which older servers do not send.
+  Map<String, Object>? user;
+  int? accountStatus;
+  int accountRequests = 0;
+  String nextSince = '';
   bool rejectCursor = false;
   bool failBundle = false;
   int bundles = 0;
@@ -156,6 +279,7 @@ class _Feed implements HttpClientAdapter {
           return _json(500, const {});
         }
         return _json(200, {
+          'user': ?user,
           'issues': {
             'unplaced': [for (final id in issues.keys) _issue(id)],
           },
@@ -170,12 +294,17 @@ class _Feed implements HttpClientAdapter {
           return _json(400, const {});
         }
         return _json(200, {
+          'user': ?user,
           'issues': [for (final id in changed) _issue(id)],
-          'next_since': '',
+          'next_since': nextSince,
           'more': false,
           'known_ids': knownIds,
         });
       case '/users/current.json':
+        accountRequests += 1;
+        if (accountStatus case final int status) {
+          return _json(status, const {});
+        }
         return signedIn
             ? _json(200, const {
                 'user': {'id': 5},

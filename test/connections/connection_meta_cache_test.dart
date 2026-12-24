@@ -58,6 +58,20 @@ void main() {
       expect(await sidecar.exists(), isFalse);
     });
 
+    test('forgetting the account keeps the rest', () async {
+      await cache.save(
+        'c1',
+        capabilities: Capabilities.fromJson(const {'version': '1.2.3'}),
+        styleSettings: const GttStyleSettings(),
+        currentUser: const CurrentUser(id: 5, displayName: 'Aoi Mori'),
+      );
+      await cache.forgetUser('c1');
+
+      final meta = await cache.load('c1');
+      expect(meta?.currentUser, isNull);
+      expect(meta?.capabilities.version, '1.2.3');
+    });
+
     test('a fallback identity is neither persisted nor resurrected', () async {
       await cache.save(
         'c1',

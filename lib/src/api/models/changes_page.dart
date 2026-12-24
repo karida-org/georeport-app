@@ -1,3 +1,4 @@
+import 'answered_user.dart';
 import 'bundle.dart';
 import 'geojson.dart';
 import 'issue_summary.dart';
@@ -11,6 +12,7 @@ class ChangesPage {
     required this.nextSince,
     required this.more,
     this.knownIds,
+    this.user,
   });
 
   factory ChangesPage.fromJson(Map<String, dynamic> json) {
@@ -40,6 +42,7 @@ class ChangesPage {
           ids.whereType<num>().map((id) => id.toInt()).toSet(),
         _ => null,
       },
+      user: AnsweredUser.tryParse(json['user']),
     );
   }
 
@@ -47,4 +50,7 @@ class ChangesPage {
   final String nextSince;
   final bool more;
   final Set<int>? knownIds;
+
+  /// Whose view this is; null on servers that do not say.
+  final AnsweredUser? user;
 }

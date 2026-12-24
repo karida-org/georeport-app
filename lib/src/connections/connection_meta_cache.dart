@@ -102,6 +102,19 @@ class ConnectionMetaCache {
     }
   }
 
+  /// Drops the account, for a connection that may get another one: an offline
+  /// resume must not take the new credentials for those of the old account.
+  Future<void> forgetUser(String connectionId) async {
+    if (await load(connectionId) case final ConnectionMeta meta
+        when meta.currentUser != null) {
+      await save(
+        connectionId,
+        capabilities: meta.capabilities,
+        styleSettings: meta.styleSettings,
+      );
+    }
+  }
+
   /// Removes the snapshot and any leftover sidecar from an interrupted
   /// write: forgetting must leave no session metadata behind.
   Future<void> clear(String connectionId) async {

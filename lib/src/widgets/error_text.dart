@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../api/client_auth.dart';
+import '../api/models/answered_user.dart';
 import '../api/origin_guard.dart';
 import '../api/transport.dart';
 import '../connections/connection_sessions.dart';
@@ -20,6 +21,7 @@ String errorText(AppLocalizations l10n, Object error) {
     _ when isCertificateError(cause) => l10n.errorCertificate,
     SignInExpiredException() ||
     MissingCredentialsException() => l10n.errorSignInAgain,
+    OtherAccountException() => l10n.errorOtherAccount,
     _ => _serverMessage(error) ?? '$error',
   };
 }

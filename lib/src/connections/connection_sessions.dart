@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -224,6 +226,18 @@ class ConnectionSessions {
     'client_id': config.clientId,
     'tokens': tokens.toJson(),
   };
+
+  /// Forgets whose session [connectionId] was, before it gets credentials that
+  /// can belong to another account.
+  Future<void> forgetUser(String connectionId) async {
+    final cache = await _metaCache();
+    try {
+      await _gate.write(connectionId, () => cache.forgetUser(connectionId));
+    } on FileSystemException catch (error) {
+      // Not worth refusing the sign-in, which reads the account anyway.
+      debugPrint('Could not update a session cache: $error');
+    }
+  }
 
   Future<ConnectionMetaCache> _metaCache() async =>
       ConnectionMetaCache(await _ref.read(documentsDirectoryProvider.future));
