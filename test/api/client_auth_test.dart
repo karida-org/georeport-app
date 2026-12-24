@@ -1,8 +1,10 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:georeport/l10n/generated/app_localizations_en.dart';
 import 'package:georeport/src/api/client_auth.dart';
 import 'package:georeport/src/auth/oauth_tokens.dart';
 import 'package:georeport/src/auth/token_manager.dart';
+import 'package:georeport/src/widgets/error_text.dart';
 
 import '../helpers/scripted_adapter.dart';
 
@@ -65,9 +67,10 @@ void main() {
     });
   });
 
-  for (final status in [400, 401, 403]) {
+  final l10n = AppLocalizationsEn();
+  for (final status in [400, 401, 403, 502]) {
     test(
-      'a renewal refused with $status is no answer to the request',
+      'a renewal answered with $status is no answer to the request',
       () async {
         final options = RequestOptions(path: '/oauth/token');
         final dio = _dioWith(
@@ -106,7 +109,13 @@ void main() {
           throwsA(
             isA<DioException>()
                 .having((e) => e.response, 'response', isNull)
-                .having((e) => e.error, 'error', isA<SignInExpiredException>()),
+                .having(
+                  (e) => errorText(l10n, e),
+                  'text',
+                  status == 502
+                      ? l10n.errorServerStatus(502)
+                      : l10n.errorSignInAgain,
+                ),
           ),
         );
       },

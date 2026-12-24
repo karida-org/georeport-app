@@ -5,17 +5,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/l10n/generated/app_localizations_en.dart';
 import 'package:georeport/l10n/generated/app_localizations_ja.dart';
 import 'package:georeport/src/api/client_auth.dart';
+import 'package:georeport/src/connections/connection_gate.dart';
 import 'package:georeport/src/widgets/error_text.dart';
 
 void main() {
   final l10n = AppLocalizationsEn();
 
-  DioException answered(Object? body) {
+  DioException answered(Object? body, {int status = 422}) {
     final options = RequestOptions(path: '/issues/1.json');
     return DioException.badResponse(
-      statusCode: 422,
+      statusCode: status,
       requestOptions: options,
-      response: Response(requestOptions: options, statusCode: 422, data: body),
+      response: Response(
+        requestOptions: options,
+        statusCode: status,
+        data: body,
+      ),
     );
   }
 
@@ -48,15 +53,32 @@ void main() {
       failed(DioExceptionType.connectionError),
       failed(DioExceptionType.connectionTimeout),
       failed(DioExceptionType.unknown, const HttpException('closed early')),
+      failed(DioExceptionType.unknown, const HandshakeException('eof')),
       const SocketException('Failed host lookup'),
     ]) {
       expect(errorText(l10n, error), l10n.errorConnection);
     }
-    expect(
-      errorText(l10n, failed(DioExceptionType.receiveTimeout)),
-      l10n.errorTimeout,
-    );
+    for (final type in [
+      DioExceptionType.sendTimeout,
+      DioExceptionType.receiveTimeout,
+    ]) {
+      expect(errorText(l10n, failed(type)), l10n.errorTimeout);
+    }
     expect(errorText(l10n, answered('<html>')), l10n.errorServerStatus(422));
+    expect(errorText(l10n, answered('', status: 401)), l10n.errorNotSignedIn);
+    for (final cause in [const FormatException('at offset 1'), null]) {
+      expect(
+        errorText(l10n, failed(DioExceptionType.unknown, cause)),
+        l10n.errorUnusableAnswer,
+      );
+    }
+    expect(
+      errorText(
+        l10n,
+        failed(DioExceptionType.unknown, const SessionReplacedException()),
+      ),
+      '${const SessionReplacedException()}',
+    );
   });
 
   test('explains an expired sign-in in the language of the user', () {

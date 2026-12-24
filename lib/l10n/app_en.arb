@@ -37,6 +37,8 @@
   "errorHttpsNotOffered": "The server could not be reached over https at this address, and the app no longer connects without encryption. Your unsent reports stay on this device. Ask the person who runs the server to turn on https. If its https address is different, change the address here.",
   "errorConnection": "The server could not be reached, or the connection was lost. Check your network.",
   "errorTimeout": "The server did not answer in time.",
+  "errorNotSignedIn": "The server did not accept your sign-in. Sign in again, or check the API key.",
+  "errorUnusableAnswer": "The app could not use the answer of the server. Try again later.",
   "errorServerStatus": "The server answered with an error (code {status}).",
   "@errorServerStatus": {
     "placeholders": {

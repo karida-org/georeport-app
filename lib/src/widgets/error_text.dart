@@ -11,8 +11,8 @@ import '../connections/connection_sessions.dart';
 
 /// What to tell the user about [error]: in their language where the app knows
 /// what went wrong, otherwise in the server's own words (Redmine lists what is
-/// wrong with a value). Failed connections and other answers get a sentence
-/// of their own; anything else is shown as it is.
+/// wrong with a value). Any other failed request gets a sentence of its own;
+/// what did not come from a request is shown as it is.
 String errorText(AppLocalizations l10n, Object error) {
   final cause = error is DioException ? error.error : error;
   return switch (cause) {
@@ -24,6 +24,7 @@ String errorText(AppLocalizations l10n, Object error) {
     _ when isCertificateError(cause) => l10n.errorCertificate,
     SignInExpiredException() ||
     MissingCredentialsException() => l10n.errorSignInAgain,
+    SignInNotRenewedException(:final status) => l10n.errorServerStatus(status),
     OtherAccountException() => l10n.errorOtherAccount,
     _ => _serverMessage(error) ?? _connectionMessage(l10n, error) ?? '$error',
   };
@@ -40,12 +41,19 @@ String? _connectionMessage(AppLocalizations l10n, Object error) {
     DioExceptionType.sendTimeout ||
     DioExceptionType.receiveTimeout => l10n.errorTimeout,
     DioExceptionType.badResponse => switch (error.response?.statusCode) {
+      401 => l10n.errorNotSignedIn,
       final int status => l10n.errorServerStatus(status),
-      _ => null,
+      _ => l10n.errorUnusableAnswer,
     },
     // A connection that ends before the answer is complete, for example.
     _ when _isLostConnection(error.error) => l10n.errorConnection,
-    _ => null,
+    _ => switch (error.error) {
+      // An answer that is not what it claims to be.
+      FormatException() => l10n.errorUnusableAnswer,
+      // The app stopped the request itself and says why.
+      final Exception reason => '$reason',
+      _ => l10n.errorUnusableAnswer,
+    },
   };
 }
 
