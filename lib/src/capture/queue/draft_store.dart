@@ -3,8 +3,18 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../storage/documents.dart';
+import '../../storage/serial_queue.dart';
 import '../issue_draft.dart';
 import 'queued_draft.dart';
+
+/// The on-disk outbox in the app documents directory.
+final draftStoreProvider = FutureProvider<DraftStore>((ref) async {
+  final documents = await ref.watch(documentsDirectoryProvider.future);
+  return DraftStore(Directory('${documents.path}/outbox'));
+});
 
 /// Filesystem persistence for the outbox: one `<id>.json` per queued draft
 /// next to a `<id>/` directory holding its photo files. Everything survives
@@ -131,6 +141,25 @@ class DraftStore {
     }
   }
 
+  /// Drops every entry of a connection, photos included.
+  Future<void> removeFor(String connectionId) async {
+    for (final draft in await list()) {
+      if (draft.connectionId == connectionId) {
+        await remove(draft.id);
+      }
+    }
+    await _ledgerChanges.run(() async {
+      final ledger = await _ledger();
+      final others = [
+        for (final entry in ledger)
+          if (!entry.startsWith('$connectionId:')) entry,
+      ];
+      if (others.length < ledger.length) {
+        await _writeLedger(others);
+      }
+    });
+  }
+
   /// Reclaims photo directories and half-written records left behind by an
   /// interrupted [add], [save] or [remove]; photos are large, so orphans must
   /// not accumulate. Only safe while nothing is being written.
@@ -148,6 +177,9 @@ class DraftStore {
       }
     }
   }
+
+  /// Uploads and removals change the ledger at the same time.
+  final _ledgerChanges = SerialQueue();
 
   File get _claimedFile => File('${_root.path}/claimed_issues.ledger');
 
@@ -187,17 +219,24 @@ class DraftStore {
     }
   }
 
-  Future<void> claimIssue(String connectionId, int issueId) async {
-    _root.createSync(recursive: true);
-    final claimed = await _ledger();
-    final entry = '$connectionId:$issueId';
-    if (claimed.contains(entry)) {
-      return;
-    }
-    // Only recent ids matter (the dedup window is minutes); keep it bounded.
-    final updated = [...claimed, entry].reversed.take(200).toList().reversed;
+  Future<void> claimIssue(String connectionId, int issueId) =>
+      _ledgerChanges.run(() async {
+        _root.createSync(recursive: true);
+        final claimed = await _ledger();
+        final entry = '$connectionId:$issueId';
+        if (claimed.contains(entry)) {
+          return;
+        }
+        // Only recent ids matter (the dedup window is minutes); keep it
+        // bounded.
+        await _writeLedger(
+          [...claimed, entry].reversed.take(200).toList().reversed.toList(),
+        );
+      });
+
+  Future<void> _writeLedger(List<String> entries) async {
     final temp = File('${_claimedFile.path}.tmp');
-    await temp.writeAsString(jsonEncode(updated.toList()), flush: true);
+    await temp.writeAsString(jsonEncode(entries), flush: true);
     await temp.rename(_claimedFile.path);
   }
 }

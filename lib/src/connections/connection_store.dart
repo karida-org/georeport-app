@@ -31,13 +31,16 @@ class SecureSecretStore implements SecretStore {
 
 /// Persistence for the connection list, the active selection, and the
 /// per-connection secret payloads. Everything lives in secure storage: the
-/// list itself is not secret, but one store keeps deletion atomic enough and
-/// leaves nothing behind on uninstall on iOS.
+/// list itself is not secret, but one store keeps the two together.
+///
+/// On iOS the Keychain can outlive the app: reinstalling may bring back the
+/// saved connections and their credentials.
 class ConnectionStore {
   ConnectionStore(this._store);
 
   static const _listKey = 'georeport.connections';
   static const _activeKey = 'georeport.active_connection';
+  static const _removalsKey = 'georeport.unfinished_removals';
 
   final SecretStore _store;
 
@@ -97,6 +100,22 @@ class ConnectionStore {
 
   Future<void> deleteSecret(String connectionId) =>
       _store.delete(_secretKey(connectionId));
+
+  /// Connections whose removal has begun but whose data may not all be gone
+  /// yet, so that the next start can finish the job.
+  Future<Set<String>> loadUnfinishedRemovals() async {
+    final raw = await _store.read(_removalsKey);
+    try {
+      final decoded = raw == null ? null : json.decode(raw);
+      return {if (decoded is List) ...decoded.whereType<String>()};
+    } on FormatException {
+      return {};
+    }
+  }
+
+  Future<void> saveUnfinishedRemovals(Set<String> ids) => ids.isEmpty
+      ? _store.delete(_removalsKey)
+      : _store.write(_removalsKey, json.encode(ids.toList()));
 
   String _secretKey(String connectionId) => 'georeport.secret.$connectionId';
 }

@@ -49,8 +49,28 @@ class _BearerInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    options.headers['Authorization'] = 'Bearer ${await _manager.accessToken()}';
+    final String token;
+    try {
+      token = await _manager.accessToken();
+    } on DioException catch (error) {
+      return handler.reject(_notRenewed(options, error));
+    }
+    options.headers['Authorization'] = 'Bearer $token';
     handler.next(options);
+  }
+
+  /// A failed renewal, as a failure of [options] that has no response: what
+  /// the token endpoint answered says nothing about the request itself.
+  static DioException _notRenewed(RequestOptions options, DioException error) {
+    final refused = const {400, 401}.contains(error.response?.statusCode);
+    return DioException(
+      requestOptions: options,
+      type: error.response == null ? error.type : DioExceptionType.unknown,
+      error: refused
+          ? const SignInExpiredException()
+          : error.error ?? error.message,
+      message: refused ? '${const SignInExpiredException()}' : error.message,
+    );
   }
 
   @override
@@ -62,7 +82,10 @@ class _BearerInterceptor extends Interceptor {
     if (err.response?.statusCode != 401 || options.extra[_retried] == true) {
       return handler.next(err);
     }
-    if (!await _manager.forceRefresh()) {
+    final sent = options.headers['Authorization'];
+    if (!await _manager.forceRefresh(
+      rejected: sent is String ? sent.replaceFirst('Bearer ', '') : null,
+    )) {
       return handler.next(err);
     }
     options.extra[_retried] = true;
@@ -73,4 +96,12 @@ class _BearerInterceptor extends Interceptor {
       return handler.next(retryError);
     }
   }
+}
+
+/// The instance no longer renews this sign-in; the user has to sign in again.
+class SignInExpiredException implements Exception {
+  const SignInExpiredException();
+
+  @override
+  String toString() => 'The sign-in has expired. Sign in again.';
 }

@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
-import '../capture/capture_defaults.dart';
+import '../../capture/capture_defaults.dart';
 import '../issues/issues_store.dart';
 import 'settings_widgets.dart';
 

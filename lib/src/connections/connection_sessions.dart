@@ -1,0 +1,244 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../api/client_auth.dart';
+import '../api/gtt_sync_client.dart';
+import '../api/models/capabilities.dart';
+import '../api/models/current_user.dart';
+import '../api/models/gtt_style_settings.dart';
+import '../auth/oauth_config.dart';
+import '../auth/oauth_flow.dart';
+import '../auth/oauth_tokens.dart';
+import '../auth/token_manager.dart';
+import '../storage/documents.dart';
+import 'active_connection.dart';
+import 'connection.dart';
+import 'connection_gate.dart';
+import 'connection_meta_cache.dart';
+import 'connection_store.dart';
+import 'scope_drift.dart';
+
+/// Builds the client for an instance; a seam so tests can script the server.
+typedef ClientFactory = GttSyncClient Function(
+  String baseUrl, {
+  ClientAuth? auth,
+});
+
+final clientFactoryProvider = Provider<ClientFactory>(
+  (ref) =>
+      (baseUrl, {auth}) => GttSyncClient(baseUrl: baseUrl, auth: auth),
+);
+
+/// Renews tokens at the token endpoint; a seam for tests.
+final tokenRefresherProvider = Provider<TokenRefresher>((ref) => refreshTokens);
+
+/// Turns stored credentials into live sessions, and keeps the stored ones
+/// current when a session renews its tokens.
+class ConnectionSessions {
+  ConnectionSessions(this._ref, this._store);
+
+  final Ref _ref;
+  final ConnectionStore _store;
+
+  /// One per OAuth connection for as long as the app runs. Opening the same
+  /// connection again shares it: two managers would each spend the refresh
+  /// token without knowing of the other.
+  final _tokens = <String, TokenManager>{};
+
+  ConnectionGate get _gate => _ref.read(connectionGateProvider);
+
+  Future<void> storeApiKey(String connectionId, String apiKey) => _gate.write(
+    connectionId,
+    () => _store.writeSecret(connectionId, {
+      'kind': 'api_key',
+      'api_key': apiKey,
+    }),
+  );
+
+  /// Stores the tokens of a sign-in. An older session of this connection can
+  /// still be renewing its own; from here on it may not save them.
+  Future<void> storeTokens(
+    String connectionId,
+    OAuthConfig config,
+    OAuthTokens tokens,
+  ) => _gate.write(connectionId, () async {
+    await _store.writeSecret(connectionId, _oauthSecret(config, tokens));
+    _tokens[connectionId] = _manager(connectionId, config, tokens);
+  });
+
+  void forget(String connectionId) => _tokens.remove(connectionId);
+
+  /// Opens a session with the stored credentials of [connection].
+  ///
+  /// An unreachable server is a normal part of field work: the session then
+  /// resumes from the last known metadata and the sync status tells the
+  /// story. A server that answered (4xx/5xx) is never bridged.
+  Future<ActiveConnection> open(Connection connection) async {
+    final auth = await _storedAuth(connection);
+    final client = _ref.read(clientFactoryProvider)(
+      connection.baseUrl,
+      auth: auth,
+    );
+    final Capabilities capabilities;
+    try {
+      capabilities = await client.capabilities();
+    } on Exception catch (error) {
+      final meta = isUnreachableError(error)
+          ? await (await _metaCache()).load(connection.id)
+          : null;
+      if (meta == null) {
+        rethrow;
+      }
+      debugPrint('Offline resume for ${connection.label}: $error');
+      return ActiveConnection(
+        connection: connection,
+        client: client,
+        capabilities: meta.capabilities,
+        styleSettings: meta.styleSettings,
+        currentUser: meta.currentUser,
+      );
+    }
+    return _withContext(
+      connection,
+      client,
+      capabilities,
+      newScopes: newlyAdvertisedScopes(
+        granted: auth is OAuthAuth ? auth.manager.tokens.scopes : const [],
+        advertised: capabilities.oauth?.mobileClient?.scopes ?? const [],
+      ),
+    );
+  }
+
+  Future<ClientAuth> _storedAuth(Connection connection) async {
+    final live = _tokens[connection.id];
+    if (live != null) {
+      return OAuthAuth(live);
+    }
+    final secret = await _store.readSecret(connection.id);
+    if (secret == null) {
+      throw MissingCredentialsException(connection.label);
+    }
+    if (secret['kind'] != 'oauth') {
+      final apiKey = secret['api_key'];
+      if (apiKey is! String || apiKey.isEmpty) {
+        throw MissingCredentialsException(connection.label);
+      }
+      return ApiKeyAuth(apiKey);
+    }
+    final config = OAuthConfig(
+      authorizeUrl: '',
+      tokenUrl: secret['token_url'] as String? ?? '',
+      clientId: secret['client_id'] as String? ?? '',
+      redirectUri: '',
+      scopes: const [],
+    );
+    final tokens = OAuthTokens.fromJson(
+      secret['tokens'] as Map<String, dynamic>? ?? const {},
+    );
+    return OAuthAuth(
+      _tokens.putIfAbsent(
+        connection.id,
+        () => _manager(connection.id, config, tokens),
+      ),
+    );
+  }
+
+  TokenManager _manager(
+    String connectionId,
+    OAuthConfig config,
+    OAuthTokens tokens,
+  ) {
+    late final TokenManager manager;
+    return manager = TokenManager(
+      tokenUrl: config.tokenUrl,
+      clientId: config.clientId,
+      tokens: tokens,
+      refresher: _ref.read(tokenRefresherProvider),
+      onTokensChanged: (fresh) => _gate.write(connectionId, () async {
+        if (!identical(_tokens[connectionId], manager)) {
+          throw const SessionReplacedException();
+        }
+        await _store.writeSecret(connectionId, _oauthSecret(config, fresh));
+      }),
+    );
+  }
+
+  static Map<String, dynamic> _oauthSecret(
+    OAuthConfig config,
+    OAuthTokens tokens,
+  ) => {
+    'kind': 'oauth',
+    'token_url': config.tokenUrl,
+    'client_id': config.clientId,
+    'tokens': tokens.toJson(),
+  };
+
+  Future<ConnectionMetaCache> _metaCache() async =>
+      ConnectionMetaCache(await _ref.read(documentsDirectoryProvider.future));
+
+  /// Completes a session with optional per-instance context: styling and the
+  /// signed-in account. Both are decoration; failures degrade to defaults.
+  Future<ActiveConnection> _withContext(
+    Connection connection,
+    GttSyncClient client,
+    Capabilities capabilities, {
+    required List<String> newScopes,
+  }) async {
+    GttStyleSettings style = const GttStyleSettings();
+    CurrentUser? user;
+    try {
+      style = await client.styleSettings();
+    } on Exception catch (error) {
+      debugPrint('Style settings unavailable: $error');
+    }
+    try {
+      final fetched = await client.currentUser();
+      user = fetched.displayName.isEmpty ? null : fetched;
+    } on Exception catch (error) {
+      debugPrint('Current user unavailable: $error');
+    }
+    // The offline-resume snapshot; failures are ignored because a session
+    // that cannot be cached is still a working session.
+    try {
+      final cache = await _metaCache();
+      await _gate.write(
+        connection.id,
+        () => cache.save(
+          connection.id,
+          capabilities: capabilities,
+          styleSettings: style,
+          currentUser: user,
+        ),
+      );
+    } on Exception catch (error) {
+      debugPrint('Connection meta cache write failed (ignored): $error');
+    }
+    return ActiveConnection(
+      connection: connection,
+      client: client,
+      capabilities: capabilities,
+      styleSettings: style,
+      currentUser: user,
+      newScopes: newScopes,
+    );
+  }
+}
+
+/// The connection is listed, but its credentials are gone or unreadable;
+/// signing in again puts them back.
+class MissingCredentialsException implements Exception {
+  const MissingCredentialsException(this.label);
+
+  final String label;
+
+  @override
+  String toString() => 'No stored credentials for $label.';
+}
+
+/// The user signed in again while an older session was renewing its tokens.
+class SessionReplacedException implements Exception {
+  const SessionReplacedException();
+
+  @override
+  String toString() => 'This session was replaced by a newer sign-in.';
+}

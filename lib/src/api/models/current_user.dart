@@ -2,11 +2,7 @@
 /// Used to scope "assigned to me"; optional, since a token or role may not
 /// permit the endpoint.
 class CurrentUser {
-  const CurrentUser({
-    required this.id,
-    required this.displayName,
-    this.raw = const {},
-  });
+  const CurrentUser({required this.id, required this.displayName});
 
   factory CurrentUser.fromJson(Map<String, dynamic> json) {
     final user = json['user'];
@@ -20,7 +16,6 @@ class CurrentUser {
       lastname,
     ].where((part) => part.isNotEmpty).join(' ');
     return CurrentUser(
-      raw: json,
       id: (user['id'] as num?)?.toInt() ?? 0,
       displayName: name,
     );
@@ -32,7 +27,10 @@ class CurrentUser {
   /// summaries carry in `assigned_to`.
   final String displayName;
 
-  /// The payload this was parsed from, verbatim, for the offline session
-  /// cache.
-  final Map<String, dynamic> raw;
+  /// What the offline session cache keeps, in a shape [CurrentUser.fromJson]
+  /// reads. Never the server's payload itself: Redmine puts the account's API
+  /// key in it.
+  Map<String, dynamic> toCacheJson() => {
+    'user': {'id': id, 'firstname': displayName},
+  };
 }

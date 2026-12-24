@@ -1,65 +1,35 @@
-import 'package:dio/dio.dart';
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../api/base_url.dart';
 import '../api/client_auth.dart';
-import '../api/gtt_sync_client.dart';
 import '../api/models/capabilities.dart';
-import '../api/models/current_user.dart';
-import '../api/models/gtt_style_settings.dart';
 import '../auth/oauth_config.dart';
 import '../auth/oauth_flow.dart';
 import '../auth/oauth_tokens.dart';
-import '../auth/token_manager.dart';
-import '../issues/issues_cache.dart';
-import '../location/location_sharing_preference.dart';
+import '../auth/token_revocation.dart';
+import '../storage/documents.dart';
+import '../storage/serial_queue.dart';
+import 'active_connection.dart';
 import 'connection.dart';
+import 'connection_gate.dart';
+import 'connection_local_data.dart';
 import 'connection_meta_cache.dart';
+import 'connection_sessions.dart';
 import 'connection_store.dart';
-import 'scope_drift.dart';
 
-/// The live, authenticated session for one saved connection.
-class ActiveConnection {
-  const ActiveConnection({
-    required this.connection,
-    required this.client,
-    required this.capabilities,
-    this.styleSettings = const GttStyleSettings(),
-    this.currentUser,
-    this.newScopes = const [],
-  });
-
-  final Connection connection;
-  final GttSyncClient client;
-  final Capabilities capabilities;
-
-  /// Instance styling (status colors, tracker names/icons); defaults when
-  /// the instance does not serve it.
-  final GttStyleSettings styleSettings;
-
-  /// The signed-in account, when the token or role allows reading it; null
-  /// hides identity-scoped features such as "assigned to me".
-  final CurrentUser? currentUser;
-
-  /// Scopes the server advertises beyond what this session's OAuth grant
-  /// carries; non-empty invites a re-authorization (see [newlyAdvertisedScopes]).
-  /// Always empty for API-key sessions.
-  final List<String> newScopes;
-}
-
-/// What the UI observes: the saved list and the currently active session.
-class ConnectionsState {
-  const ConnectionsState({required this.connections, this.active});
-
-  final List<Connection> connections;
-  final ActiveConnection? active;
-}
+export 'active_connection.dart';
 
 final secretStoreProvider = Provider<SecretStore>((ref) => SecureSecretStore());
 
 final oauthFlowProvider = Provider<OAuthFlow>((ref) => OAuthFlow());
+
+final grantRevokerProvider =
+    Provider<Future<void> Function(Map<String, dynamic>? secret)>(
+      (ref) => revokeGrant,
+    );
 
 final connectionManagerProvider =
     AsyncNotifierProvider<ConnectionManager, ConnectionsState>(
@@ -67,15 +37,28 @@ final connectionManagerProvider =
     );
 
 /// Owns the connection list and the active session: onboarding (API key and
-/// OAuth), switching, and removal. Secrets go through [ConnectionStore] into
-/// the platform secure storage; refreshed OAuth tokens are persisted back.
+/// OAuth), switching, and removal. The sessions themselves, and the secrets
+/// behind them, are the business of [ConnectionSessions].
 class ConnectionManager extends AsyncNotifier<ConnectionsState> {
   late ConnectionStore _store;
+  late ConnectionSessions _sessions;
+
+  /// Each change to the stored list starts from the result of the last one.
+  final _changes = SerialQueue();
+
+  /// Counts the times the user chose what is active. Opening a session takes
+  /// a few requests; only the latest choice may take effect.
+  int _choice = 0;
+
+  ConnectionGate get _gate => ref.read(connectionGateProvider);
 
   @override
   Future<ConnectionsState> build() async {
     _store = ConnectionStore(ref.watch(secretStoreProvider));
+    _sessions = ConnectionSessions(ref, _store);
+    await _dropStoredKeys();
     final connections = await _store.loadConnections();
+    await _finishRemovals(connections);
     final activeId = await _store.loadActiveId();
     final saved = connections
         .where((Connection c) => c.id == activeId)
@@ -84,41 +67,56 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
       return ConnectionsState(connections: connections);
     }
     try {
-      final active = await _activate(saved);
-      return ConnectionsState(connections: connections, active: active);
-    } on Exception catch (error) {
-      // Offline or the instance is unreachable: keep the saved list so the
-      // user can retry or pick another instance instead of losing state.
-      debugPrint('Could not reconnect to ${saved.baseUrl}: $error');
+      final active = await _sessions.open(saved);
+      final reached = saved.copyWith(baseUrl: active.client.baseUrl);
+      final current = ConnectionsState(connections: connections)
+          .withSaved(reached);
+      if (reached.baseUrl != saved.baseUrl) {
+        await _store.saveConnections(current.connections);
+      }
+      return ConnectionsState(
+        connections: current.connections,
+        active: active.withConnection(reached),
+      );
+      // Offline, an unreachable instance, missing credentials, a malformed
+      // answer (a TypeError): keep the saved list in every case, so the user
+      // can retry or pick another instance instead of being locked out.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      debugPrint(
+        'Could not reconnect to ${withoutUserInfo(saved.baseUrl)}: $error',
+      );
       return ConnectionsState(connections: connections);
     }
   }
 
   /// Probes an instance URL without credentials, so onboarding can show what
   /// the server offers and whether OAuth sign-in is available.
-  Future<Capabilities> probe(String baseUrl) {
-    return GttSyncClient(baseUrl: baseUrl).capabilities();
+  Future<Capabilities> probe(String baseUrl) =>
+      ref.read(clientFactoryProvider)(baseUrl).capabilities();
+
+  /// The address to sign in at and to save. A server that moves http to https
+  /// is asked once, without credentials, so that they never travel in the
+  /// clear.
+  Future<String> _reachedAddress(String baseUrl) async {
+    if (!baseUrl.startsWith('http:')) {
+      return baseUrl;
+    }
+    final client = ref.read(clientFactoryProvider)(baseUrl);
+    await client.capabilities();
+    return client.baseUrl;
   }
 
   Future<void> connectWithApiKey({
     required String baseUrl,
     required String apiKey,
   }) async {
-    final normalized = normalizeBaseUrl(baseUrl);
-    final client = GttSyncClient(baseUrl: normalized, auth: ApiKeyAuth(apiKey));
-    final capabilities = await client.capabilities();
+    final normalized = await _reachedAddress(normalizeBaseUrl(baseUrl));
     // The probe is public, so it succeeds with any key; verify the key on an
     // authenticated call before anything is persisted.
-    await client.validateAuth();
+    await _checkApiKey(normalized, apiKey);
     final connection = _newConnection(normalized, ConnectionAuthKind.apiKey);
-    await _store.writeSecret(connection.id, {
-      'kind': 'api_key',
-      'api_key': apiKey,
-    });
-    await _commit(
-      connection,
-      await _enrich(connection, client, capabilities, isNewConnection: true),
-    );
+    await _add(connection, () => _sessions.storeApiKey(connection.id, apiKey));
   }
 
   /// Runs the browser sign-in against an instance advertising a mobile OAuth
@@ -127,23 +125,12 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
     required String baseUrl,
     required Capabilities capabilities,
   }) async {
-    final normalized = normalizeBaseUrl(baseUrl);
-    final config = oauthConfigFor(normalized, capabilities);
-    if (config == null) {
-      throw const OAuthFlowException(
-        'This instance does not offer app sign-in.',
-      );
-    }
-    final tokens = _withRequestedScopes(
-      await ref.read(oauthFlowProvider).authorize(config),
-      config,
-    );
+    final normalized = await _reachedAddress(normalizeBaseUrl(baseUrl));
+    final (config, tokens) = await _signIn(normalized, capabilities);
     final connection = _newConnection(normalized, ConnectionAuthKind.oauth);
-    await _persistOAuthSecret(connection.id, config, tokens);
-    final client = _oauthClient(connection, config, tokens);
-    await _commit(
+    await _add(
       connection,
-      await _enrich(connection, client, capabilities, isNewConnection: true),
+      () => _sessions.storeTokens(connection.id, config, tokens),
     );
   }
 
@@ -151,326 +138,225 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
   /// to the caller and leave the saved list untouched, so the UI can offer
   /// re-authentication instead of losing state.
   Future<void> activate(String connectionId) async {
-    final current = state.value;
-    final connection = current?.connections
-        .where((Connection c) => c.id == connectionId)
-        .firstOrNull;
+    final connection = state.value?.saved(connectionId);
     if (connection == null) {
       return;
     }
-    final active = await _activate(connection);
-    // The activation round trip can race a removal; commit against the
-    // list as it is NOW, and only if the connection still exists.
-    final latest = state.value ?? current!;
-    if (!latest.connections.any((c) => c.id == connectionId)) {
-      return;
-    }
-    await _store.saveActiveId(connection.id);
-    state = AsyncData(
-      ConnectionsState(connections: latest.connections, active: active),
-    );
+    final choice = ++_choice;
+    final active = await _sessions.open(connection);
+    await _changes.run(() async {
+      final current = state.value;
+      // Removed or renamed in the meantime: go by the list as it is now.
+      final latest = current?.saved(connectionId);
+      if (choice != _choice || latest == null || _gate.isClosed(connectionId)) {
+        return;
+      }
+      await _store.saveActiveId(connectionId);
+      // The session may have been led from http to https; keep that.
+      final reached = latest.copyWith(baseUrl: active.client.baseUrl);
+      final next = current!.withSaved(reached);
+      if (reached.baseUrl != latest.baseUrl) {
+        await _store.saveConnections(next.connections);
+      }
+      state = AsyncData(
+        ConnectionsState(
+          connections: next.connections,
+          active: active.withConnection(reached),
+        ),
+      );
+    });
   }
 
   /// Renames a saved connection; the id, credentials, and everything else
   /// stay untouched. A connection removed in the meantime is left alone.
   Future<void> rename(String connectionId, String label) async {
-    final current = state.value;
     final trimmed = label.trim();
-    if (current == null || trimmed.isEmpty || _saved(connectionId) == null) {
+    if (trimmed.isEmpty) {
       return;
     }
-    final connections = [
-      for (final connection in current.connections)
-        if (connection.id == connectionId)
-          Connection(
-            id: connection.id,
-            label: trimmed,
-            baseUrl: connection.baseUrl,
-            authKind: connection.authKind,
-          )
-        else
-          connection,
-    ];
-    await _store.saveConnections(connections);
-    var active = current.active;
-    if (active != null && active.connection.id == connectionId) {
-      active = ActiveConnection(
-        connection: connections.firstWhere((c) => c.id == connectionId),
-        client: active.client,
-        capabilities: active.capabilities,
-        styleSettings: active.styleSettings,
-        currentUser: active.currentUser,
-        newScopes: active.newScopes,
-      );
-    }
-    state = AsyncData(
-      ConnectionsState(connections: connections, active: active),
-    );
+    await _changeList((current) {
+      final connection = current.saved(connectionId);
+      return connection == null
+          ? current
+          : current.withSaved(connection.copyWith(label: trimmed));
+    });
   }
 
   /// Re-runs the browser sign-in for a saved OAuth connection whose session
   /// died (revoked token, expired refresh token), writing the new tokens
   /// under the existing connection id so its identity survives.
   Future<void> reauthenticateOAuth(String connectionId) async {
-    final connection = _saved(connectionId);
+    final connection = state.value?.saved(connectionId);
     if (connection == null) {
       return;
     }
     final capabilities = await probe(connection.baseUrl);
-    final config = oauthConfigFor(connection.baseUrl, capabilities);
-    if (config == null) {
-      throw const OAuthFlowException(
-        'This instance does not offer app sign-in.',
-      );
-    }
-    final tokens = _withRequestedScopes(
-      await ref.read(oauthFlowProvider).authorize(config),
-      config,
+    final address = await _reachedAddress(connection.baseUrl);
+    final (config, tokens) = await _signIn(address, capabilities);
+    await _replaceCredentials(
+      connectionId,
+      address,
+      () => _sessions.storeTokens(connectionId, config, tokens),
     );
-    // The browser flow takes long enough for a concurrent removal; never
-    // write credentials for a connection that no longer exists.
-    if (_saved(connectionId) == null) {
-      return;
-    }
-    await _persistOAuthSecret(connectionId, config, tokens);
-    await activate(connectionId);
   }
 
   /// Replaces a saved connection's API key in place (rotated keys), after
   /// verifying the new key against the instance.
   Future<void> reauthenticateApiKey(String connectionId, String apiKey) async {
-    final connection = _saved(connectionId);
+    final connection = state.value?.saved(connectionId);
     if (connection == null) {
       return;
     }
-    final client = GttSyncClient(
-      baseUrl: connection.baseUrl,
-      auth: ApiKeyAuth(apiKey),
+    final address = await _reachedAddress(connection.baseUrl);
+    await _checkApiKey(address, apiKey);
+    await _replaceCredentials(
+      connectionId,
+      address,
+      () => _sessions.storeApiKey(connectionId, apiKey),
     );
-    await client.validateAuth();
-    if (_saved(connectionId) == null) {
-      return;
-    }
-    await _store.writeSecret(connectionId, {
-      'kind': 'api_key',
-      'api_key': apiKey,
-    });
-    await activate(connectionId);
   }
 
-  Connection? _saved(String connectionId) => state.value?.connections
-      .where((Connection c) => c.id == connectionId)
-      .firstOrNull;
-
-  Future<void> remove(String connectionId) async {
-    final current = state.value;
-    if (current == null) {
-      return;
+  /// Removes a connection with its credentials and everything kept on the
+  /// device for it. Returns false when part of that could not be deleted;
+  /// the connection is gone regardless, and the next start tries again.
+  Future<bool> remove(String connectionId) async {
+    if (state.value?.saved(connectionId) == null) {
+      return true;
     }
-    await _revokeBestEffort(connectionId);
-    await _store.deleteSecret(connectionId);
-    await ref.read(scopeDriftDismissalsProvider).clear(connectionId);
-    await ref.read(locationSharingPreferenceProvider).clear(connectionId);
-    // Forgetting an instance forgets its cached data too.
-    await (await _metaCache()).clear(connectionId);
+    // Nothing is stored for this connection from here on; what is being
+    // stored right now finishes first and is deleted below.
+    await _gate.close(connectionId);
     try {
-      final documents = await getApplicationDocumentsDirectory();
-      await IssuesCache(IssuesCache.fileFor(documents, connectionId)).clear();
-    } on Exception catch (error) {
-      debugPrint('Issues cache cleanup failed (ignored): $error');
+      await _markUnfinished(connectionId);
+      await _changeList((current) {
+        final active = current.active;
+        return ConnectionsState(
+          connections: [
+            for (final connection in current.connections)
+              if (connection.id != connectionId) connection,
+          ],
+          active: active?.connection.id == connectionId ? null : active,
+        );
+      });
+    } on Object {
+      _gate.reopen(connectionId);
+      rethrow;
     }
-    final remaining = current.connections
-        .where((Connection c) => c.id != connectionId)
-        .toList();
-    await _store.saveConnections(remaining);
-    final active = current.active?.connection.id == connectionId
-        ? null
-        : current.active;
-    if (active == null) {
-      await _store.saveActiveId(null);
-    }
-    state = AsyncData(ConnectionsState(connections: remaining, active: active));
+    return _forget(connectionId, isLast: state.value!.connections.isEmpty);
   }
 
   Future<void> disconnect() async {
-    final current = state.value;
-    if (current == null) {
-      return;
-    }
-    await _store.saveActiveId(null);
-    state = AsyncData(ConnectionsState(connections: current.connections));
+    _choice += 1;
+    await _changeList(
+      (current) => ConnectionsState(connections: current.connections),
+    );
   }
 
-  Future<ActiveConnection> _activate(Connection connection) async {
-    final secret = await _store.readSecret(connection.id);
-    if (secret == null) {
-      throw StateError('No stored credentials for ${connection.label}');
+  /// Applies [change] to the current state and stores the outcome.
+  Future<void> _changeList(
+    ConnectionsState Function(ConnectionsState current) change,
+  ) => _changes.run(() async {
+    // Without a state the stored list could not be loaded at startup; what
+    // is stored must not be replaced by an empty one.
+    final current =
+        state.value ??
+        ConnectionsState(connections: await _store.loadConnections());
+    final next = change(current);
+    // The list goes last, since saving it is what adds or removes a
+    // connection.
+    if (next.active?.connection.id != current.active?.connection.id ||
+        next.active == null) {
+      await _store.saveActiveId(next.active?.connection.id);
     }
-    final GttSyncClient client;
-    List<String> grantedScopes = const [];
-    if (secret['kind'] == 'oauth') {
-      final config = OAuthConfig(
-        authorizeUrl: '',
-        tokenUrl: secret['token_url'] as String? ?? '',
-        clientId: secret['client_id'] as String? ?? '',
-        redirectUri: '',
-        scopes: const [],
-      );
-      final tokens = OAuthTokens.fromJson(
-        secret['tokens'] as Map<String, dynamic>? ?? const {},
-      );
-      grantedScopes = tokens.scopes;
-      client = _oauthClient(connection, config, tokens);
-    } else {
-      final apiKey = secret['api_key'];
-      if (apiKey is! String || apiKey.isEmpty) {
-        throw StateError('No stored credentials for ${connection.label}');
-      }
-      client = GttSyncClient(
-        baseUrl: connection.baseUrl,
-        auth: ApiKeyAuth(apiKey),
-      );
-    }
-    final Capabilities capabilities;
     try {
-      capabilities = await client.capabilities();
-    } on Exception catch (error) {
-      // An unreachable server is a normal part of field work: resume the
-      // session from the last known metadata and let the sync status tell
-      // the story. A server that answered (4xx/5xx) is never bridged.
-      final meta = isUnreachableError(error)
-          ? await (await _metaCache()).load(connection.id)
-          : null;
-      if (meta == null) {
-        rethrow;
-      }
-      debugPrint('Offline resume for ${connection.label}: $error');
-      return ActiveConnection(
-        connection: connection,
-        client: client,
-        capabilities: meta.capabilities,
-        styleSettings: meta.styleSettings,
-        currentUser: meta.currentUser,
+      await _store.saveConnections(next.connections);
+    } on Object {
+      // Best effort: the failure to report is the first one.
+      await _store
+          .saveActiveId(current.active?.connection.id)
+          .catchError((Object _) {});
+      rethrow;
+    }
+    state = AsyncData(next);
+  });
+
+  Future<void> _checkApiKey(String baseUrl, String apiKey) => ref
+      .read(clientFactoryProvider)(baseUrl, auth: ApiKeyAuth(apiKey))
+      .validateAuth();
+
+  Future<(OAuthConfig, OAuthTokens)> _signIn(
+    String baseUrl,
+    Capabilities capabilities,
+  ) async {
+    final config = oauthConfigFor(baseUrl, capabilities);
+    if (config == null) {
+      throw const OAuthFlowException(
+        'This instance does not offer app sign-in.',
       );
     }
-    return _enrich(
-      connection,
-      client,
-      capabilities,
-      newScopes: newlyAdvertisedScopes(
-        granted: grantedScopes,
-        advertised: capabilities.oauth?.mobileClient?.scopes ?? const [],
+    final tokens = await ref.read(oauthFlowProvider).authorize(config);
+    if (tokens.scopes.isNotEmpty) {
+      return (config, tokens);
+    }
+    // Doorkeeper reports the granted scopes on the token response; a server
+    // that omits the field granted exactly what was requested (RFC 6749).
+    return (
+      config,
+      OAuthTokens(
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        expiresAt: tokens.expiresAt,
+        scopes: config.scopes,
       ),
     );
   }
 
-  Future<ConnectionMetaCache> _metaCache() async =>
-      ConnectionMetaCache(await getApplicationDocumentsDirectory());
-
-  /// Completes a session with optional per-instance context: styling and the
-  /// signed-in account. Both are decoration; failures degrade to defaults.
-  Future<ActiveConnection> _enrich(
+  /// Stores the credentials of a new connection, opens it, and only then
+  /// lists it. Until it is listed it counts as an unfinished removal, so
+  /// that an interruption leaves no credentials behind.
+  Future<void> _add(
     Connection connection,
-    GttSyncClient client,
-    Capabilities capabilities, {
-    List<String> newScopes = const [],
-    bool isNewConnection = false,
-  }) async {
-    GttStyleSettings style = const GttStyleSettings();
-    CurrentUser? user;
+    Future<void> Function() storeCredentials,
+  ) async {
+    await _markUnfinished(connection.id);
     try {
-      style = await client.styleSettings();
-    } on Exception catch (error) {
-      debugPrint('Style settings unavailable: $error');
+      await storeCredentials();
+      final active = await _sessions.open(connection);
+      _choice += 1;
+      await _changeList(
+        (current) => ConnectionsState(
+          connections: [...current.connections, connection],
+          active: active,
+        ),
+      );
+    } on Object {
+      await _gate.close(connection.id);
+      await _forget(connection.id, isLast: false);
+      rethrow;
     }
-    try {
-      final fetched = await client.currentUser();
-      user = fetched.displayName.isEmpty ? null : fetched;
-    } on Exception catch (error) {
-      debugPrint('Current user unavailable: $error');
-    }
-    // The offline-resume snapshot; failures are ignored because a session
-    // that cannot be cached is still a working session. See
-    // [mayWriteConnectionMeta] for when the write is skipped.
-    if (mayWriteConnectionMeta(
-      connectionId: connection.id,
-      savedIds: state.value?.connections.map((c) => c.id),
-      isNewConnection: isNewConnection,
-    )) {
-      try {
-        await (await _metaCache()).save(
-          connection.id,
-          capabilities: capabilities,
-          styleSettings: style,
-          currentUser: user,
-        );
-      } on Exception catch (error) {
-        debugPrint('Connection meta cache write failed (ignored): $error');
-      }
-    }
-    return ActiveConnection(
-      connection: connection,
-      client: client,
-      capabilities: capabilities,
-      styleSettings: style,
-      currentUser: user,
-      newScopes: newScopes,
-    );
+    await _unmarkUnfinished(connection.id);
   }
 
-  /// Doorkeeper reports the granted scopes on the token response; a server
-  /// that omits the field granted exactly what was requested (RFC 6749).
-  OAuthTokens _withRequestedScopes(OAuthTokens tokens, OAuthConfig config) {
-    if (tokens.scopes.isNotEmpty) {
-      return tokens;
-    }
-    return OAuthTokens(
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      expiresAt: tokens.expiresAt,
-      scopes: config.scopes,
-    );
-  }
-
-  GttSyncClient _oauthClient(
-    Connection connection,
-    OAuthConfig config,
-    OAuthTokens tokens,
-  ) {
-    final manager = TokenManager(
-      tokenUrl: config.tokenUrl,
-      clientId: config.clientId,
-      tokens: tokens,
-      onTokensChanged: (fresh) =>
-          _persistOAuthSecret(connection.id, config, fresh),
-    );
-    return GttSyncClient(baseUrl: connection.baseUrl, auth: OAuthAuth(manager));
-  }
-
-  Future<void> _persistOAuthSecret(
+  Future<void> _replaceCredentials(
     String connectionId,
-    OAuthConfig config,
-    OAuthTokens tokens,
-  ) {
-    return _store.writeSecret(connectionId, {
-      'kind': 'oauth',
-      'token_url': config.tokenUrl,
-      'client_id': config.clientId,
-      'tokens': tokens.toJson(),
-    });
-  }
-
-  Future<void> _commit(Connection connection, ActiveConnection active) async {
-    final current = state.value;
-    final others = (current?.connections ?? const <Connection>[])
-        .where((Connection c) => c.id != connection.id)
-        .toList();
-    final connections = [...others, connection];
-    await _store.saveConnections(connections);
-    await _store.saveActiveId(connection.id);
-    state = AsyncData(
-      ConnectionsState(connections: connections, active: active),
-    );
+    String address,
+    Future<void> Function() store,
+  ) async {
+    try {
+      if (state.value?.saved(connectionId)?.baseUrl != address) {
+        await _changeList((current) {
+          final connection = current.saved(connectionId);
+          return connection == null
+              ? current
+              : current.withSaved(connection.copyWith(baseUrl: address));
+        });
+      }
+      await store();
+    } on ConnectionRemovedException {
+      // Signing in takes long enough for the user to remove the connection.
+      return;
+    }
+    await activate(connectionId);
   }
 
   Connection _newConnection(String baseUrl, ConnectionAuthKind kind) {
@@ -483,39 +369,92 @@ class ConnectionManager extends AsyncNotifier<ConnectionsState> {
     );
   }
 
-  /// Deleting a connection should leave no live grant behind; failures are
-  /// ignored because the secret is deleted locally either way.
-  Future<void> _revokeBestEffort(String connectionId) async {
+  /// Deletes the credentials and the local data of a connection that is not
+  /// listed (any more). Returns whether nothing is left.
+  Future<bool> _forget(String connectionId, {required bool isLast}) async {
+    Map<String, dynamic>? secret;
+    var complete = true;
     try {
-      final secret = await _store.readSecret(connectionId);
-      if (secret == null || secret['kind'] != 'oauth') {
-        return;
+      // Only to revoke the grant; one that cannot be read has to go as well.
+      secret = await _store.readSecret(connectionId);
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      debugPrint('Could not read the credentials of a connection: $error');
+    }
+    try {
+      await _store.deleteSecret(connectionId);
+      // The platform's own failures and ours alike: keep going, try again at
+      // the next start.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      debugPrint('Could not delete the credentials of a connection: $error');
+      complete = false;
+    }
+    _sessions.forget(connectionId);
+    try {
+      await ref
+          .read(connectionLocalDataProvider)
+          .clear(connectionId, isLast: isLast);
+      // Already logged, part by part.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
+      complete = false;
+    }
+    if (complete) {
+      await _unmarkUnfinished(connectionId);
+    }
+    unawaited(ref.read(grantRevokerProvider)(secret));
+    return complete;
+  }
+
+  /// Completes removals that were interrupted or could not delete everything.
+  Future<void> _finishRemovals(List<Connection> connections) async {
+    try {
+      for (final id in await _store.loadUnfinishedRemovals()) {
+        if (connections.any((connection) => connection.id == id)) {
+          // Interrupted before it was unlisted, or after it was newly added:
+          // either way nothing of it has been deleted.
+          await _unmarkUnfinished(id);
+        } else {
+          await _gate.close(id);
+          await _forget(id, isLast: connections.isEmpty);
+        }
       }
-      final tokens = OAuthTokens.fromJson(
-        secret['tokens'] as Map<String, dynamic>? ?? const {},
-      );
-      final tokenUrl = secret['token_url'] as String? ?? '';
-      if (tokens.accessToken.isEmpty || tokenUrl.isEmpty) {
-        return;
+      // Must never keep the app from starting.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      debugPrint('Could not finish removing a connection: $error');
+    }
+  }
+
+  Future<void> _markUnfinished(String connectionId) => _changes.run(
+    () async => _store.saveUnfinishedRemovals({
+      ...await _store.loadUnfinishedRemovals(),
+      connectionId,
+    }),
+  );
+
+  /// A mark that stays by mistake is harmless: the next start clears it.
+  Future<void> _unmarkUnfinished(String connectionId) => _changes.run(() async {
+    try {
+      final ids = await _store.loadUnfinishedRemovals();
+      if (ids.remove(connectionId)) {
+        await _store.saveUnfinishedRemovals(ids);
       }
-      final revokeUrl = tokenUrl.replaceFirst(RegExp(r'/token$'), '/revoke');
-      final dio = Dio(
-        BaseOptions(
-          connectTimeout: const Duration(seconds: 10),
-          sendTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 10),
-        ),
-      );
-      await dio.post<void>(
-        revokeUrl,
-        data: {
-          'token': tokens.accessToken,
-          'client_id': secret['client_id'] as String? ?? '',
-        },
-        options: Options(contentType: Headers.formUrlEncodedContentType),
-      );
-    } on Exception catch (error) {
-      debugPrint('Token revocation failed (ignored): $error');
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      debugPrint('Could not update the unfinished removals: $error');
+    }
+  });
+
+  Future<void> _dropStoredKeys() async {
+    try {
+      final documents = await ref.read(documentsDirectoryProvider.future);
+      await ConnectionMetaCache(documents).dropStoredKeys();
+      // Must never keep the app from starting.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      debugPrint('Could not clean the session caches: $error');
     }
   }
 }

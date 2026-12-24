@@ -26,6 +26,13 @@ class Connection {
   final String baseUrl;
   final ConnectionAuthKind authKind;
 
+  Connection copyWith({String? label, String? baseUrl}) => Connection(
+    id: id,
+    label: label ?? this.label,
+    baseUrl: baseUrl ?? this.baseUrl,
+    authKind: authKind,
+  );
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'label': label,

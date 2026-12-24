@@ -43,7 +43,7 @@ class OAuthFlow {
     UrlOpener? openUrl,
     CallbackLinks? callbackLinks,
     AppLinks? appLinks,
-  }) : _dio = dio ?? Dio(),
+  }) : _dio = dio ?? tokenEndpointDio(),
        _openUrl = openUrl ?? _openInSystemBrowser,
        // Lazily: constructing AppLinks touches a platform channel, which a
        // test supplying its own stream must not have to stand up.
@@ -156,6 +156,18 @@ class OAuthFlow {
     return List.generate(32, (_) => rng.nextInt(16).toRadixString(16)).join();
   }
 }
+
+/// The HTTP client for the token endpoint. Bounded, because a refresh holds
+/// up every request that waits for it, and without redirects, because the
+/// request body carries the grant.
+Dio tokenEndpointDio() => Dio(
+  BaseOptions(
+    connectTimeout: const Duration(seconds: 15),
+    sendTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 30),
+    followRedirects: false,
+  ),
+);
 
 /// Exchanges a refresh token for a fresh token set. Shared by the token
 /// manager; kept top-level so it has no flow/browser dependencies.

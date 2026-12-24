@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
+
+import '../storage/documents.dart';
 
 /// Last-known project schemas on disk, so the capture form still works in a
 /// dead spot: fetched schemas are written through here, and a failed fetch
@@ -15,9 +16,11 @@ class SchemaCache {
 
   final Directory _root;
 
-  File _file(String connectionId, int projectId) => File(
-    '${_root.path}/${Uri.encodeComponent(connectionId)}/$projectId.json',
-  );
+  Directory _directory(String connectionId) =>
+      Directory('${_root.path}/${Uri.encodeComponent(connectionId)}');
+
+  File _file(String connectionId, int projectId) =>
+      File('${_directory(connectionId).path}/$projectId.json');
 
   Future<Map<String, dynamic>?> read(String connectionId, int projectId) async {
     final file = _file(connectionId, projectId);
@@ -52,9 +55,17 @@ class SchemaCache {
     await temp.writeAsString(jsonEncode(schema), flush: true);
     await temp.rename(target.path);
   }
+
+  /// Forgets every schema of a connection.
+  Future<void> clear(String connectionId) async {
+    final directory = _directory(connectionId);
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+  }
 }
 
 final schemaCacheProvider = FutureProvider<SchemaCache>((ref) async {
-  final documents = await getApplicationDocumentsDirectory();
+  final documents = await ref.watch(documentsDirectoryProvider.future);
   return SchemaCache(Directory('${documents.path}/schema_cache'));
 });

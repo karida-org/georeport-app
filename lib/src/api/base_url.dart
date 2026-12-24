@@ -43,5 +43,13 @@ bool isUsableBaseUrl(String url) {
   if (uri == null) {
     return false;
   }
-  return (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
+  // A name and password in the address would be stored and shown with it.
+  return (uri.scheme == 'http' || uri.scheme == 'https') &&
+      uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty;
 }
+
+/// [url] without any user name or password, for log lines. New connections
+/// cannot carry them, but one saved by an older version can.
+String withoutUserInfo(String url) =>
+    Uri.tryParse(url)?.replace(userInfo: '').toString() ?? '(unreadable)';

@@ -224,6 +224,41 @@ void main() {
     expect(timers.timerFor('b', 1), isNull, reason: 'it has an owner now');
   });
 
+  test('removing a connection drops its timers and no others', () async {
+    await store.save([
+      for (final id in ['a', 'b', null])
+        IssueTimer(
+          connectionId: id,
+          issueId: 1,
+          projectId: 4,
+          subject: 'Fence',
+          startedAt: now,
+        ),
+    ]);
+    final timers = await notifier();
+
+    await timers.removeFor('a', includeUnowned: false);
+    expect((await store.load()).map((t) => t.connectionId), ['b', null]);
+
+    await timers.removeFor('b', includeUnowned: true);
+    expect(await store.load(), isEmpty);
+  });
+
+  test('changes made at the same time are all kept', () async {
+    final timers = container.read(timersProvider.notifier);
+    // The stored timers are still loading at this point.
+    await Future.wait([
+      for (final issueId in [1, 2, 3])
+        timers.start(
+          connectionId: 'a',
+          issueId: issueId,
+          projectId: 4,
+          subject: 'Fence',
+        ),
+    ]);
+    expect(await store.load(), hasLength(3));
+  });
+
   test('timers survive a restart, running stretch included', () async {
     final timers = await notifier();
     await timers.start(

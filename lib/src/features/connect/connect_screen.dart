@@ -11,6 +11,7 @@ import '../../api/models/capabilities.dart';
 import '../../auth/oauth_config.dart';
 import '../../auth/oauth_flow.dart';
 import '../../connections/connection_manager.dart';
+import '../../widgets/error_text.dart';
 import 'saved_connections_list.dart';
 
 /// Onboarding and instance switching: probe an instance from its URL, then
@@ -118,7 +119,7 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
             .probe(normalizeBaseUrl(_urlController.text));
         setState(() => _probed = capabilities);
       },
-      failureMessage: (error) => l10n.connectFailed('$error'),
+      failureMessage: (error) => l10n.connectFailed(errorText(l10n, error)),
       timeoutMessage: l10n.connectTimedOut,
       timeout: ConnectScreen.probeTimeout,
     );
@@ -137,7 +138,7 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
               capabilities: _probed!,
             );
       },
-      failureMessage: (error) => l10n.connectFailed('$error'),
+      failureMessage: (error) => l10n.connectFailed(errorText(l10n, error)),
       timeoutMessage: l10n.connectTimedOut,
       timeout: ConnectScreen.oauthConnectTimeout,
     );
@@ -156,7 +157,7 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
               apiKey: _apiKeyController.text.trim(),
             );
       },
-      failureMessage: (error) => l10n.connectFailed('$error'),
+      failureMessage: (error) => l10n.connectFailed(errorText(l10n, error)),
       timeoutMessage: l10n.connectTimedOut,
       timeout: ConnectScreen.apiKeyConnectTimeout,
     );

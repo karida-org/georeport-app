@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../connections/connection_manager.dart';
 import '../../connections/scope_drift.dart';
+import '../../widgets/error_text.dart';
 
 /// The scopes to invite a re-authorization for: the active session's drift,
 /// unless the user already declined this exact advertised set. Empty hides
@@ -113,7 +114,7 @@ class ScopeDriftCard extends ConsumerWidget {
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.connectFailed('$error'))),
+        SnackBar(content: Text(l10n.connectFailed(errorText(l10n, error)))),
       );
     }
   }

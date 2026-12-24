@@ -1,13 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 
+import '../storage/documents.dart';
+import '../storage/serial_queue.dart';
 import 'issue_timer.dart';
 import 'timer_store.dart';
 
 final timerStoreProvider = FutureProvider<TimerStore>((ref) async {
-  final documents = await getApplicationDocumentsDirectory();
+  final documents = await ref.watch(documentsDirectoryProvider.future);
   return TimerStore(File('${documents.path}/timers.json'));
 });
 
@@ -28,6 +29,9 @@ final timersProvider = AsyncNotifierProvider<TimersNotifier, List<IssueTimer>>(
 /// Every mutation is persisted before it is reported.
 class TimersNotifier extends AsyncNotifier<List<IssueTimer>> {
   TimerStore? _store;
+
+  /// Each change starts from the result of the one before it.
+  final _changes = SerialQueue();
 
   @override
   Future<List<IssueTimer>> build() async {
@@ -58,7 +62,8 @@ class TimersNotifier extends AsyncNotifier<List<IssueTimer>> {
     required int issueId,
     required int projectId,
     required String subject,
-  }) async {
+  }) => _changes.run(() async {
+    await future;
     final now = _now;
     final previous = running;
     if (previous != null && _is(previous, connectionId, issueId)) {
@@ -88,33 +93,53 @@ class TimersNotifier extends AsyncNotifier<List<IssueTimer>> {
     }
     await _commit(timers);
     return previous;
-  }
+  });
 
-  Future<void> pause(String? connectionId, int issueId) async {
-    final now = _now;
-    await _commit([
-      for (final timer in _timers)
-        if (_is(timer, connectionId, issueId) && timer.isRunning)
-          timer.copyWith(accumulated: timer.elapsed(now), clearRunning: true)
-        else
-          timer,
-    ]);
-  }
+  Future<void> pause(String? connectionId, int issueId) => _changes.run(
+    () async {
+      await future;
+      final now = _now;
+      await _commit([
+        for (final timer in _timers)
+          if (_is(timer, connectionId, issueId) && timer.isRunning)
+            timer.copyWith(accumulated: timer.elapsed(now), clearRunning: true)
+          else
+            timer,
+      ]);
+    },
+  );
+
+  /// Drops the timers of a removed connection; with [includeUnowned] also
+  /// those from before timers recorded one.
+  Future<void> removeFor(String connectionId, {required bool includeUnowned}) =>
+      _changes.run(() async {
+        final kept = [
+          for (final timer in await future)
+            if (timer.connectionId != connectionId &&
+                !(includeUnowned && timer.connectionId == null))
+              timer,
+        ];
+        if (kept.length != _timers.length) {
+          await _commit(kept);
+        }
+      });
 
   /// Removes the timer and returns its total tracked time, for the quick
   /// log prefill. Null when no timer exists for the issue.
-  Future<Duration?> stop(String? connectionId, int issueId) async {
-    final timer = timerFor(connectionId, issueId);
-    if (timer == null) {
-      return null;
-    }
-    final elapsed = timer.elapsed(_now);
-    await _commit([
-      for (final t in _timers)
-        if (!identical(t, timer)) t,
-    ]);
-    return elapsed;
-  }
+  Future<Duration?> stop(String? connectionId, int issueId) =>
+      _changes.run(() async {
+        await future;
+        final timer = timerFor(connectionId, issueId);
+        if (timer == null) {
+          return null;
+        }
+        final elapsed = timer.elapsed(_now);
+        await _commit([
+          for (final t in _timers)
+            if (!identical(t, timer)) t,
+        ]);
+        return elapsed;
+      });
 
   List<IssueTimer> _pauseAll(DateTime now) => [
     for (final timer in _timers)

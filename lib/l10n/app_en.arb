@@ -20,6 +20,15 @@
       }
     }
   },
+  "errorForeignRedirect": "The server sends the app on to {origin}. If that is the right address, connect to it directly.",
+  "@errorForeignRedirect": {
+    "placeholders": {
+      "origin": {
+        "type": "String"
+      }
+    }
+  },
+  "errorSignInAgain": "Your sign-in is no longer valid. Please sign in again.",
   "connectInvalidUrl": "That does not look like a web address. Example: https://redmine.example.org",
   "connectTimedOut": "The instance did not answer in time. Check the address and your connection, then try again.",
   "connectContinueButton": "Continue",
@@ -41,6 +50,31 @@
   "@connectRemoveMessage": {
     "placeholders": {
       "label": {
+        "type": "String"
+      }
+    }
+  },
+  "connectRemoveReports": "{count, plural, one{1 report that has not been sent yet will be deleted.} other{{count} reports that have not been sent yet will be deleted.}}",
+  "@connectRemoveReports": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectRemoveTimers": "{count, plural, one{1 timer with time not logged yet will be deleted.} other{{count} timers with time not logged yet will be deleted.}}",
+  "@connectRemoveTimers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectRemoveIncomplete": "The instance was removed, but some of its data could not be deleted. The app tries again the next time it starts.",
+  "connectRemoveFailed": "The instance could not be removed: {message}",
+  "@connectRemoveFailed": {
+    "placeholders": {
+      "message": {
         "type": "String"
       }
     }

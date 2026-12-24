@@ -7,10 +7,15 @@ import 'package:georeport/src/connections/connection_manager.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/in_memory_secret_store.dart';
+import 'helpers/no_documents.dart';
 
 Widget _app(Locale locale) {
   return ProviderScope(
-    overrides: [secretStoreProvider.overrideWithValue(InMemorySecretStore())],
+    retry: (_, _) => null,
+    overrides: [
+      secretStoreProvider.overrideWithValue(InMemorySecretStore()),
+      noDocuments,
+    ],
     child: GeoreportApp(locale: locale),
   );
 }

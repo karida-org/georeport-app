@@ -7,6 +7,7 @@ import 'package:georeport/src/features/connect/connect_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/in_memory_secret_store.dart';
+import '../helpers/no_documents.dart';
 
 /// The connect screen on its own, with no server and no stored connections.
 ///
@@ -17,7 +18,11 @@ import '../helpers/in_memory_secret_store.dart';
 Future<void> pumpConnectScreen(WidgetTester tester) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [secretStoreProvider.overrideWithValue(InMemorySecretStore())],
+      retry: (_, _) => null,
+      overrides: [
+        secretStoreProvider.overrideWithValue(InMemorySecretStore()),
+        noDocuments,
+      ],
       child: const MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,

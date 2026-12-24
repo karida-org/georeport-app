@@ -24,7 +24,10 @@ class TimerStore {
         for (final entry in decoded)
           if (entry is Map<String, dynamic>) IssueTimer.fromJson(entry),
       ];
-    } on Exception {
+      // Catch-all on purpose: a file of an unexpected shape throws TypeError
+      // from the casts, and must not take the timers feature down.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
       return const [];
     }
   }

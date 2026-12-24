@@ -4,20 +4,14 @@ import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 
+import '../../connections/connection_gate.dart';
 import '../../connections/connection_manager.dart';
 import '../issue_draft.dart';
 import 'draft_store.dart';
 import 'draft_submitted_signal.dart';
 import 'draft_submitter.dart';
 import 'queued_draft.dart';
-
-/// The on-disk outbox in the app documents directory.
-final draftStoreProvider = FutureProvider<DraftStore>((ref) async {
-  final documents = await getApplicationDocumentsDirectory();
-  return DraftStore(Directory('${documents.path}/outbox'));
-});
 
 /// Connectivity changes; a provider seam so tests can inject a quiet stream.
 final connectivityChangesProvider = StreamProvider<List<ConnectivityResult>>(
@@ -108,20 +102,20 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
     if (store == null || active == null) {
       throw StateError('Not connected');
     }
-    final entry = await store.add(
-      QueuedDraft(
-        id: DraftStore.newId(),
-        connectionId: active.connection.id,
-        createdAt: DateTime.now().toUtc(),
-        projectId: draft.projectId,
-        trackerId: draft.trackerId,
-        subject: draft.subject,
-        description: draft.description,
-        location: draft.location,
-        customFieldValues: draft.customFieldValues,
-      ),
-      draft.photos,
+    final queued = QueuedDraft(
+      id: DraftStore.newId(),
+      connectionId: active.connection.id,
+      createdAt: DateTime.now().toUtc(),
+      projectId: draft.projectId,
+      trackerId: draft.trackerId,
+      subject: draft.subject,
+      description: draft.description,
+      location: draft.location,
+      customFieldValues: draft.customFieldValues,
     );
+    final entry = await ref
+        .read(connectionGateProvider)
+        .write(queued.connectionId, () => store.add(queued, draft.photos));
     final SubmitResult? result;
     try {
       await _refresh();

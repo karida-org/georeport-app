@@ -88,6 +88,17 @@ void main() {
     expect(await store.list(), isEmpty);
   });
 
+  test('claims made during a removal are kept', () async {
+    await store.claimIssue('a', 1);
+    await Future.wait([
+      store.removeFor('a'),
+      for (var id = 1; id <= 5; id++) store.claimIssue('b', id),
+    ]);
+
+    expect(await store.claimedIssues('a'), isEmpty);
+    expect(await store.claimedIssues('b'), {1, 2, 3, 4, 5});
+  });
+
   test('ids of earlier versions are kept, and count when asked for', () async {
     File('${root.path}/claimed_issues.ledger').writeAsStringSync('[5,6]');
     await store.claimIssue('a', 7);
