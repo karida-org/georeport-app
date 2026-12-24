@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../api/models/bundle.dart';
@@ -77,9 +77,8 @@ class _TodayRow extends ConsumerWidget {
       ),
       subtitle: Text(
         l10n.issuesDueDate(
-          DateFormat.MMMd(
-            Localizations.localeOf(context).toString(),
-          ).format(dueDate),
+          DateFormat.MMMd(Localizations.localeOf(context).toString())
+              .format(dueDate),
         ),
         style: TextStyle(
           color: overdue ? Theme.of(context).colorScheme.error : null,

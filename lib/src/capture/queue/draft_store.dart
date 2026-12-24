@@ -60,9 +60,8 @@ class DraftStore {
     for (var i = 0; i < photos.length; i++) {
       final photo = photos[i];
       final storedName = 'photo_$i';
-      await File(
-        '${photoDir.path}/$storedName',
-      ).writeAsBytes(photo.bytes, flush: true);
+      await File('${photoDir.path}/$storedName')
+          .writeAsBytes(photo.bytes, flush: true);
       queuedPhotos.add(
         QueuedPhoto(
           storedName: storedName,
@@ -113,9 +112,8 @@ class DraftStore {
     }
     await for (final entity in _root.list()) {
       if (entity is Directory &&
-          !_jsonFile(
-            entity.path.split(Platform.pathSeparator).last,
-          ).existsSync()) {
+          !_jsonFile(entity.path.split(Platform.pathSeparator).last)
+              .existsSync()) {
         await entity.delete(recursive: true);
       }
     }

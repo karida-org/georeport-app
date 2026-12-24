@@ -73,9 +73,8 @@ void main() {
     test(
       'a malformed shape loads as null instead of failing the resume',
       () async {
-        await File(
-          '${temp.path}/connection-meta-c1.json',
-        ).writeAsString('{"version": 1, "capabilities": [1, 2]}');
+        await File('${temp.path}/connection-meta-c1.json')
+            .writeAsString('{"version": 1, "capabilities": [1, 2]}');
         expect(await cache.load('c1'), isNull);
       },
     );

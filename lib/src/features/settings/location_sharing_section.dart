@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../connections/connection_manager.dart';
@@ -71,9 +71,8 @@ class _LocationSharingSectionState
       return l10n.locationSharingNotYetShared;
     }
     return l10n.locationSharingLastShared(
-      DateFormat.Hm(
-        Localizations.localeOf(context).toString(),
-      ).format(at.toLocal()),
+      DateFormat.Hm(Localizations.localeOf(context).toString())
+          .format(at.toLocal()),
     );
   }
 

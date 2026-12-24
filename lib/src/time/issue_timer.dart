@@ -23,9 +23,8 @@ class IssueTimer {
     accumulated: Duration(
       seconds: (json['accumulated_s'] as num?)?.toInt() ?? 0,
     ),
-    runningSince: DateTime.tryParse(
-      json['running_since'] as String? ?? '',
-    )?.toUtc(),
+    runningSince: DateTime.tryParse(json['running_since'] as String? ?? '')
+        ?.toUtc(),
   );
 
   final int issueId;

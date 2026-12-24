@@ -14,13 +14,12 @@ void main() {
         expiresAt: DateTime.now().add(const Duration(hours: 1)),
       ),
       onTokensChanged: (_) async => fail('must not persist without refresh'),
-      refresher:
-          ({
-            required Dio dio,
-            required String tokenUrl,
-            required String clientId,
-            required String refreshToken,
-          }) async => fail('must not refresh a fresh token'),
+      refresher: ({
+        required Dio dio,
+        required String tokenUrl,
+        required String clientId,
+        required String refreshToken,
+      }) async => fail('must not refresh a fresh token'),
     );
 
     expect(await manager.accessToken(), 'fresh');

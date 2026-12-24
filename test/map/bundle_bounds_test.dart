@@ -7,9 +7,9 @@ import 'package:georeport/src/map/bundle_bounds.dart';
 
 void main() {
   test('computes the bounding box over all placed geometries', () {
-    final json =
-        jsonDecode(File('test/fixtures/bundle.json').readAsStringSync())
-            as Map<String, dynamic>;
+    final json = jsonDecode(
+      File('test/fixtures/bundle.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
     final bounds = boundsForBundle(Bundle.fromJson(json).issues);
 
     expect(bounds, isNotNull);

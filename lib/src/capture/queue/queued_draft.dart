@@ -110,9 +110,8 @@ class QueuedDraft {
           QueuedDraftState.pending,
       attempts: (json['attempts'] as num?)?.toInt() ?? 0,
       tokenResets: (json['token_resets'] as num?)?.toInt() ?? 0,
-      nextAttemptAt: DateTime.tryParse(
-        json['next_attempt_at'] as String? ?? '',
-      )?.toUtc(),
+      nextAttemptAt: DateTime.tryParse(json['next_attempt_at'] as String? ?? '')
+          ?.toUtc(),
       lastError: json['last_error'] as String?,
     );
   }

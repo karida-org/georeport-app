@@ -1,6 +1,6 @@
 // Georeport brand theme — generated from the brand guidelines.
 // Fonts: bundle IBM Plex Sans + IBM Plex Sans JP (OFL) as app fonts.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract final class GeoreportColors {
   static const green = Color(0xFF2F6E2B); // primary

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A titled group of settings rows; shared look for every section.
 class SettingsSection extends StatelessWidget {
@@ -20,9 +20,8 @@ class SettingsSection extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
           child: Text(
             title,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              color: Theme.of(context).colorScheme.primary,
-            ),
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(color: Theme.of(context).colorScheme.primary),
           ),
         ),
         ...children,

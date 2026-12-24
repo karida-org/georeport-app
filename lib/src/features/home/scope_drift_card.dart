@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../connections/connection_manager.dart';
@@ -52,9 +52,8 @@ class ScopeDriftCard extends ConsumerWidget {
                 Expanded(
                   child: Text(
                     l10n.scopeDriftTitle,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: scheme.onTertiaryContainer,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: scheme.onTertiaryContainer),
                   ),
                 ),
               ],

@@ -17,8 +17,10 @@ const uploadMaxDimension = int.fromEnvironment(
 
 /// A function shrinking photo bytes for upload; injectable so the queue's
 /// state machine can be tested without the native compression plugin.
-typedef ImageShrinker =
-    Future<Uint8List> Function(Uint8List bytes, String? contentType);
+typedef ImageShrinker = Future<Uint8List> Function(
+  Uint8List bytes,
+  String? contentType,
+);
 
 /// Downscales and recompresses a JPEG above the size cap, keeping EXIF
 /// (the GPS position must survive). Non-JPEG input passes through untouched:

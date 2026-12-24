@@ -16,7 +16,7 @@ granted, for the app to connect.
 
 ## Development
 
-Requirements: Flutter 3.44 or newer on the stable channel (the CI pin is in
+Requirements: Flutter 3.50 or newer on the stable channel (the CI pin is in
 `.github/workflows/ci.yml`).
 
 ```sh

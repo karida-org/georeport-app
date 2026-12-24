@@ -97,9 +97,8 @@ void main() {
     () async {
       // Casts throw TypeError, which is an Error, not an Exception; the
       // loader must swallow it all the same.
-      await File(
-        '${temp.path}/issues.json',
-      ).writeAsString('{"version": 1, "cursor": "x", "issues": {"not": 1}}');
+      await File('${temp.path}/issues.json')
+          .writeAsString('{"version": 1, "cursor": "x", "issues": {"not": 1}}');
       expect(await cache.load(), isNull);
     },
   );
