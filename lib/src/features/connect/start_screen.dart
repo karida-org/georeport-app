@@ -21,7 +21,7 @@ class _StartScreenState extends State<StartScreen>
     vsync: this,
     duration: const Duration(milliseconds: 1850),
   );
-  late final _late = CurvedAnimation(
+  late final _nameOpacity = CurvedAnimation(
     parent: _controller,
     curve: const Interval(0.72, 1, curve: Curves.easeOut),
   );
@@ -29,7 +29,9 @@ class _StartScreenState extends State<StartScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    // Android and iOS report the setting in different ways.
+    if (MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.of(context).reduceMotion) {
       _controller.value = 1;
     } else if (!_controller.isAnimating && !_controller.isCompleted) {
       _controller.forward();
@@ -38,7 +40,7 @@ class _StartScreenState extends State<StartScreen>
 
   @override
   void dispose() {
-    _late.dispose();
+    _nameOpacity.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -54,9 +56,9 @@ class _StartScreenState extends State<StartScreen>
           SafeArea(
             minimum: const EdgeInsets.fromLTRB(32, 32, 32, 56),
             child: Align(
-              alignment: AlignmentDirectional.bottomStart,
+              alignment: Alignment.bottomLeft,
               child: FadeTransition(
-                opacity: _late,
+                opacity: _nameOpacity,
                 child: const Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,

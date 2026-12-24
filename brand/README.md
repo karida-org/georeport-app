@@ -44,7 +44,8 @@ spot. If the size of the spot in `splash-spot.png` changes, change
   Report button and for the place of a report. Errors have their own red.
 - Buttons, links and selected items are green in the light theme and lime in
   the dark theme.
-- Use `symbol-small.svg` up to about 30 pixels, `symbol.svg` above that.
+- `symbol-small.svg` is a simpler drawing for up to about 30 pixels. For larger
+  sizes start from `brand/icons/app-icon-ios-1024.png`.
 - Do not write the name in a font; use the wordmark files.
 - Text in the app is IBM Plex Sans with IBM Plex Sans JP as the fallback (both
   SIL OFL, bundled under `fonts/` with the license).

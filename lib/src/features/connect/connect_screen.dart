@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +14,7 @@ import '../../auth/oauth_config.dart';
 import '../../auth/oauth_flow.dart';
 import '../../brand/brand_logo.dart';
 import '../../brand/contours.dart';
+import '../../brand/georeport_colors.dart';
 import '../../connections/connection.dart';
 import '../../connections/connection_manager.dart';
 import '../../connections/http_allowed_provider.dart';
@@ -59,6 +61,10 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
   bool _busy = false;
   bool _showApiKey = false;
   String? _error;
+
+  /// Whether the app is still opening the saved connection. When that works,
+  /// the start screen stays until the home screen covers it.
+  late bool _starting = ref.read(connectionManagerProvider).isLoading;
 
   @override
   void dispose() {
@@ -190,34 +196,44 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
     final manager = ref.watch(connectionManagerProvider);
     final connections = manager.value?.connections ?? const [];
 
-    if (manager.isLoading && connections.isEmpty) {
+    if (!manager.isLoading && manager.value?.active == null) {
+      _starting = false;
+    }
+    if (_starting || (manager.isLoading && connections.isEmpty)) {
       return const StartScreen();
     }
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      // Light status bar icons, because the artwork reaches the top edge.
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        body: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const _Banner(),
-              SafeArea(
-                top: false,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 528),
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: _buildContent(l10n, connections),
-                    ),
+    // Lower on a phone held sideways, so the form stays in view.
+    final media = MediaQuery.of(context);
+    final bannerHeight = media.size.height < 500 ? 140.0 : 268.0;
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          // Scrolls away except for a dark strip behind the status bar, whose
+          // icons are light.
+          SliverAppBar(
+            pinned: true,
+            toolbarHeight: 0,
+            expandedHeight: math.max(0, bannerHeight - media.padding.top),
+            backgroundColor: GeoreportColors.pine,
+            systemOverlayStyle: SystemUiOverlayStyle.light,
+            flexibleSpace: const FlexibleSpaceBar(background: _Banner()),
+          ),
+          SliverToBoxAdapter(
+            child: SafeArea(
+              top: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 528),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: _buildContent(l10n, connections),
                   ),
                 ),
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -339,25 +355,18 @@ class _Banner extends StatelessWidget {
   const _Banner();
 
   @override
-  Widget build(BuildContext context) {
-    // Lower on a phone held sideways, so the form stays in view.
-    final height = MediaQuery.sizeOf(context).height < 500 ? 140.0 : 268.0;
-    return SizedBox(
-      height: height,
-      child: const Stack(
-        fit: StackFit.expand,
-        children: [
-          ContourArt(layout: ContourLayout.banner),
-          SafeArea(
-            bottom: false,
-            minimum: EdgeInsets.all(24),
-            child: Align(
-              alignment: AlignmentDirectional.bottomStart,
-              child: Wordmark(height: 40, onArtwork: true),
-            ),
-          ),
-        ],
+  Widget build(BuildContext context) => const Stack(
+    fit: StackFit.expand,
+    children: [
+      ContourArt(layout: ContourLayout.banner),
+      SafeArea(
+        bottom: false,
+        minimum: EdgeInsets.all(24),
+        child: Align(
+          alignment: Alignment.bottomLeft,
+          child: Wordmark(height: 40, onArtwork: true),
+        ),
       ),
-    );
-  }
+    ],
+  );
 }

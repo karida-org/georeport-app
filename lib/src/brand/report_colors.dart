@@ -4,26 +4,18 @@ import 'package:material_ui/material_ui.dart';
 /// button and for the place of a report on its own map, never for errors
 /// (those have their own red in the color scheme).
 class ReportColors extends ThemeExtension<ReportColors> {
-  const ReportColors({required this.ink, required this.fill});
+  const ReportColors({required this.ink});
 
   /// For icons and text; readable on the bars of the theme.
   final Color ink;
-
-  /// For filled shapes.
-  final Color fill;
 
   static ReportColors of(BuildContext context) =>
       Theme.of(context).extension<ReportColors>()!;
 
   @override
-  ReportColors copyWith({Color? ink, Color? fill}) =>
-      ReportColors(ink: ink ?? this.ink, fill: fill ?? this.fill);
+  ReportColors copyWith({Color? ink}) => ReportColors(ink: ink ?? this.ink);
 
   @override
-  ReportColors lerp(ReportColors? other, double t) => other == null
-      ? this
-      : ReportColors(
-          ink: Color.lerp(ink, other.ink, t)!,
-          fill: Color.lerp(fill, other.fill, t)!,
-        );
+  ReportColors lerp(ReportColors? other, double t) =>
+      other == null ? this : ReportColors(ink: Color.lerp(ink, other.ink, t)!);
 }

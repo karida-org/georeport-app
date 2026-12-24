@@ -41,10 +41,7 @@ final georeportLightTheme = _theme(
     error: GeoreportColors.lightError,
   ),
   background: GeoreportColors.lightBackground,
-  report: const ReportColors(
-    ink: GeoreportColors.lightReport,
-    fill: GeoreportColors.lightReportFill,
-  ),
+  report: const ReportColors(ink: GeoreportColors.lightReport),
 );
 
 final georeportDarkTheme = _theme(
@@ -67,10 +64,7 @@ final georeportDarkTheme = _theme(
     error: GeoreportColors.darkError,
   ),
   background: GeoreportColors.darkBackground,
-  report: const ReportColors(
-    ink: GeoreportColors.darkReport,
-    fill: GeoreportColors.darkReportFill,
-  ),
+  report: const ReportColors(ink: GeoreportColors.darkReport),
 );
 
 ThemeData _theme(
@@ -100,6 +94,8 @@ ThemeData _theme(
     cardTheme: CardThemeData(
       color: scheme.surface,
       elevation: 0,
+      // Lines up with fields and buttons at the sides.
+      margin: const EdgeInsets.symmetric(vertical: 4),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: scheme.outlineVariant),

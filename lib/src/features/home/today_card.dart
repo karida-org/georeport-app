@@ -70,17 +70,26 @@ class _TodayHeader extends StatelessWidget {
 
   final String title;
 
+  static const _artworkHeight = 104.0;
+
   @override
   Widget build(BuildContext context) {
-    // Grows with the text size instead of cutting the title off.
+    // Grows with the text size instead of cutting the title off. The artwork
+    // does not grow, so its bright rings stay clear of the title.
     return Stack(
       children: [
-        const Positioned.fill(child: ContourArt(layout: ContourLayout.card)),
+        const Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: _artworkHeight,
+          child: ContourArt(layout: ContourLayout.card),
+        ),
         Container(
-          constraints: const BoxConstraints(minHeight: 104),
-          alignment: AlignmentDirectional.bottomStart,
+          constraints: const BoxConstraints(minHeight: _artworkHeight),
+          alignment: Alignment.bottomLeft,
           // Room for the bright rings on the right.
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 150, 12),
+          padding: const EdgeInsets.fromLTRB(16, 12, 150, 12),
           child: Text(
             title,
             style: Theme.of(context).textTheme.titleLarge
