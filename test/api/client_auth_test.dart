@@ -65,48 +65,53 @@ void main() {
     });
   });
 
-  test('a refused renewal is no answer to the request', () async {
-    final options = RequestOptions(path: '/oauth/token');
-    final dio = _dioWith(
-      OAuthAuth(
-        TokenManager(
-          tokenUrl: '',
-          clientId: 'c',
-          tokens: OAuthTokens(
-            accessToken: 'old',
-            refreshToken: 'r',
-            expiresAt: DateTime.utc(2026),
-          ),
-          onTokensChanged: (_) async {},
-          refresher:
-              ({
-                required dio,
-                required tokenUrl,
-                required clientId,
-                required refreshToken,
-              }) => throw DioException(
-                requestOptions: options,
-                type: DioExceptionType.badResponse,
-                response: Response<dynamic>(
-                  requestOptions: options,
-                  statusCode: 400,
-                ),
+  for (final status in [400, 401, 403]) {
+    test(
+      'a renewal refused with $status is no answer to the request',
+      () async {
+        final options = RequestOptions(path: '/oauth/token');
+        final dio = _dioWith(
+          OAuthAuth(
+            TokenManager(
+              tokenUrl: '',
+              clientId: 'c',
+              tokens: OAuthTokens(
+                accessToken: 'old',
+                refreshToken: 'r',
+                expiresAt: DateTime.utc(2026),
               ),
-        ),
-      ),
-      ScriptedAdapter([const ScriptedReply(200)]),
-    );
+              onTokensChanged: (_) async {},
+              refresher:
+                  ({
+                    required dio,
+                    required tokenUrl,
+                    required clientId,
+                    required refreshToken,
+                  }) => throw DioException(
+                    requestOptions: options,
+                    type: DioExceptionType.badResponse,
+                    response: Response<dynamic>(
+                      requestOptions: options,
+                      statusCode: status,
+                    ),
+                  ),
+            ),
+          ),
+          ScriptedAdapter([const ScriptedReply(200)]),
+        );
 
-    // With the 400 on it, the outbox would take a report for rejected.
-    await expectLater(
-      dio.post<dynamic>('/issues.json'),
-      throwsA(
-        isA<DioException>()
-            .having((e) => e.response, 'response', isNull)
-            .having((e) => e.error, 'error', isA<SignInExpiredException>()),
-      ),
+        // With the status on it, the outbox would take a report for rejected.
+        await expectLater(
+          dio.post<dynamic>('/issues.json'),
+          throwsA(
+            isA<DioException>()
+                .having((e) => e.response, 'response', isNull)
+                .having((e) => e.error, 'error', isA<SignInExpiredException>()),
+          ),
+        );
+      },
     );
-  });
+  }
 
   group('OAuthAuth bearer interceptor', () {
     test('attaches the current access token to each request', () async {

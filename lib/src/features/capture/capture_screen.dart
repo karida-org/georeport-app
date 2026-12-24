@@ -307,7 +307,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
     // Guard: this screen needs a session; state-driven like the rest of the
     // navigation.
     watchSessionEnd(ref, context);
-    final issues = ref.watch(issuesProvider).value;
+    final issues = ref.watch(currentIssuesProvider);
     final projects =
         issues?.projectsForNewIssue(chosen: _projectId) ?? const [];
     // Effective selections: defaults are derived, never written during

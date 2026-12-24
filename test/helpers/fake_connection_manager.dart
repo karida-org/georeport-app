@@ -55,6 +55,7 @@ class _SessionAdapter extends ScriptedAdapter {
   List<ScriptedReply> replies, {
   Map<String, Object> features = const {},
   CurrentUser? currentUser,
+  int signIn = 0,
 }) {
   final adapter = _SessionAdapter(replies);
   final baseUrl = 'https://$id.example.org';
@@ -73,6 +74,7 @@ class _SessionAdapter extends ScriptedAdapter {
       ),
       capabilities: Capabilities.fromJson({'capabilities': features}),
       currentUser: currentUser,
+      signIn: signIn,
     ),
   );
 }

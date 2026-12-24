@@ -32,7 +32,8 @@ void main() {
           ),
         ),
         activeConnectionIdProvider.overrideWithValue('a'),
-        signedInUserIdProvider.overrideWithValue(account),
+        listOwnerIdProvider.overrideWithValue(account),
+        activeSignInProvider.overrideWithValue(0),
         issuesCacheProvider.overrideWith((ref) async => cache),
         isOnlineProvider.overrideWithValue(true),
       ],
@@ -274,6 +275,7 @@ void main() {
           loadedAt: loadedAt,
         ),
         syncedAt: DateTime.now(),
+        accountId: 5,
       );
       feed
         ..knownIds = []

@@ -12,6 +12,8 @@ import '../auth/oauth_config.dart';
 import '../auth/oauth_tokens.dart';
 import '../auth/token_endpoint.dart';
 import '../auth/token_manager.dart';
+import '../capture/schema_cache.dart';
+import '../issues/issues_cache.dart';
 import '../storage/documents.dart';
 import 'active_connection.dart';
 import 'connection.dart';
@@ -52,10 +54,6 @@ class ConnectionSessions {
   /// token without knowing of the other.
   final _tokens = <String, TokenManager>{};
 
-  /// Counts the sign-ins per connection. A session that opened with earlier
-  /// credentials may not leave its account in the cache for the next one.
-  final _signIns = <String, int>{};
-
   ConnectionGate get _gate => _ref.read(connectionGateProvider);
 
   Future<void> storeApiKey(String connectionId, String apiKey) =>
@@ -75,25 +73,27 @@ class ConnectionSessions {
   );
 
   /// Stores the credentials of a sign-in, which can belong to another account
-  /// than the ones before. So the cached account goes first: when it cannot be
-  /// removed, this throws and the old credentials stay.
+  /// than the ones before. So the cached account and what it could see go
+  /// first: when they cannot be removed, this throws and the old credentials
+  /// stay.
   Future<void> _replaceSecret(
     String connectionId,
     Map<String, dynamic> secret, {
     void Function()? onStored,
   }) async {
-    final cache = await _metaCache();
+    final documents = await _ref.read(documentsDirectoryProvider.future);
+    final schemas = await _ref.read(schemaCacheProvider.future);
     await _gate.write(connectionId, () async {
-      await cache.forgetUser(connectionId);
+      await schemas.clear(connectionId);
+      await IssuesCache(IssuesCache.fileFor(documents, connectionId)).clear();
+      await ConnectionMetaCache(documents).forgetUser(connectionId);
       await _store.writeSecret(connectionId, secret);
       onStored?.call();
       // Only now: a session that opens before this may still have read the
       // old credentials.
-      _signIns[connectionId] = _signInOf(connectionId) + 1;
+      _gate.signedIn(connectionId);
     });
   }
-
-  int _signInOf(String connectionId) => _signIns[connectionId] ?? 0;
 
   void forget(String connectionId) => _tokens.remove(connectionId);
 
@@ -121,7 +121,7 @@ class ConnectionSessions {
       }
     }
     // Before the credentials are read, so that it is never newer than they are.
-    final signIn = _signInOf(connection.id);
+    final signIn = _gate.signInOf(connection.id);
     final auth = await _storedAuth(connection.copyWith(baseUrl: address));
     final client = _ref.read(clientFactoryProvider)(address, auth: auth);
     final Capabilities capabilities;
@@ -144,6 +144,8 @@ class ConnectionSessions {
         capabilities: meta.capabilities,
         styleSettings: meta.styleSettings,
         currentUser: meta.currentUser,
+        lastAccountId: meta.lastAccountId,
+        signIn: signIn,
       );
     }
     return _withContext(
@@ -253,6 +255,29 @@ class ConnectionSessions {
   Future<ConnectionMetaCache> _metaCache() async =>
       ConnectionMetaCache(await _ref.read(documentsDirectoryProvider.future));
 
+  static bool _refusesCredentials(Exception error) =>
+      error is DioException &&
+      (error.error is SignInExpiredException ||
+          const [401, 403].contains(error.response?.statusCode));
+
+  /// The account that the credentials of [signIn] had the last time. A sign-in
+  /// forgets it before it stores new ones, so it cannot be another one's.
+  /// Without it, the issues on this device would count as somebody else's.
+  Future<int?> _lastAccountId(String connectionId, int signIn) async {
+    try {
+      final cache = await _metaCache();
+      final meta = await _gate.write(
+        connectionId,
+        signIn: signIn,
+        () => cache.load(connectionId),
+      );
+      return meta?.listOwnerId;
+    } on Exception catch (error) {
+      debugPrint('Last known account unavailable: $error');
+      return null;
+    }
+  }
+
   /// Completes a session with optional per-instance context: styling and the
   /// signed-in account. Both are decoration; failures degrade to defaults.
   Future<ActiveConnection> _withContext(
@@ -264,6 +289,7 @@ class ConnectionSessions {
   }) async {
     GttStyleSettings style = const GttStyleSettings();
     CurrentUser? user;
+    int? lastAccountId;
     try {
       style = await client.styleSettings();
     } on Exception catch (error) {
@@ -274,22 +300,25 @@ class ConnectionSessions {
       user = fetched.displayName.isEmpty ? null : fetched;
     } on Exception catch (error) {
       debugPrint('Current user unavailable: $error');
+      if (!_refusesCredentials(error)) {
+        lastAccountId = await _lastAccountId(connection.id, signIn);
+      }
     }
     // The offline-resume snapshot; failures are ignored because a session
     // that cannot be cached is still a working session.
     try {
       final cache = await _metaCache();
-      await _gate.write(connection.id, () async {
-        if (signIn != _signInOf(connection.id)) {
-          return;
-        }
-        await cache.save(
+      await _gate.write(
+        connection.id,
+        signIn: signIn,
+        () => cache.save(
           connection.id,
           capabilities: capabilities,
           styleSettings: style,
           currentUser: user,
-        );
-      });
+          lastAccountId: lastAccountId,
+        ),
+      );
     } on Exception catch (error) {
       debugPrint('Connection meta cache write failed (ignored): $error');
     }
@@ -299,7 +328,9 @@ class ConnectionSessions {
       capabilities: capabilities,
       styleSettings: style,
       currentUser: user,
+      lastAccountId: lastAccountId,
       newScopes: newScopes,
+      signIn: signIn,
     );
   }
 }
@@ -313,12 +344,4 @@ class MissingCredentialsException implements Exception {
 
   @override
   String toString() => 'No stored credentials for $label.';
-}
-
-/// The user signed in again while an older session was renewing its tokens.
-class SessionReplacedException implements Exception {
-  const SessionReplacedException();
-
-  @override
-  String toString() => 'This session was replaced by a newer sign-in.';
 }

@@ -106,6 +106,44 @@ void main() {
     expect(await storedToken(), 'new');
   });
 
+  test(
+    'a refused renewal does not bring the last known account back',
+    () async {
+      final due = DateTime.utc(2026);
+      answer.complete(const OAuthTokens(accessToken: 'new'));
+      expect((await sessions.open(_connection)).currentUser?.id, 5);
+
+      // A restart with a token that is due again.
+      final secret = (await store.readSecret(_id))!;
+      secret['tokens'] = OAuthTokens(
+        accessToken: 'old',
+        refreshToken: 'r1',
+        expiresAt: due,
+      ).toJson();
+      await store.writeSecret(_id, secret);
+      sessions = ConnectionSessions(container.read(_refProvider), store);
+      asked = Completer();
+      answer = Completer();
+      final opening = sessions.open(_connection);
+      await asked.future;
+      // Enough for the first request; the next renewal is refused.
+      answer.complete(
+        OAuthTokens(accessToken: 'new', refreshToken: 'r2', expiresAt: due),
+      );
+      final options = RequestOptions(path: '/oauth/token');
+      answer = Completer()
+        ..future.ignore()
+        ..completeError(
+          DioException(
+            requestOptions: options,
+            response: Response(requestOptions: options, statusCode: 401),
+          ),
+        );
+
+      expect((await opening).listOwnerId, isNull);
+    },
+  );
+
   test('a renewal that ends after the removal stores nothing', () async {
     final opening = sessions.open(_connection);
     final failed = expectLater(opening, throwsA(anything));
