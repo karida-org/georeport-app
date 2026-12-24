@@ -317,6 +317,101 @@ void main() {
       expect(timer.isRunning, isTrue);
       expect(timer.startedAt, now);
     });
+
+    test('runs on when a repeat gets no answer either', () async {
+      await startTimer();
+      now = now.add(const Duration(hours: 2));
+      final server = scriptedSession('a', [_lost()], features: _keyed);
+      final entry = await unanswered(server.connection);
+      await startTimer();
+      now = now.add(const Duration(hours: 1));
+      await expectLater(
+        container
+            .read(timeEntryLoggerProvider)
+            .repeat(server.connection, entry),
+        throwsA(isA<TimeEntryUnansweredException>()),
+      );
+      now = now.add(const Duration(hours: 1));
+
+      final timer = container.read(timersProvider).value!.single;
+      expect(timer.isRunning, isTrue);
+      expect(timer.elapsed(now), const Duration(hours: 4));
+    });
+
+    for (final (what, reply) in [
+      ('is logged', _entry),
+      ('gets no answer', const ScriptedReply(503)),
+    ]) {
+      test(
+        'runs on when it was started again before the entry $what',
+        () async {
+          await startTimer();
+          now = now.add(const Duration(hours: 2));
+          final server = scriptedSession('a', [
+            ScriptedReply.after(
+              () async {
+                final timers = container.read(timersProvider.notifier);
+                await timers.pause('a', 1);
+                now = now.add(const Duration(seconds: 5));
+                await startTimer();
+                now = now.add(const Duration(minutes: 10));
+              },
+              reply.statusCode,
+              reply.body,
+            ),
+          ], features: _keyed);
+          try {
+            await log(server.connection);
+          } on TimeEntryUnansweredException {
+            // One of the two cases.
+          }
+
+          final timer = container.read(timersProvider).value!.single;
+          expect(timer.isRunning, isTrue);
+          expect(
+            timer.elapsed(now),
+            Duration(hours: reply == _entry ? 0 : 2, minutes: 10),
+          );
+        },
+      );
+    }
+
+    test('started while an entry without one is sent is left alone', () async {
+      final server = scriptedSession('a', [
+        ScriptedReply.after(startTimer, 201, const {'id': 31}),
+      ], features: _keyed);
+      await log(server.connection);
+
+      expect(container.read(timersProvider).value!.single.isRunning, isTrue);
+    });
+  });
+
+  test('another account logs its own time next to an open entry', () async {
+    CurrentUser user(int id) => CurrentUser(id: id, displayName: 'User $id');
+    await unanswered(
+      scriptedSession(
+        'a',
+        [_lost()],
+        features: _keyed,
+        currentUser: user(5),
+      ).connection,
+    );
+    final store = await container.read(unansweredTimeEntryStoreProvider.future);
+    expect(await store.find('a', 1, accountId: 6), isNull);
+
+    await expectLater(
+      log(
+        scriptedSession(
+          'a',
+          [_lost()],
+          features: _keyed,
+          currentUser: user(6),
+        ).connection,
+      ),
+      throwsA(isA<TimeEntryUnansweredException>()),
+    );
+    expect((await store.find('a', 1, accountId: 5))?.accountId, 5);
+    expect((await store.find('a', 1, accountId: 6))?.accountId, 6);
   });
 
   group('what the user finds on the server', () {

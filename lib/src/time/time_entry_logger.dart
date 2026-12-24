@@ -60,6 +60,7 @@ class TimeEntryLogger {
       return TimeEntryOutcome.logged;
     }
     final now = _ref.read(clockProvider)();
+    final timer = timers.timerFor(connectionId, issueId);
     final entry = UnansweredTimeEntry(
       key: newIdempotencyKey(),
       connectionId: connectionId,
@@ -68,14 +69,19 @@ class TimeEntryLogger {
       payload: payload,
       createdAt: now,
       accountId: session.currentUser?.id,
-      timed: timers.timerFor(connectionId, issueId)?.elapsed(now),
+      timed: timer?.elapsed(now),
     );
     return _track(entry, () async {
       final store = await _store;
       await _ref
           .read(connectionGateProvider)
           .write(connectionId, () => store.put(entry));
-      return _send(session, entry, repeated: false);
+      return _send(
+        session,
+        entry,
+        repeated: false,
+        stretch: timer?.runningSince,
+      );
     });
   }
 
@@ -118,7 +124,7 @@ class TimeEntryLogger {
   /// The user found [entry] on the server: it needs no answer any more, and
   /// its time comes off the timer.
   Future<void> confirm(UnansweredTimeEntry entry) async {
-    await _settle(entry, repeated: true);
+    await _settle(entry);
     _ref.invalidate(unansweredTimeEntriesProvider);
   }
 
@@ -129,27 +135,30 @@ class TimeEntryLogger {
     _ref.invalidate(unansweredTimeEntriesProvider);
   }
 
+  /// [stretch] is when the timer was started that the user is logging now. It
+  /// ends with this entry; a timer started since then is other work.
   Future<TimeEntryOutcome> _send(
     ActiveConnection session,
     UnansweredTimeEntry entry, {
     required bool repeated,
+    DateTime? stretch,
   }) async {
     try {
       final outcome = await _deliver(session, entry);
-      await _settle(entry, repeated: repeated);
+      await _settle(entry, stretch: stretch);
       return outcome;
     } on DioException catch (error) {
       if (_notLogged(error.response?.statusCode, repeated: repeated)) {
         await discard(entry);
         rethrow;
       }
-      await _pauseTimer(entry);
+      await _pauseTimer(entry, stretch);
       throw TimeEntryUnansweredException(entry, error);
       // An answer that cannot be read (a login page of the network, say) or a
       // failure after it: only the server knows, and repeating is safe.
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
-      await _pauseTimer(entry);
+      await _pauseTimer(entry, stretch);
       throw TimeEntryUnansweredException(entry, error);
     }
   }
@@ -189,30 +198,36 @@ class TimeEntryLogger {
           status < 500 &&
           status != 408);
 
-  Future<void> _settle(
-    UnansweredTimeEntry entry, {
-    required bool repeated,
-  }) async {
+  /// The entry is on the server, so its time comes off the timer. Without a
+  /// timer at that time, one that is there now has nothing to do with it.
+  Future<void> _settle(UnansweredTimeEntry entry, {DateTime? stretch}) async {
     if (!await (await _store).remove(entry.key)) {
       return; // another attempt got its answer first
     }
-    final timers = _ref.read(timersProvider.notifier);
-    await _bestEffort(() async {
-      if (!repeated) {
-        await timers.stop(entry.connectionId, entry.issueId);
-      } else if (entry.timed case final Duration timed) {
-        // The timer may have been used again since the first attempt.
-        await timers.takeOff(entry.connectionId, entry.issueId, timed);
-      }
-    });
+    if (entry.timed case final Duration timed) {
+      await _bestEffort(
+        () => _ref
+            .read(timersProvider.notifier)
+            .takeOff(
+              entry.connectionId,
+              entry.issueId,
+              timed,
+              stretch: stretch,
+            ),
+      );
+    }
   }
 
-  /// The user was done with this stretch of work when logging it.
-  Future<void> _pauseTimer(UnansweredTimeEntry entry) => _bestEffort(
-    () => _ref
-        .read(timersProvider.notifier)
-        .pause(entry.connectionId, entry.issueId),
-  );
+  /// The user was done with this [stretch] of work when logging it.
+  Future<void> _pauseTimer(UnansweredTimeEntry entry, DateTime? stretch) async {
+    if (stretch != null) {
+      await _bestEffort(
+        () => _ref
+            .read(timersProvider.notifier)
+            .pause(entry.connectionId, entry.issueId, stretch: stretch),
+      );
+    }
+  }
 
   /// A timer that cannot be saved must not change what is said about the
   /// entry itself.

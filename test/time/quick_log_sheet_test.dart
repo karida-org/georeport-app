@@ -18,20 +18,51 @@ import '../helpers/fake_connection_manager.dart';
 import '../helpers/in_memory_unanswered_store.dart';
 import '../helpers/scripted_adapter.dart';
 
-class _NoTimers extends TimersNotifier {
+/// Keeps what a test puts on it; nothing is stored.
+class _FakeTimers extends TimersNotifier {
+  Duration tracked = Duration.zero;
+
   @override
   Future<List<IssueTimer>> build() async => const [];
+
+  @override
+  IssueTimer? timerFor(String? connectionId, int issueId) =>
+      tracked == Duration.zero
+      ? null
+      : IssueTimer(
+          connectionId: connectionId,
+          issueId: issueId,
+          projectId: 4,
+          subject: 'Fence',
+          startedAt: DateTime.now().toUtc(),
+          accumulated: tracked,
+        );
+
+  @override
+  Future<void> takeOff(
+    String? connectionId,
+    int issueId,
+    Duration logged, {
+    DateTime? stretch,
+  }) async {}
 
   @override
   Future<Duration?> stop(String? connectionId, int issueId) async => null;
 
   @override
-  Future<void> pause(String? connectionId, int issueId) async {}
+  Future<void> pause(
+    String? connectionId,
+    int issueId, {
+    DateTime? stretch,
+  }) async {}
 }
+
+String _isMissing(AppLocalizations l10n) => l10n.timeUnansweredIsMissing;
 
 void main() {
   late AppLocalizations l10n;
   late InMemoryUnansweredStore store;
+  late _FakeTimers timers;
 
   setUp(() async {
     l10n = await AppLocalizations.delegate.load(const Locale('en'));
@@ -42,6 +73,8 @@ void main() {
     WidgetTester tester,
     List<ScriptedReply> replies, {
     bool keyed = true,
+    bool schema = true,
+    Duration tracked = Duration.zero,
   }) async {
     final server = scriptedSession(
       'a',
@@ -55,17 +88,21 @@ void main() {
           connectionManagerProvider.overrideWith(
             () => FakeConnectionManager(server.connection),
           ),
-          timersProvider.overrideWith(_NoTimers.new),
+          timersProvider.overrideWith(
+            () => timers = _FakeTimers()..tracked = tracked,
+          ),
           unansweredTimeEntryStoreProvider.overrideWith((ref) async => store),
           projectSchemaProvider.overrideWith(
-            (ref, id) async => ProjectSchema.fromJson(const {
-              'time_entry': {
-                'can_log_time': true,
-                'activities': [
-                  {'id': 9, 'name': 'Inspection'},
-                ],
-              },
-            }),
+            (ref, id) async => !schema
+                ? throw StateError('not a member any more')
+                : ProjectSchema.fromJson(const {
+                    'time_entry': {
+                      'can_log_time': true,
+                      'activities': [
+                        {'id': 9, 'name': 'Inspection'},
+                      ],
+                    },
+                  }),
           ),
         ],
         child: MaterialApp(
@@ -211,6 +248,46 @@ void main() {
 
     expect(store.entries, isEmpty);
     expect(tester.widget<TextField>(hours()).enabled, isTrue);
+  });
+
+  for (final (what, finish) in [('discarded', _isMissing), ('refused', null)]) {
+    testWidgets('time tracked since then is in the form of a $what entry', (
+      tester,
+    ) async {
+      await open(tester, [
+        lost,
+        const ScriptedReply(422, {
+          'errors': ['Activity cannot be blank'],
+        }),
+      ], tracked: const Duration(hours: 2));
+      expect(tester.widget<TextField>(hours()).controller!.text, '2.00');
+      await submit(tester, l10n.timeLogButton);
+      timers.tracked = const Duration(hours: 3);
+      if (finish == null) {
+        await submit(tester, l10n.timeSendAgainButton);
+      } else {
+        await tester.tap(find.text(finish(l10n)));
+        await tester.pumpAndSettle();
+      }
+
+      expect(tester.widget<TextField>(hours()).controller!.text, '3.00');
+      expect(button(l10n.timeLogButton), findsOneWidget);
+    });
+  }
+
+  testWidgets('an entry can be settled without the project', (tester) async {
+    await open(tester, [lost]);
+    await tester.enterText(hours(), '2');
+    await submit(tester, l10n.timeLogButton);
+
+    await open(tester, [
+      const ScriptedReply(200, {'id': 31}),
+    ], schema: false);
+    expect(find.text(l10n.timeUnansweredIsMissing), findsOneWidget);
+    await submit(tester, l10n.timeSendAgainButton);
+
+    expect(find.text(l10n.timeLogged), findsOneWidget);
+    expect(store.entries, isEmpty);
   });
 
   testWidgets('does not offer a repeat that could log twice', (tester) async {

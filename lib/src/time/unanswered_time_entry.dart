@@ -52,6 +52,14 @@ class UnansweredTimeEntry {
   /// What the issue's timer showed when the entry was sent; null without one.
   final Duration? timed;
 
+  /// Whether it concerns the account signed in on [connectionId]. One that
+  /// nobody can tell the account of is shown rather than forgotten.
+  bool belongsTo(String? connectionId, int? accountId) =>
+      this.connectionId == connectionId &&
+      (this.accountId == null ||
+          accountId == null ||
+          this.accountId == accountId);
+
   /// Whether the server still recognizes the key, as far as the app can tell.
   bool isRepeatable({required int? accountId, required DateTime now}) =>
       now.difference(createdAt) < _keyLifetime && this.accountId == accountId;

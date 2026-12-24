@@ -95,19 +95,24 @@ class TimersNotifier extends AsyncNotifier<List<IssueTimer>> {
     return previous;
   });
 
-  Future<void> pause(String? connectionId, int issueId) => _changes.run(
-    () async {
-      await future;
-      final now = _now;
-      await _commit([
-        for (final timer in _timers)
-          if (_is(timer, connectionId, issueId) && timer.isRunning)
-            timer.copyWith(accumulated: timer.elapsed(now), clearRunning: true)
-          else
-            timer,
-      ]);
-    },
-  );
+  /// With [stretch], only a timer that has been running since then.
+  Future<void> pause(String? connectionId, int issueId, {DateTime? stretch}) =>
+      _changes.run(() async {
+        await future;
+        final now = _now;
+        await _commit([
+          for (final timer in _timers)
+            if (_is(timer, connectionId, issueId) &&
+                timer.isRunning &&
+                (stretch == null || timer.runningSince == stretch))
+              timer.copyWith(
+                accumulated: timer.elapsed(now),
+                clearRunning: true,
+              )
+            else
+              timer,
+        ]);
+      });
 
   /// Drops the timers of a removed connection; with [includeUnowned] also
   /// those from before timers recorded one.
@@ -143,26 +148,32 @@ class TimersNotifier extends AsyncNotifier<List<IssueTimer>> {
 
   /// Takes time that was [logged] off a timer that may have been used since.
   /// A paused timer goes when no whole minute is left on it; a running one
-  /// stays, because the user is working.
-  Future<void> takeOff(String? connectionId, int issueId, Duration logged) =>
-      _changes.run(() async {
-        await future;
-        final now = _now;
-        await _commit([
-          for (final timer in _timers)
-            if (!_is(timer, connectionId, issueId))
-              timer
-            else if (timer.isRunning ||
-                timer.elapsed(now) - logged >= const Duration(minutes: 1))
-              timer.copyWith(
-                startedAt: now,
-                accumulated: timer.elapsed(now) > logged
-                    ? timer.elapsed(now) - logged
-                    : Duration.zero,
-                runningSince: timer.isRunning ? now : null,
-              ),
-        ]);
-      });
+  /// stays, because the user is working. The exception is the [stretch] that
+  /// was logged: a timer running since then ends with it.
+  Future<void> takeOff(
+    String? connectionId,
+    int issueId,
+    Duration logged, {
+    DateTime? stretch,
+  }) => _changes.run(() async {
+    await future;
+    final now = _now;
+    await _commit([
+      for (final timer in _timers)
+        if (!_is(timer, connectionId, issueId))
+          timer
+        else if (timer.isRunning
+            ? stretch == null || timer.runningSince != stretch
+            : timer.elapsed(now) - logged >= const Duration(minutes: 1))
+          timer.copyWith(
+            startedAt: now,
+            accumulated: timer.elapsed(now) > logged
+                ? timer.elapsed(now) - logged
+                : Duration.zero,
+            runningSince: timer.isRunning ? now : null,
+          ),
+    ]);
+  });
 
   List<IssueTimer> _pauseAll(DateTime now) => [
     for (final timer in _timers)
