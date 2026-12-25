@@ -361,6 +361,8 @@
   },
   "undoButton": "Undo",
   "timersCardTitle": "Timers",
+  "timeNotOffered": "This server does not offer time tracking for the app.",
+  "timeNoTimers": "No timers yet. You can start one from an issue.",
   "timeSummaryTitle": "My time",
   "timeSummaryLine": "Today {today} h · This week {week} h",
   "@timeSummaryLine": {

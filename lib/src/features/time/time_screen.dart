@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'time_empty_note.dart';
 import 'time_summary_card.dart';
 import 'timers_card.dart';
 
@@ -12,7 +13,7 @@ class TimeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.all(16),
-      children: const [TimersCard(), TimeSummaryCard()],
+      children: const [TimersCard(), TimeSummaryCard(), TimeEmptyNote()],
     );
   }
 }

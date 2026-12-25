@@ -20,8 +20,9 @@ void main() {
     );
     addTearDown(container.dispose);
     await container.read(connectionManagerProvider.future);
-    container.listen(myTimeSummaryProvider, (_, _) {});
-    await container.read(myTimeSummaryProvider.future);
+    final summary = myTimeSummaryProvider(session.connection.client);
+    container.listen(summary, (_, _) {});
+    await container.read(summary.future);
 
     final now = DateTime.now();
     final today = DateTime(
