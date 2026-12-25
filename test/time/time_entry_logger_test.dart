@@ -60,9 +60,12 @@ void main() {
     container = start();
   });
 
-  Future<TimeEntryOutcome> log(ActiveConnection session) => container
+  Future<TimeEntryResult> logged(ActiveConnection session) => container
       .read(timeEntryLoggerProvider)
       .log(session, issueId: 1, projectId: 4, payload: _payload);
+
+  Future<TimeEntryOutcome> log(ActiveConnection session) async =>
+      (await logged(session)).outcome;
 
   Future<UnansweredTimeEntry?> stored() async =>
       (await container.read(unansweredTimeEntryStoreProvider.future))
@@ -77,9 +80,11 @@ void main() {
     return (await stored())!;
   }
 
-  Future<TimeEntryOutcome> repeat(ActiveConnection session) async => container
-      .read(timeEntryLoggerProvider)
-      .repeat(session, (await stored())!);
+  Future<TimeEntryOutcome> repeat(ActiveConnection session) async =>
+      (await container
+              .read(timeEntryLoggerProvider)
+              .repeat(session, (await stored())!))
+          .outcome;
 
   Object? keyOf(SeenRequest request) => request.headers['Idempotency-Key'];
 
@@ -432,6 +437,55 @@ void main() {
   });
 
   group('the timer', () {
+    /// Makes every later write of the timers fail: a directory is in the way.
+    void breakTimerStorage() {
+      final file = documents.listSync().whereType<File>().singleWhere(
+        (file) => file.path.contains('timer'),
+      );
+      file.deleteSync();
+      Directory('${file.path}/full').createSync(recursive: true);
+    }
+
+    for (final features in [_keyed, const <String, Object>{}]) {
+      test('that cannot be saved is reported, features: $features', () async {
+        await startTimer();
+        now = now.add(const Duration(hours: 1));
+        breakTimerStorage();
+        final server = scriptedSession('a', [_entry], features: features);
+
+        expect(await logged(server.connection), (
+          outcome: TimeEntryOutcome.logged,
+          timerKept: true,
+        ));
+        expect(container.read(timersProvider).value, hasLength(1));
+        expect(await stored(), isNull);
+      });
+    }
+
+    test('that was saved is not reported', () async {
+      await startTimer();
+      now = now.add(const Duration(hours: 1));
+      final server = scriptedSession('a', [_entry], features: _keyed);
+
+      expect((await logged(server.connection)).timerKept, isFalse);
+    });
+
+    test(
+      'that cannot be saved is reported when the user finds the entry',
+      () async {
+        await startTimer();
+        now = now.add(const Duration(hours: 1));
+        final server = scriptedSession('a', [_lost()], features: _keyed);
+        final entry = await unanswered(server.connection);
+        breakTimerStorage();
+
+        expect(
+          await container.read(timeEntryLoggerProvider).confirm(entry),
+          isFalse,
+        );
+      },
+    );
+
     test('closes with an entry that is logged at once', () async {
       await startTimer();
       now = now.add(const Duration(hours: 1));
@@ -692,7 +746,7 @@ void main() {
         expect(await store.list(), hasLength(1));
         gate.complete();
 
-        expect(await request, TimeEntryOutcome.logged);
+        expect((await request).outcome, TimeEntryOutcome.logged);
         expect(await store.list(), isEmpty);
         expect(container.read(timersProvider).value, isEmpty);
       });
@@ -808,7 +862,7 @@ void main() {
     answer.complete();
 
     expect(await first, TimeEntryOutcome.logged);
-    expect(await second, TimeEntryOutcome.logged);
+    expect((await second).outcome, TimeEntryOutcome.logged);
     expect(server.adapter.requests, hasLength(1));
     expect(logger.running(entry), isNull);
   });

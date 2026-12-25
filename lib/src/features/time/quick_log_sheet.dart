@@ -118,7 +118,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     // Closed and opened again while the request is still on its way.
     if (found != null) {
       if (ref.read(timeEntryLoggerProvider).running(found)
-          case final Future<TimeEntryOutcome> request) {
+          case final Future<TimeEntryResult> request) {
         await _finish(() => request);
       }
     }
@@ -175,9 +175,14 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     }
     final l10n = AppLocalizations.of(context);
     final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.of(context);
     try {
       final logger = ref.read(timeEntryLoggerProvider);
-      await (isThere ? logger.confirm(entry) : logger.discard(entry));
+      if (!isThere) {
+        await logger.discard(entry);
+      } else if (!await logger.confirm(entry)) {
+        _announce(messenger, l10n.timeTimerKept, important: true);
+      }
       container.invalidate(myTimeSummaryProvider);
       if (mounted) {
         Navigator.pop(context);
@@ -243,27 +248,48 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
       ? _activityId
       : section.defaultActivity?.id;
 
+  /// Says something that outlives this sheet; for longer when it is
+  /// [important], because the user has to remember it.
+  static void _announce(
+    ScaffoldMessengerState messenger,
+    String text, {
+    required bool important,
+  }) {
+    if (messenger.mounted) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(text),
+          duration: Duration(seconds: important ? 12 : 4),
+        ),
+      );
+    }
+  }
+
   /// Waits for [request] and shows what came of it.
-  Future<void> _finish(Future<TimeEntryOutcome> Function() request) async {
+  Future<void> _finish(Future<TimeEntryResult> Function() request) async {
     final l10n = AppLocalizations.of(context);
     // The sheet can be gone when the answer comes.
     final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.of(context);
     setState(() {
       _submitting = true;
       _error = null;
     });
     try {
-      final outcome = await request();
+      final (:outcome, :timerKept) = await request();
       container.invalidate(myTimeSummaryProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(switch (outcome) {
-              TimeEntryOutcome.logged => l10n.timeLogged,
-              TimeEntryOutcome.goneSince => l10n.timeLoggedButGone,
-            }),
-          ),
+      if (mounted || timerKept) {
+        final text = switch (outcome) {
+          TimeEntryOutcome.logged => l10n.timeLogged,
+          TimeEntryOutcome.goneSince => l10n.timeLoggedButGone,
+        };
+        _announce(
+          messenger,
+          timerKept ? '$text\n${l10n.timeTimerKept}' : text,
+          important: timerKept,
         );
+      }
+      if (mounted) {
         Navigator.pop(context);
       }
     } on TimeEntryUnansweredException catch (failure) {

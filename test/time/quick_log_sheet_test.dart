@@ -25,6 +25,7 @@ import '../helpers/scripted_adapter.dart';
 class _FakeTimers extends TimersNotifier {
   Duration tracked = Duration.zero;
   String id = 'first';
+  bool full = false;
 
   @override
   Future<List<IssueTimer>> build() async => const [];
@@ -50,7 +51,11 @@ class _FakeTimers extends TimersNotifier {
     Duration logged, {
     required String? timerId,
     DateTime? stretch,
-  }) async {}
+  }) async {
+    if (full) {
+      throw const FileSystemException('full');
+    }
+  }
 
   @override
   Future<Duration?> stop(String? connectionId, int issueId) async => null;
@@ -280,6 +285,30 @@ void main() {
     await submit(tester, l10n.timeSendAgainButton);
 
     expect(find.text(l10n.timeLoggedButGone), findsOneWidget);
+  });
+
+  testWidgets('says when the timer still includes the time', (tester) async {
+    await open(tester, [
+      const ScriptedReply(201, {'id': 31}),
+    ], tracked: const Duration(hours: 1));
+    timers.full = true;
+    await submit(tester, l10n.timeLogButton);
+
+    expect(
+      find.text('${l10n.timeLogged}\n${l10n.timeTimerKept}'),
+      findsOneWidget,
+    );
+    expect(hours(), findsNothing);
+  });
+
+  testWidgets('says so also for an entry found on the server', (tester) async {
+    await open(tester, [lost], tracked: const Duration(hours: 1));
+    await submit(tester, l10n.timeLogButton);
+    timers.full = true;
+    await tester.tap(find.text(l10n.timeUnansweredIsThere));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.timeTimerKept), findsOneWidget);
   });
 
   testWidgets('a refused entry can be corrected', (tester) async {

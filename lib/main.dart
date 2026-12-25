@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'src/api/https_only_sockets.dart';
 import 'src/api/transport.dart';
 import 'src/app.dart';
+import 'src/errors/retry_load.dart';
 
 void main() {
   // A browser has no sockets of its own and blocks http from https pages.
@@ -23,5 +24,5 @@ void main() {
       'IBM Plex Sans JP',
     ], ofl);
   });
-  runApp(const ProviderScope(child: GeoreportApp()));
+  runApp(const ProviderScope(retry: retryLoad, child: GeoreportApp()));
 }

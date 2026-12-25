@@ -22,6 +22,9 @@ enum FailureKind {
   httpsRequired,
   httpsNotOffered,
   certificate,
+
+  /// No encrypted connection came about, for another reason.
+  handshake,
   signInAgain,
   signInNotSaved,
   connectionReplaced,
@@ -75,6 +78,7 @@ class Failure {
       _ when isCertificateError(cause) => const Failure(
         FailureKind.certificate,
       ),
+      _ when isHandshakeRefused(cause) => const Failure(FailureKind.handshake),
       SignInExpiredException() ||
       MissingCredentialsException() => const Failure(FailureKind.signInAgain),
       SignInNotRenewedException(:final status) => Failure(

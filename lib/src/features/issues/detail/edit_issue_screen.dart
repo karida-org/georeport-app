@@ -153,7 +153,12 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
       ),
       body: schema.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => LoadError(error),
+        error: (error, _) => LoadError(
+          error,
+          retrying: schema.isLoading,
+          onRetry: () =>
+              ref.invalidate(projectSchemaProvider(widget.issue.project.id)),
+        ),
         data: (schema) => _form(context, l10n, schema),
       ),
     );

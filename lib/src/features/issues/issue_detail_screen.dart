@@ -193,7 +193,11 @@ class _IssueDetailScreenState extends ConsumerState<IssueDetailScreen> {
       ),
       body: document.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => LoadError(error),
+        error: (error, _) => LoadError(
+          error,
+          retrying: document.isLoading,
+          onRetry: () => ref.invalidate(issueDocumentProvider(issueId)),
+        ),
         data: (issue) => _IssueDetail(issue: issue),
       ),
     );

@@ -50,6 +50,7 @@
     }
   },
   "errorCertificate": "The certificate of the server is not valid for this device. It may have expired, be for another address, or come from a private authority. Check the date of this device, and ask the person who runs the server.",
+  "errorHandshake": "No encrypted connection to the server came about. Its https may be set up wrongly, or something in the network blocks it. If this does not go away, ask the person who runs the server.",
   "connectSavedWithoutHttps": "Saved without encryption. The app now needs https; tap to try it. Unsent reports stay on this device.",
   "connectChangeAddressAction": "Change address",
   "connectChangeAddressTitle": "Change the server address",
@@ -285,6 +286,7 @@
   "timeLogTitle": "Log time",
   "timeLogButton": "Log time",
   "timeLogged": "Time logged.",
+  "timeTimerKept": "The timer could not be updated and still includes this time. Subtract it when you next log time on this issue.",
   "timeLoggedButGone": "This time was logged before, but the entry has been deleted or moved since. It was not logged again.",
   "timeUnanswered": "The server has not confirmed this entry, so it may be logged or not. You can send it again: it is logged only once. Or look in Redmine whether it is there:",
   "timeUnansweredCheck": "The server has not confirmed this entry, and sending it again could log it twice. Look in Redmine whether it is there:",
