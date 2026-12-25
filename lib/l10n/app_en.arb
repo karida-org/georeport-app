@@ -286,7 +286,7 @@
   "timeLogTitle": "Log time",
   "timeLogButton": "Log time",
   "timeLogged": "Time logged.",
-  "timeTimerKept": "The timer of issue #{issue} could not be updated and still includes time that is now logged. Check the hours when you next log time there.",
+  "timeTimerKept": "The timer of issue #{issue} could not be updated, so the time of this entry is still on it. Check the hours when you next log time there.",
   "@timeTimerKept": {
     "placeholders": {
       "issue": {
