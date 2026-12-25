@@ -2,10 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
-import '../../api/client_auth.dart';
 import '../../capture/queue/queued_draft.dart';
 import '../../capture/queue/upload_queue.dart';
+import '../../errors/failure.dart';
 import '../../shell/session_guard.dart';
+import '../../widgets/error_text.dart';
 
 /// Reports waiting to reach the server: their state, the last error, and
 /// manual retry/discard. The queue itself keeps working without this screen;
@@ -54,22 +55,25 @@ class _OutboxTile extends ConsumerWidget {
             Text(entry.subject, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(
-              failed
-                  ? l10n.outboxStateFailed
-                  : l10n.outboxStateWaiting(entry.photos.length),
+              switch (entry.failure?.kind) {
+                _ when !failed => l10n.outboxStateWaiting(entry.photos.length),
+                // Not the server's decision.
+                FailureKind.notPrepared ||
+                FailureKind.unusableAnswer => l10n.outboxStateNotSent,
+                _ => l10n.outboxStateFailed,
+              },
               style: TextStyle(
                 color: failed ? scheme.error : scheme.onSurfaceVariant,
               ),
             ),
-            if (entry.lastError case final String message) ...[
+            if (entry.failure case final Failure failure) ...[
               const SizedBox(height: 4),
               Text(
-                // Stored as text, so known by its text.
-                message == '${const SignInExpiredException()}'
-                    ? l10n.errorSignInAgain
-                    : message,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
+                // While it waits, the reason can be about another request than
+                // the one that creates the report.
+                failed
+                    ? reportFailureText(l10n, failure)
+                    : failureText(l10n, failure),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],

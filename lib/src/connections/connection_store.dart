@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'connection.dart';
@@ -19,14 +20,32 @@ class SecureSecretStore implements SecretStore {
   final FlutterSecureStorage _storage;
 
   @override
-  Future<String?> read(String key) => _storage.read(key: key);
+  Future<String?> read(String key) => _guard(() => _storage.read(key: key));
 
   @override
   Future<void> write(String key, String value) =>
-      _storage.write(key: key, value: value);
+      _guard(() => _storage.write(key: key, value: value));
 
   @override
-  Future<void> delete(String key) => _storage.delete(key: key);
+  Future<void> delete(String key) => _guard(() => _storage.delete(key: key));
+
+  static Future<T> _guard<T>(Future<T> Function() action) async {
+    try {
+      return await action();
+    } on PlatformException catch (error) {
+      throw SecretStoreException('$error');
+    }
+  }
+}
+
+/// The secure storage of the device refused to read or write.
+class SecretStoreException implements Exception {
+  const SecretStoreException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'Secure storage failed: $message';
 }
 
 /// Persistence for the connection list, the active selection, and the

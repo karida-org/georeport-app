@@ -3,10 +3,29 @@ import 'package:dio/dio.dart';
 import '../api/transport.dart';
 import 'oauth_tokens.dart';
 
-class OAuthFlowException implements Exception {
-  const OAuthFlowException(this.message);
+/// Why a sign-in in the browser did not work, as far as the user can act on it.
+enum SignInProblem {
+  notOffered,
+  notOpened,
+  timedOut,
+  declined,
 
+  /// The server says itself what is wrong, in the message.
+  saidByServer,
+
+  /// Anything else that is wrong with the answer from the browser.
+  incomplete,
+}
+
+class OAuthFlowException implements Exception {
+  const OAuthFlowException(
+    this.message, {
+    this.problem = SignInProblem.incomplete,
+  });
+
+  /// For developers, except when the server said it, see [problem].
   final String message;
+  final SignInProblem problem;
 
   @override
   String toString() => message;

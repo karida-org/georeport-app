@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../api/client_errors.dart';
 import '../../api/models/project_schema.dart';
 import '../../connections/active_client.dart';
 import '../../connections/connection_manager.dart';
@@ -199,7 +200,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     final session = _session;
     await _finish(
       () async => session == null
-          ? throw StateError('Not connected')
+          ? throw NotConnectedError()
           : ref.read(timeEntryLoggerProvider).repeat(session, entry),
     );
   }
@@ -218,7 +219,7 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     final activityId = _activityIn(section);
     await _finish(() async {
       if (session == null) {
-        throw StateError('Not connected');
+        throw NotConnectedError();
       }
       return logger.log(
         session,

@@ -5,8 +5,10 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../api/client_errors.dart';
 import '../../connections/connection_gate.dart';
 import '../../connections/connection_manager.dart';
+import '../../errors/failure.dart';
 import '../issue_draft.dart';
 import 'draft_store.dart';
 import 'draft_submitted_signal.dart';
@@ -100,7 +102,7 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
     final store = _store;
     final active = ref.read(connectionManagerProvider).value?.active;
     if (store == null || active == null) {
-      throw StateError('Not connected');
+      throw NotConnectedError();
     }
     final queued = QueuedDraft(
       id: DraftStore.newId(),
@@ -113,9 +115,16 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
       location: draft.location,
       customFieldValues: draft.customFieldValues,
     );
+    // After a new sign-in that could not be opened, the session before goes
+    // on. The outbox would send its report with the new credentials later,
+    // which can be another account's.
     final entry = await ref
         .read(connectionGateProvider)
-        .write(queued.connectionId, () => store.add(queued, draft.photos));
+        .write(
+          queued.connectionId,
+          signIn: active.signIn,
+          () => store.add(queued, draft.photos),
+        );
     final SubmitResult? result;
     try {
       await _refresh();
@@ -133,7 +142,7 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
         return null;
       case SubmitFailed(draft: final rejected):
         throw QueueSubmitException(
-          rejected.lastError ?? 'Rejected',
+          rejected.failure ?? const Failure(FailureKind.unusableAnswer),
           draftId: rejected.id,
         );
       case SubmitDiscarded():
@@ -325,12 +334,12 @@ class UploadQueue extends AsyncNotifier<List<QueuedDraft>> {
 
 /// A permanent server-side rejection of a submitted draft.
 class QueueSubmitException implements Exception {
-  const QueueSubmitException(this.message, {required this.draftId});
-  final String message;
+  const QueueSubmitException(this.failure, {required this.draftId});
+  final Failure failure;
 
   /// The rejected entry, still in the outbox.
   final String draftId;
 
   @override
-  String toString() => message;
+  String toString() => '$failure';
 }

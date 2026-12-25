@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:app_links/app_links.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'oauth_config.dart';
@@ -50,8 +52,14 @@ class OAuthFlow {
     return () => links.uriLinkStream;
   }
 
-  static Future<bool> _openInSystemBrowser(Uri uri) =>
-      launchUrl(uri, mode: LaunchMode.externalApplication);
+  static Future<bool> _openInSystemBrowser(Uri uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } on PlatformException catch (error) {
+      debugPrint('Could not open the browser: $error');
+      return false;
+    }
+  }
 
   /// How long the browser sign-in may take before the flow gives up.
   ///
@@ -100,11 +108,17 @@ class OAuthFlow {
     try {
       final launched = await _openUrl(authorizeUri);
       if (!launched) {
-        throw const OAuthFlowException('Could not open the sign-in page.');
+        throw const OAuthFlowException(
+          'Could not open the sign-in page.',
+          problem: SignInProblem.notOpened,
+        );
       }
       callback = await completer.future.timeout(
         timeout,
-        onTimeout: () => throw const OAuthFlowException('Sign-in timed out.'),
+        onTimeout: () => throw const OAuthFlowException(
+          'Sign-in timed out.',
+          problem: SignInProblem.timedOut,
+        ),
       );
     } finally {
       await subscription.cancel();
@@ -115,8 +129,8 @@ class OAuthFlow {
     if (params['state'] != state) {
       throw const OAuthFlowException('Sign-in was rejected: state mismatch.');
     }
-    if (params['error'] != null) {
-      throw OAuthFlowException(params['error_description'] ?? params['error']!);
+    if (params['error'] case final String code) {
+      throw _refused(code, params['error_description']);
     }
     final code = params['code'];
     if (code == null || code.isEmpty) {
@@ -131,18 +145,41 @@ class OAuthFlow {
     required String code,
     required String verifier,
   }) async {
-    final response = await _dio.post<dynamic>(
-      config.tokenUrl,
-      data: {
-        'grant_type': 'authorization_code',
-        'code': code,
-        'redirect_uri': config.redirectUri,
-        'client_id': config.clientId,
-        'code_verifier': verifier,
-      },
-      options: Options(contentType: Headers.formUrlEncodedContentType),
-    );
+    final Response<dynamic> response;
+    try {
+      response = await _dio.post<dynamic>(
+        config.tokenUrl,
+        data: {
+          'grant_type': 'authorization_code',
+          'code': code,
+          'redirect_uri': config.redirectUri,
+          'client_id': config.clientId,
+          'code_verifier': verifier,
+        },
+        options: Options(contentType: Headers.formUrlEncodedContentType),
+      );
+    } on DioException catch (error) {
+      if (error.response?.data case {'error': final String code}) {
+        final description = (error.response!.data as Map)['error_description'];
+        throw _refused(code, description is String ? description : null);
+      }
+      rethrow;
+    }
     return tokensFromResponseBody(response.data);
+  }
+
+  /// An error as OAuth defines it: [code] is for programs, [description] is
+  /// for people but optional.
+  static OAuthFlowException _refused(String code, String? description) {
+    final hasDescription = description != null && description.isNotEmpty;
+    return OAuthFlowException(
+      hasDescription ? description : code,
+      problem: code == 'access_denied'
+          ? SignInProblem.declined
+          : hasDescription
+          ? SignInProblem.saidByServer
+          : SignInProblem.incomplete,
+    );
   }
 
   String _randomState() {

@@ -124,7 +124,10 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
       if (mounted) {
-        setState(() => _error = l10n.capturePhotoAddFailed('$error'));
+        setState(
+          () =>
+              _error = l10n.capturePhotoAddFailed(photoErrorText(l10n, error)),
+        );
       }
     }
   }
@@ -282,7 +285,11 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
         await queue.discard(rejection.draftId);
       }
       if (mounted) {
-        setState(() => _error = l10n.captureSubmitFailed('$rejection'));
+        setState(
+          () => _error = l10n.captureSubmitFailed(
+            reportFailureText(l10n, rejection.failure),
+          ),
+        );
       }
     } on StateError {
       // The queue refuses to enqueue without an active session; the guard

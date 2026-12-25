@@ -25,10 +25,9 @@ final locationSharingEnabledProvider = FutureProvider.autoDispose<bool>((
 
 /// What the UI reports about sharing.
 class LocationSharingStatus {
-  const LocationSharingStatus({this.lastSharedAt, this.lastError});
+  const LocationSharingStatus({this.lastSharedAt});
 
   final DateTime? lastSharedAt;
-  final String? lastError;
 }
 
 final locationSharingStatusProvider =
@@ -42,11 +41,6 @@ class LocationSharingStatusNotifier extends Notifier<LocationSharingStatus> {
 
   void recordShared(DateTime at) =>
       state = LocationSharingStatus(lastSharedAt: at);
-
-  void recordFailure(String error) => state = LocationSharingStatus(
-    lastSharedAt: state.lastSharedAt,
-    lastError: error,
-  );
 
   void reset() => state = const LocationSharingStatus();
 }
@@ -143,11 +137,7 @@ final locationSharingProvider = Provider<void>((ref) {
       lastSentPoint = point;
       ref.read(locationSharingStatusProvider.notifier).recordShared(now);
     } on Exception catch (error) {
-      if (ref.mounted) {
-        ref
-            .read(locationSharingStatusProvider.notifier)
-            .recordFailure('$error');
-      }
+      debugPrint('Could not share the location: $error');
     } finally {
       sending = false;
     }

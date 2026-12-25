@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/client_errors.dart';
 import '../api/gtt_sync_client.dart';
 import 'connection_manager.dart';
 
@@ -12,7 +13,7 @@ import 'connection_manager.dart';
 final activeClientProvider = Provider.autoDispose<GttSyncClient>((ref) {
   final client = ref.watch(connectionManagerProvider).value?.active?.client;
   if (client == null) {
-    throw StateError('Not connected');
+    throw NotConnectedError();
   }
   return client;
 });

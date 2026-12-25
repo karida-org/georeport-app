@@ -9,6 +9,7 @@ import 'package:georeport/src/capture/issue_draft.dart';
 import 'package:georeport/src/capture/queue/draft_store.dart';
 import 'package:georeport/src/capture/queue/queued_draft.dart';
 import 'package:georeport/src/capture/queue/upload_queue.dart';
+import 'package:georeport/src/connections/connection_gate.dart';
 import 'package:georeport/src/connections/connection_manager.dart';
 
 import '../../helpers/fake_connection_manager.dart';
@@ -94,12 +95,27 @@ void main() {
       container.read(uploadQueueProvider.notifier).submit(draft),
       throwsA(
         isA<QueueSubmitException>()
-            .having((e) => e.message, 'message', 'Inspector cannot be blank')
+            .having((e) => e.failure.text, 'text', 'Inspector cannot be blank')
             .having((e) => e.draftId, 'draftId', isNotEmpty),
       ),
     );
 
     expect((await store.list()).single.state, QueuedDraftState.failed);
+  });
+
+  test('takes no report from a session that a new sign-in replaced', () async {
+    final a = scriptedSession('a', [_created]);
+    final container = await start(a.connection);
+    await settle();
+    container.read(connectionGateProvider).signedIn('a');
+
+    await expectLater(
+      container.read(uploadQueueProvider.notifier).submit(draft),
+      throwsA(isA<SessionReplacedException>()),
+    );
+
+    expect(await store.list(), isEmpty);
+    expect(a.adapter.requests, isEmpty);
   });
 
   test('a switch in the middle of a pass never sends a draft to the other '

@@ -231,8 +231,9 @@ class _ConnectionTile extends ConsumerWidget {
       // Storage that refuses to be written: nothing was removed.
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
+      debugPrint('Could not remove a connection: $error');
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.connectRemoveFailed('$error'))),
+        SnackBar(content: Text(l10n.connectRemoveFailed(l10n.errorStorage))),
       );
     }
   }

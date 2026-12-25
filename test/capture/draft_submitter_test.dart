@@ -8,6 +8,7 @@ import 'package:georeport/src/capture/issue_draft.dart';
 import 'package:georeport/src/capture/queue/draft_store.dart';
 import 'package:georeport/src/capture/queue/draft_submitter.dart';
 import 'package:georeport/src/capture/queue/queued_draft.dart';
+import 'package:georeport/src/errors/failure.dart';
 
 import '../helpers/fake_submit_api.dart';
 
@@ -227,6 +228,34 @@ void main() {
       expect(api.creates, 0);
     });
 
+    test('says what a waiting report waits for', () async {
+      final options = RequestOptions(path: '/issues.json');
+      for (final (error, kind) in [
+        (
+          DioException.connectionError(
+            requestOptions: options,
+            reason: 'lost',
+            error: const SocketException('lost'),
+          ),
+          FailureKind.connection,
+        ),
+        (
+          DioException.receiveTimeout(
+            timeout: const Duration(seconds: 30),
+            requestOptions: options,
+          ),
+          FailureKind.timeout,
+        ),
+        (dioError(status: 503), FailureKind.status),
+        (Exception('no id'), FailureKind.unusableAnswer),
+      ]) {
+        api = FakeSubmitApi(createError: error);
+        final result = await submitter().process(await queue());
+
+        expect((result as SubmitRetryLater).draft.failure?.kind, kind);
+      }
+    });
+
     test('a 500 stays in creating, since the outcome is unknown', () async {
       // The server may have created the issue before failing to answer. The
       // state on disk is what makes the next round probe first.
@@ -255,8 +284,8 @@ void main() {
       final result = await submitter().process(draft);
 
       expect(
-        (result as SubmitRetryLater).draft.lastError,
-        '${const SignInExpiredException()}',
+        (result as SubmitRetryLater).draft.failure?.kind,
+        FailureKind.signInAgain,
       );
     });
 
@@ -272,7 +301,9 @@ void main() {
           isA<SubmitFailed>(),
           reason: 'retrying cannot fix a $status; the user has to act',
         );
-        expect((result as SubmitFailed).draft.lastError, 'HTTP $status');
+        final failure = (result as SubmitFailed).draft.failure;
+        expect(failure?.kind, FailureKind.status);
+        expect(failure?.status, status);
       }
     });
 
@@ -288,8 +319,8 @@ void main() {
       final result = await submitter().process(draft);
 
       expect(
-        (result as SubmitFailed).draft.lastError,
-        'Subject cannot be blank; Tracker is invalid',
+        (result as SubmitFailed).draft.failure?.text,
+        'Subject cannot be blank\nTracker is invalid',
       );
     });
   });
@@ -464,7 +495,7 @@ void main() {
       final result = await submitter().process(draft);
 
       expect(
-        (result as SubmitFailed).draft.lastError,
+        (result as SubmitFailed).draft.failure?.text,
         'Inspector cannot be blank',
       );
       expect(api.uploads, 1);
@@ -504,10 +535,29 @@ void main() {
 
       expect(result, isA<SubmitFailed>());
       expect(
-        (result as SubmitFailed).draft.lastError,
-        contains('not an image'),
+        (result as SubmitFailed).draft.failure?.kind,
+        FailureKind.notPrepared,
       );
     });
+
+    test(
+      'an upload without a token is an answer that cannot be used',
+      () async {
+        final draft = await queue(photos: [photo('a.jpg')]);
+        final submitter = DraftSubmitter(
+          api: _NoToken(),
+          store: store,
+          shrink: (bytes, _) async => bytes,
+        );
+
+        final result = await submitter.process(draft);
+
+        expect(
+          (result as SubmitFailed).draft.failure?.kind,
+          FailureKind.unusableAnswer,
+        );
+      },
+    );
   });
 
   group('retryDelay', () {
@@ -550,4 +600,10 @@ class _DiscardingApi extends FakeSubmitApi {
     await discard();
     throw dioError(type: DioExceptionType.receiveTimeout);
   }
+}
+
+class _NoToken extends FakeSubmitApi {
+  @override
+  Future<String> uploadFile(List<int> bytes, String filename) =>
+      throw StateError('Upload returned no token');
 }

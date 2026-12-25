@@ -224,7 +224,7 @@ void main() {
 
       final persisted = (await store.list()).single;
       expect(persisted.state, QueuedDraftState.failed);
-      expect(persisted.lastError, contains('Subject cannot be blank'));
+      expect(persisted.failure?.text, contains('Subject cannot be blank'));
     },
   );
 

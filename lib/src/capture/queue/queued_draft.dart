@@ -1,5 +1,6 @@
 import 'package:latlong2/latlong.dart';
 
+import '../../errors/failure.dart';
 import '../issue_draft.dart';
 
 /// Where a queued draft is in its life. The order of states encodes the
@@ -70,7 +71,7 @@ class QueuedDraft {
     this.attempts = 0,
     this.tokenResets = 0,
     this.nextAttemptAt,
-    this.lastError,
+    this.failure,
     this.createdIssueId,
     this.sentAt,
   });
@@ -79,6 +80,9 @@ class QueuedDraft {
     final lat = json['lat'] as num?;
     final lon = json['lon'] as num?;
     final rawValues = json['custom_field_values'];
+    final state =
+        QueuedDraftState.values.asNameMap()[json['state']] ??
+        QueuedDraftState.pending;
     return QueuedDraft(
       id: json['id'] as String? ?? '',
       connectionId: json['connection_id'] as String? ?? '',
@@ -107,14 +111,14 @@ class QueuedDraft {
                 .whereType<Map<String, dynamic>>())
           QueuedPhoto.fromJson(photo),
       ],
-      state:
-          QueuedDraftState.values.asNameMap()[json['state']] ??
-          QueuedDraftState.pending,
+      state: state,
       attempts: (json['attempts'] as num?)?.toInt() ?? 0,
       tokenResets: (json['token_resets'] as num?)?.toInt() ?? 0,
       nextAttemptAt: DateTime.tryParse(json['next_attempt_at'] as String? ?? '')
           ?.toUtc(),
-      lastError: json['last_error'] as String?,
+      failure:
+          Failure.fromJson(json['failure']) ??
+          _earlierFailure(json['last_error'], state),
       createdIssueId: (json['created_issue_id'] as num?)?.toInt(),
       sentAt: DateTime.tryParse(json['sent_at'] as String? ?? '')?.toUtc(),
     );
@@ -137,7 +141,9 @@ class QueuedDraft {
   /// that keeps rejecting the uploads cannot loop forever.
   final int tokenResets;
   final DateTime? nextAttemptAt;
-  final String? lastError;
+
+  /// Why the last attempt did not work.
+  final Failure? failure;
 
   /// The issue this draft became, recorded as soon as the server named it.
   /// Whatever interrupts the cleanup after that, the next pass finds its own
@@ -159,6 +165,25 @@ class QueuedDraft {
 
   static const maxRetryDelay = Duration(minutes: 15);
 
+  /// Earlier versions stored a text. For a failed draft it is what the server
+  /// said, the status, or an error of the app itself. For a waiting one it can be technical, and
+  /// the next attempt finds the reason again.
+  static Failure? _earlierFailure(Object? text, QueuedDraftState state) {
+    if (text is! String || state != QueuedDraftState.failed) {
+      return null;
+    }
+    final status = RegExp(r'^HTTP (\d{3})$').firstMatch(text)?.group(1);
+    if (status != null) {
+      return Failure(FailureKind.status, status: int.parse(status));
+    }
+    if (text.startsWith('Bad state: ') || text.startsWith("type '")) {
+      return const Failure(FailureKind.unusableAnswer);
+    }
+    return RegExp(r'^\w*Exception(?:[:(]|$)').hasMatch(text)
+        ? const Failure(FailureKind.notPrepared)
+        : Failure(FailureKind.server, text: text);
+  }
+
   /// A rejected draft on its way out again. Uploads are gone from the server
   /// after a while, so they are made anew.
   QueuedDraft revived() => copyWith(
@@ -166,7 +191,7 @@ class QueuedDraft {
     state: QueuedDraftState.pending,
     tokenResets: 0,
     clearNextAttempt: true,
-    clearError: true,
+    clearFailure: true,
   );
 
   Map<String, dynamic> toJson() => {
@@ -191,7 +216,7 @@ class QueuedDraft {
     'token_resets': tokenResets,
     if (nextAttemptAt case final DateTime at)
       'next_attempt_at': at.toUtc().toIso8601String(),
-    if (lastError != null) 'last_error': lastError,
+    if (failure case final Failure failure) 'failure': failure.toJson(),
     if (createdIssueId != null) 'created_issue_id': createdIssueId,
     if (sentAt case final DateTime at) 'sent_at': at.toUtc().toIso8601String(),
   };
@@ -202,11 +227,11 @@ class QueuedDraft {
     int? attempts,
     int? tokenResets,
     DateTime? nextAttemptAt,
-    String? lastError,
+    Failure? failure,
     int? createdIssueId,
     DateTime? sentAt,
     bool clearNextAttempt = false,
-    bool clearError = false,
+    bool clearFailure = false,
   }) => QueuedDraft(
     id: id,
     connectionId: connectionId,
@@ -224,7 +249,7 @@ class QueuedDraft {
     nextAttemptAt: clearNextAttempt
         ? null
         : (nextAttemptAt ?? this.nextAttemptAt),
-    lastError: clearError ? null : (lastError ?? this.lastError),
+    failure: clearFailure ? null : (failure ?? this.failure),
     createdIssueId: createdIssueId ?? this.createdIssueId,
     sentAt: sentAt ?? this.sentAt,
   );
