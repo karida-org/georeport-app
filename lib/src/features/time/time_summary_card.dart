@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../connections/active_client.dart';
 import '../../widgets/error_text.dart';
 import 'time_providers.dart';
 
@@ -17,7 +18,8 @@ class TimeSummaryCard extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final l10n = AppLocalizations.of(context);
-    final summary = ref.watch(myTimeSummaryProvider);
+    final hoursOf = myTimeSummaryProvider(ref.watch(activeClientProvider));
+    final summary = ref.watch(hoursOf);
     final data = summary.value;
     String hours(double value) => value == value.roundToDouble()
         ? value.toStringAsFixed(0)
@@ -36,7 +38,7 @@ class TimeSummaryCard extends ConsumerWidget {
         trailing: IconButton(
           icon: const Icon(Icons.refresh),
           tooltip: l10n.issuesRefreshTooltip,
-          onPressed: () => ref.invalidate(myTimeSummaryProvider),
+          onPressed: () => ref.invalidate(hoursOf),
         ),
       ),
     );

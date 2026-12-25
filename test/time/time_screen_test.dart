@@ -29,6 +29,7 @@ void main() {
     Map<String, Object> features = const {},
     List<ScriptedReply> replies = const [],
     List<IssueTimer> timers = const [],
+    FakeConnectionManager? manager,
   }) async {
     final session = scriptedSession('a', replies, features: features);
     await tester.pumpWidget(
@@ -37,7 +38,7 @@ void main() {
           timersProvider.overrideWith(() => _Timers(timers)),
           unansweredTimeEntriesProvider.overrideWith((ref) async => const []),
           connectionManagerProvider.overrideWith(
-            () => FakeConnectionManager(session.connection),
+            () => manager ?? FakeConnectionManager(session.connection),
           ),
         ],
         child: const MaterialApp(
@@ -106,5 +107,31 @@ void main() {
     }
     expect(find.text('Today 2 h · This week 2 h'), findsOneWidget);
     expect(adapter.requests, hasLength(3));
+  });
+
+  testWidgets('does not show the hours of the server before', (tester) async {
+    const features = {'time_entries': true};
+    const hours = ScriptedReply(200, {
+      'time_entries': <Object>[],
+      'total_hours': 2,
+    });
+    final manager = FakeConnectionManager(
+      scriptedSession('a', const [hours, hours], features: features).connection,
+    );
+    await open(tester, manager: manager);
+    expect(find.text('Today 2 h · This week 2 h'), findsOneWidget);
+
+    manager.switchTo(
+      scriptedSession('b', const [
+        ScriptedReply(503, {}),
+      ], features: features).connection,
+    );
+    await tester.pump();
+    expect(find.textContaining('Today 2 h'), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    expect(find.textContaining('503'), findsOneWidget);
   });
 }

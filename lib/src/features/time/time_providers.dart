@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../api/gtt_sync_client.dart';
 import '../../connections/active_client.dart';
 import '../../connections/connection_manager.dart';
 import '../../time/issue_timer.dart';
@@ -75,10 +76,11 @@ final tickerProvider = StreamProvider.autoDispose<DateTime>(
 );
 
 /// Hours logged today and this week (Monday start), from the contract's
-/// own-entries index. Invalidated after every successful quick log.
-final myTimeSummaryProvider =
-    FutureProvider.autoDispose<({double today, double week})>((ref) async {
-      final client = ref.watch(activeClientProvider);
+/// own-entries index. Invalidated after every successful quick log. Kept per
+/// client, so that hours from one server or account never stand in for
+/// another's.
+final myTimeSummaryProvider = FutureProvider.autoDispose
+    .family<({double today, double week}), GttSyncClient>((ref, client) async {
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
       final weekStart = today.subtract(Duration(days: today.weekday - 1));
