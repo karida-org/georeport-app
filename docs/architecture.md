@@ -37,9 +37,12 @@ The app is a client of the `redmine_gtt_sync` plugin, which builds on
 
 ## Offline use
 
-- Loaded issues are stored on the device, and a session can start without the
-  server.
-- New reports go to an outbox, which sends them when a connection is available.
+- The issue list and map are stored on the device, and a session can start
+  without the server. Opening the details of an issue needs a connection.
+- New reports go to an outbox. It sends the reports of the active server
+  connection when the network is available; reports for other saved servers wait
+  until the user switches to them. A report that the server refused stays in
+  the outbox until the user retries or discards it.
 - Map areas can be saved for offline use.
 - Changes to existing issues need a connection.
 
