@@ -286,7 +286,14 @@
   "timeLogTitle": "Log time",
   "timeLogButton": "Log time",
   "timeLogged": "Time logged.",
-  "timeTimerKept": "The timer could not be updated and still includes this time. Subtract it when you next log time on this issue.",
+  "timeTimerKept": "The timer of issue #{issue} could not be updated and still includes time that is now logged. Check the hours when you next log time there.",
+  "@timeTimerKept": {
+    "placeholders": {
+      "issue": {
+        "type": "int"
+      }
+    }
+  },
   "timeLoggedButGone": "This time was logged before, but the entry has been deleted or moved since. It was not logged again.",
   "timeUnanswered": "The server has not confirmed this entry, so it may be logged or not. You can send it again: it is logged only once. Or look in Redmine whether it is there:",
   "timeUnansweredCheck": "The server has not confirmed this entry, and sending it again could log it twice. Look in Redmine whether it is there:",

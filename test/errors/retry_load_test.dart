@@ -21,7 +21,7 @@ void main() {
     expect(waits.skip(2), everyElement(isNull));
     expect(
       waits.nonNulls.fold(Duration.zero, (sum, wait) => sum + wait),
-      lessThan(const Duration(seconds: 3)),
+      lessThanOrEqualTo(const Duration(milliseconds: 1500)),
     );
     expect(retryLoad(0, const FileSystemException('busy')), isNotNull);
     expect(retryLoad(0, failed(DioExceptionType.badResponse, gap)), isNotNull);

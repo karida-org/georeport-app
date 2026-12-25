@@ -22,9 +22,17 @@ enum TimeEntryOutcome {
   goneSince,
 }
 
-/// What became of a time entry. With [timerKept], the timer could not be
-/// saved, so it still includes the time that was logged.
-typedef TimeEntryResult = ({TimeEntryOutcome outcome, bool timerKept});
+/// What became of a time entry. Everyone who waits for the same request gets
+/// the same object.
+class TimeEntryResult {
+  TimeEntryResult(this.outcome, {required this.timerKept});
+
+  final TimeEntryOutcome outcome;
+
+  /// Whether the timer could not be saved, so that it still includes time that
+  /// is logged now.
+  final bool timerKept;
+}
 
 /// Logs time once, also when the answer of the server gets lost.
 ///
@@ -68,6 +76,12 @@ class TimeEntryLogger {
     final connectionId = session.connection.id;
     final timers = _ref.read(timersProvider.notifier);
     final keyed = session.capabilities.supports(capability);
+    try {
+      // Right after a start they may still be on their way from the device.
+      await _ref.read(timersProvider.future);
+    } on Exception catch (error) {
+      debugPrint('Logging time without the timers: $error');
+    }
     final now = _ref.read(clockProvider)();
     // Taken before sending: one started meanwhile holds other work.
     final timer = timers.timerFor(connectionId, issueId);
@@ -84,7 +98,7 @@ class TimeEntryLogger {
               stretch: timer.runningSince,
             ),
           );
-      return (outcome: TimeEntryOutcome.logged, timerKept: !timerSaved);
+      return TimeEntryResult(TimeEntryOutcome.logged, timerKept: !timerSaved);
     }
     final entry = UnansweredTimeEntry(
       key: newUuid(),
@@ -192,7 +206,7 @@ class TimeEntryLogger {
     try {
       final outcome = await _deliver(session, entry);
       final timerSaved = await _settle(entry, stretch: stretch);
-      return (outcome: outcome, timerKept: !timerSaved);
+      return TimeEntryResult(outcome, timerKept: !timerSaved);
     } on DioException catch (error) {
       if (_notLogged(error.response?.statusCode, first: first)) {
         await discard(entry);

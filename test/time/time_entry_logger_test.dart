@@ -453,10 +453,9 @@ void main() {
         breakTimerStorage();
         final server = scriptedSession('a', [_entry], features: features);
 
-        expect(await logged(server.connection), (
-          outcome: TimeEntryOutcome.logged,
-          timerKept: true,
-        ));
+        final result = await logged(server.connection);
+        expect(result.outcome, TimeEntryOutcome.logged);
+        expect(result.timerKept, isTrue);
         expect(container.read(timersProvider).value, hasLength(1));
         expect(await stored(), isNull);
       });
@@ -489,6 +488,19 @@ void main() {
           expect(timer.elapsed(now), const Duration(minutes: 10));
         });
       }
+    }
+
+    for (final features in [_keyed, const <String, Object>{}]) {
+      test('is found right after a start, features: $features', () async {
+        await startTimer();
+        now = now.add(const Duration(hours: 1));
+        container = start();
+        final server = scriptedSession('a', [_entry], features: features);
+
+        await logged(server.connection);
+
+        expect(await container.read(timersProvider.future), isEmpty);
+      });
     }
 
     test('that was saved is not reported', () async {

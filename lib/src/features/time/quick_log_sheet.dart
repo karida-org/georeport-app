@@ -181,7 +181,11 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
       if (!isThere) {
         await logger.discard(entry);
       } else if (!await logger.confirm(entry)) {
-        _announce(messenger, l10n.timeTimerKept, important: true);
+        _announce(
+          messenger,
+          l10n.timeTimerKept(widget.issueId),
+          important: true,
+        );
       }
       container.invalidate(myTimeSummaryProvider);
       if (mounted) {
@@ -248,6 +252,10 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
       ? _activityId
       : section.defaultActivity?.id;
 
+  /// The results whose timer the user was told about. A sheet that was closed
+  /// and one opened since can wait for the same one.
+  static final _warned = Expando<bool>();
+
   /// Says something that outlives this sheet; for longer when it is
   /// [important], because the user has to remember it.
   static void _announce(
@@ -256,13 +264,6 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     required bool important,
   }) {
     if (messenger.mounted) {
-      if (important) {
-        // A sheet that was closed and one opened since can wait for the same
-        // answer; the message must not come twice.
-        messenger
-          ..clearSnackBars()
-          ..removeCurrentSnackBar();
-      }
       messenger.showSnackBar(
         SnackBar(
           content: Text(text),
@@ -283,16 +284,18 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
       _error = null;
     });
     try {
-      final (:outcome, :timerKept) = await request();
+      final result = await request();
       container.invalidate(myTimeSummaryProvider);
-      if (mounted || timerKept) {
-        final text = switch (outcome) {
+      final timerKept = result.timerKept;
+      if (timerKept ? _warned[result] == null : mounted) {
+        _warned[result] = true;
+        final text = switch (result.outcome) {
           TimeEntryOutcome.logged => l10n.timeLogged,
           TimeEntryOutcome.goneSince => l10n.timeLoggedButGone,
         };
         _announce(
           messenger,
-          timerKept ? '$text\n${l10n.timeTimerKept}' : text,
+          timerKept ? '$text\n${l10n.timeTimerKept(widget.issueId)}' : text,
           important: timerKept,
         );
       }

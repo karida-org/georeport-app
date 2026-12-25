@@ -295,7 +295,7 @@ void main() {
     await submit(tester, l10n.timeLogButton);
 
     expect(
-      find.text('${l10n.timeLogged}\n${l10n.timeTimerKept}'),
+      find.text('${l10n.timeLogged}\n${l10n.timeTimerKept(1)}'),
       findsOneWidget,
     );
     expect(hours(), findsNothing);
@@ -316,8 +316,9 @@ void main() {
     answer.complete();
     await tester.pumpAndSettle();
 
-    final message = find.textContaining(l10n.timeTimerKept);
+    final message = find.textContaining(l10n.timeTimerKept(1));
     expect(message, findsOneWidget);
+    // Nor is it waiting behind the first one.
     await tester.pump(const Duration(seconds: 13));
     await tester.pumpAndSettle();
     expect(message, findsNothing);
@@ -330,7 +331,7 @@ void main() {
     await tester.tap(find.text(l10n.timeUnansweredIsThere));
     await tester.pumpAndSettle();
 
-    expect(find.text(l10n.timeTimerKept), findsOneWidget);
+    expect(find.text(l10n.timeTimerKept(1)), findsOneWidget);
   });
 
   testWidgets('a refused entry can be corrected', (tester) async {
