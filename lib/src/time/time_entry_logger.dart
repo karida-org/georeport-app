@@ -68,15 +68,24 @@ class TimeEntryLogger {
     final connectionId = session.connection.id;
     final timers = _ref.read(timersProvider.notifier);
     final keyed = session.capabilities.supports(capability);
+    final now = _ref.read(clockProvider)();
+    // Taken before sending: one started meanwhile holds other work.
+    final timer = timers.timerFor(connectionId, issueId);
     if (!keyed && replaces == null) {
       await session.client.createTimeEntry(issueId, payload);
-      final timerSaved = await _bestEffort(
-        () => timers.stop(connectionId, issueId),
-      );
+      final timerSaved =
+          timer == null ||
+          await _bestEffort(
+            () => timers.takeOff(
+              connectionId,
+              issueId,
+              timer.elapsed(now),
+              timerId: timer.id,
+              stretch: timer.runningSince,
+            ),
+          );
       return (outcome: TimeEntryOutcome.logged, timerKept: !timerSaved);
     }
-    final now = _ref.read(clockProvider)();
-    final timer = timers.timerFor(connectionId, issueId);
     final entry = UnansweredTimeEntry(
       key: newUuid(),
       connectionId: connectionId,

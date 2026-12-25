@@ -24,12 +24,17 @@ void main() {
       lessThan(const Duration(seconds: 3)),
     );
     expect(retryLoad(0, const FileSystemException('busy')), isNotNull);
+    expect(retryLoad(0, failed(DioExceptionType.badResponse, gap)), isNotNull);
   });
 
   test('what would only fail again is shown at once', () {
     for (final error in [
       failed(DioExceptionType.connectionTimeout),
       failed(DioExceptionType.receiveTimeout),
+      failed(
+        DioExceptionType.badResponse,
+        failed(DioExceptionType.connectionTimeout),
+      ),
       failed(
         DioExceptionType.unknown,
         const HandshakeException('CERTIFICATE_VERIFY_FAILED'),

@@ -301,6 +301,28 @@ void main() {
     expect(hours(), findsNothing);
   });
 
+  testWidgets('says so once when the sheet was opened again', (tester) async {
+    final answer = Completer<void>();
+    await open(tester, [
+      ScriptedReply.after(() => answer.future, 201, const {'id': 31}),
+    ], tracked: const Duration(hours: 1));
+    timers.full = true;
+    await tester.tap(button(l10n.timeLogButton));
+    await tester.pump();
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('open'));
+    await tester.pump(const Duration(seconds: 1));
+    answer.complete();
+    await tester.pumpAndSettle();
+
+    final message = find.textContaining(l10n.timeTimerKept);
+    expect(message, findsOneWidget);
+    await tester.pump(const Duration(seconds: 13));
+    await tester.pumpAndSettle();
+    expect(message, findsNothing);
+  });
+
   testWidgets('says so also for an entry found on the server', (tester) async {
     await open(tester, [lost], tracked: const Duration(hours: 1));
     await submit(tester, l10n.timeLogButton);

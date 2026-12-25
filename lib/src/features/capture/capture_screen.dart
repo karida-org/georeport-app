@@ -353,7 +353,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
               error: (error, _) => LoadError(
                 error,
                 retrying: schemaState.isLoading,
-                onRetry: () => ref.invalidate(projectSchemaProvider(projectId)),
+                onRetry: () => retryProjectSchema(ref, projectId),
               ),
               data: (schema) => _buildStep(l10n, schema, projectId, projects),
             ),

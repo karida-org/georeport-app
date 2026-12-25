@@ -13,9 +13,12 @@ Duration? retryLoad(int retries, Object error) {
   if (retries >= 2 || error is Error || error is ProviderException) {
     return null;
   }
-  if (error is DioException &&
-      error.type == DioExceptionType.connectionTimeout) {
-    return null;
+  // The reason can be inside: a request that was refused, and a sign-in that
+  // could not be renewed because of a time-out.
+  for (Object? cause = error; cause is DioException; cause = cause.error) {
+    if (cause.type == DioExceptionType.connectionTimeout) {
+      return null;
+    }
   }
   return switch (Failure.of(error).kind) {
     FailureKind.connection ||

@@ -462,6 +462,35 @@ void main() {
       });
     }
 
+    for (final features in [_keyed, const <String, Object>{}]) {
+      for (final before in [true, false]) {
+        test('started while sending is left alone, '
+            'one before: $before, features: $features', () async {
+          if (before) {
+            await startTimer();
+            now = now.add(const Duration(hours: 1));
+          }
+          final server = scriptedSession('a', [
+            ScriptedReply.after(
+              () async {
+                await container.read(timersProvider.notifier).stop('a', 1);
+                await startTimer();
+                now = now.add(const Duration(minutes: 10));
+                breakTimerStorage();
+              },
+              201,
+              const {'id': 31},
+            ),
+          ], features: features);
+
+          expect((await logged(server.connection)).timerKept, isFalse);
+          final timer = container.read(timersProvider).value!.single;
+          expect(timer.isRunning, isTrue);
+          expect(timer.elapsed(now), const Duration(minutes: 10));
+        });
+      }
+    }
+
     test('that was saved is not reported', () async {
       await startTimer();
       now = now.add(const Duration(hours: 1));

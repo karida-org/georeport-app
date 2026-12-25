@@ -156,8 +156,7 @@ class _EditIssueScreenState extends ConsumerState<EditIssueScreen> {
         error: (error, _) => LoadError(
           error,
           retrying: schema.isLoading,
-          onRetry: () =>
-              ref.invalidate(projectSchemaProvider(widget.issue.project.id)),
+          onRetry: () => retryProjectSchema(ref, widget.issue.project.id),
         ),
         data: (schema) => _form(context, l10n, schema),
       ),

@@ -256,6 +256,13 @@ class _QuickLogSheetState extends ConsumerState<_QuickLogSheet> {
     required bool important,
   }) {
     if (messenger.mounted) {
+      if (important) {
+        // A sheet that was closed and one opened since can wait for the same
+        // answer; the message must not come twice.
+        messenger
+          ..clearSnackBars()
+          ..removeCurrentSnackBar();
+      }
       messenger.showSnackBar(
         SnackBar(
           content: Text(text),
