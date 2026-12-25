@@ -69,6 +69,10 @@ void main() {
       final said = read(QueuedDraftState.failed, 'Subject cannot be blank');
       expect(said?.kind, FailureKind.server);
       expect(said?.text, 'Subject cannot be blank');
+      const aboutField = 'Exception cannot be blank';
+      final field = read(QueuedDraftState.failed, aboutField);
+      expect(field?.kind, FailureKind.server);
+      expect(field?.text, aboutField);
       final status = read(QueuedDraftState.failed, 'HTTP 413');
       expect(status?.kind, FailureKind.status);
       expect(status?.status, 413);
@@ -81,6 +85,8 @@ void main() {
           FailureKind.notPrepared,
         ),
         ('Exception: Invalid image', FailureKind.notPrepared),
+        ('Exception', FailureKind.notPrepared),
+        ('PlatformException(error, , null)', FailureKind.notPrepared),
         ('Bad state: Upload returned no token', FailureKind.unusableAnswer),
         ("type 'int' is not a subtype of 'String'", FailureKind.unusableAnswer),
       ]) {

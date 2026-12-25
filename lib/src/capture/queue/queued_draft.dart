@@ -179,7 +179,7 @@ class QueuedDraft {
     if (text.startsWith('Bad state: ') || text.startsWith("type '")) {
       return const Failure(FailureKind.unusableAnswer);
     }
-    return RegExp(r'^\w*Exception\b').hasMatch(text)
+    return RegExp(r'^\w*Exception(?:[:(]|$)').hasMatch(text)
         ? const Failure(FailureKind.notPrepared)
         : Failure(FailureKind.server, text: text);
   }
