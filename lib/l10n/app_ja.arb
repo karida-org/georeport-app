@@ -195,6 +195,8 @@
   },
   "undoButton": "元に戻す",
   "timersCardTitle": "タイマー",
+  "timeNotOffered": "このサーバーでは、アプリから時間を記録できません。",
+  "timeNoTimers": "タイマーはありません。チケットの画面から開始できます。",
   "timeSummaryTitle": "自分の時間",
   "timeSummaryLine": "今日 {today} 時間 · 今週 {week} 時間",
   "@timeSummaryLine": {
