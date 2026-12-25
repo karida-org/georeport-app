@@ -10,8 +10,8 @@ Thanks for your interest in Georeport.
 - **Pull requests only.** Nothing lands on `main` directly. Reference the
   issue from the PR description (for example `Closes #12`).
 - **Milestones** track the roadmap; see
-  [issue #1](https://github.com/karida-org/georeport-app/issues/1) for the
-  overview.
+  [issue #150](https://github.com/karida-org/georeport-app/issues/150) for
+  what is left, and the [architecture overview](docs/architecture.md).
 
 ## Before you push
 
