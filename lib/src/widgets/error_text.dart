@@ -22,6 +22,7 @@ String failureText(AppLocalizations l10n, Failure failure) =>
       FailureKind.httpsRequired => l10n.errorHttpsRequired,
       FailureKind.httpsNotOffered => l10n.errorHttpsNotOffered,
       FailureKind.certificate => l10n.errorCertificate,
+      FailureKind.handshake => l10n.errorHandshake,
       FailureKind.signInAgain => l10n.errorSignInAgain,
       FailureKind.signInNotSaved => l10n.errorSignInNotSaved,
       FailureKind.connectionReplaced => l10n.errorConnectionReplaced,

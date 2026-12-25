@@ -161,10 +161,15 @@ class TimersNotifier extends AsyncNotifier<List<IssueTimer>> {
     DateTime? stretch,
   }) => _changes.run(() async {
     await future;
+    bool isLogged(IssueTimer timer) =>
+        _is(timer, connectionId, issueId) && timer.id == timerId;
+    if (!_timers.any(isLogged)) {
+      return;
+    }
     final now = _now;
     await _commit([
       for (final timer in _timers)
-        if (!_is(timer, connectionId, issueId) || timer.id != timerId)
+        if (!isLogged(timer))
           timer
         else if (timer.isRunning
             ? stretch == null || timer.runningSince != stretch

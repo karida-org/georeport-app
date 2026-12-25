@@ -25,6 +25,7 @@ import '../helpers/scripted_adapter.dart';
 class _FakeTimers extends TimersNotifier {
   Duration tracked = Duration.zero;
   String id = 'first';
+  bool full = false;
 
   @override
   Future<List<IssueTimer>> build() async => const [];
@@ -50,7 +51,11 @@ class _FakeTimers extends TimersNotifier {
     Duration logged, {
     required String? timerId,
     DateTime? stretch,
-  }) async {}
+  }) async {
+    if (full) {
+      throw const FileSystemException('full');
+    }
+  }
 
   @override
   Future<Duration?> stop(String? connectionId, int issueId) async => null;
@@ -280,6 +285,53 @@ void main() {
     await submit(tester, l10n.timeSendAgainButton);
 
     expect(find.text(l10n.timeLoggedButGone), findsOneWidget);
+  });
+
+  testWidgets('says when the timer still includes the time', (tester) async {
+    await open(tester, [
+      const ScriptedReply(201, {'id': 31}),
+    ], tracked: const Duration(hours: 1));
+    timers.full = true;
+    await submit(tester, l10n.timeLogButton);
+
+    expect(
+      find.text('${l10n.timeLogged}\n${l10n.timeTimerKept(1)}'),
+      findsOneWidget,
+    );
+    expect(hours(), findsNothing);
+  });
+
+  testWidgets('says so once when the sheet was opened again', (tester) async {
+    final answer = Completer<void>();
+    await open(tester, [
+      ScriptedReply.after(() => answer.future, 201, const {'id': 31}),
+    ], tracked: const Duration(hours: 1));
+    timers.full = true;
+    await tester.tap(button(l10n.timeLogButton));
+    await tester.pump();
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('open'));
+    await tester.pump(const Duration(seconds: 1));
+    answer.complete();
+    await tester.pumpAndSettle();
+
+    final message = find.textContaining(l10n.timeTimerKept(1));
+    expect(message, findsOneWidget);
+    // Nor is it waiting behind the first one.
+    await tester.pump(const Duration(seconds: 13));
+    await tester.pumpAndSettle();
+    expect(message, findsNothing);
+  });
+
+  testWidgets('says so also for an entry found on the server', (tester) async {
+    await open(tester, [lost], tracked: const Duration(hours: 1));
+    await submit(tester, l10n.timeLogButton);
+    timers.full = true;
+    await tester.tap(find.text(l10n.timeUnansweredIsThere));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.timeTimerKept(1)), findsOneWidget);
   });
 
   testWidgets('a refused entry can be corrected', (tester) async {

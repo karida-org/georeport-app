@@ -6,6 +6,19 @@ import '../../capture/schema_cache.dart';
 import '../../connections/active_client.dart';
 import '../../connections/connection_gate.dart';
 import '../../connections/connection_manager.dart';
+import '../../storage/documents.dart';
+
+/// Loads the schema again after it failed. What it needs from the device keeps
+/// its own error, so that has to be tried again first.
+void retryProjectSchema(WidgetRef ref, int projectId) {
+  if (ref.read(documentsDirectoryProvider).hasError) {
+    ref.invalidate(documentsDirectoryProvider);
+  }
+  if (ref.read(schemaCacheProvider).hasError) {
+    ref.invalidate(schemaCacheProvider);
+  }
+  ref.invalidate(projectSchemaProvider(projectId));
+}
 
 /// The editing schema for one project, driving the create form. Successful
 /// fetches refresh the on-disk cache; in a dead spot the last-known schema

@@ -350,7 +350,11 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
           Expanded(
             child: schemaState.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => LoadError(error),
+              error: (error, _) => LoadError(
+                error,
+                retrying: schemaState.isLoading,
+                onRetry: () => retryProjectSchema(ref, projectId),
+              ),
               data: (schema) => _buildStep(l10n, schema, projectId, projects),
             ),
           ),

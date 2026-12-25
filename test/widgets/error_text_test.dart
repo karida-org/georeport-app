@@ -141,7 +141,10 @@ void main() {
       failed(DioExceptionType.connectionError),
       failed(DioExceptionType.connectionTimeout),
       failed(DioExceptionType.unknown, const HttpException('closed early')),
-      failed(DioExceptionType.unknown, const HandshakeException('eof')),
+      failed(
+        DioExceptionType.unknown,
+        const HandshakeException('Connection terminated during handshake'),
+      ),
       const SocketException('Failed host lookup'),
     ]) {
       expect(errorText(l10n, error), l10n.errorConnection);
@@ -173,6 +176,30 @@ void main() {
       errorText(l10n, failed(DioExceptionType.unknown, Exception('stopped'))),
       l10n.errorUnexpected,
     );
+  });
+
+  test('a server with faulty https is not a network problem', () {
+    for (final reason in [
+      'WRONG_VERSION_NUMBER',
+      'SSLV3_ALERT_HANDSHAKE_FAILURE',
+      'TLSV1_ALERT_PROTOCOL_VERSION',
+      'TLSV1_ALERT_UNRECOGNIZED_NAME',
+    ]) {
+      final error = DioException.connectionError(
+        requestOptions: RequestOptions(),
+        reason: reason,
+        error: HandshakeException(
+          'Handshake error in client',
+          OSError('\t$reason(tls_record.cc:127)'),
+        ),
+      );
+      expect(errorText(l10n, error), l10n.errorHandshake);
+    }
+    const expired = HandshakeException(
+      'Handshake error in client',
+      OSError('CERTIFICATE_VERIFY_FAILED: certificate has expired'),
+    );
+    expect(errorText(l10n, expired), l10n.errorCertificate);
   });
 
   test('explains an expired sign-in in the language of the user', () {

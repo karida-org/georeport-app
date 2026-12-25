@@ -37,6 +37,14 @@ class HttpsNotOfferedException implements Exception {
 bool isCertificateError(Object? error) =>
     error is TlsException && '$error'.contains('CERTIFICATE_VERIFY_FAILED');
 
+/// The two sides could not agree on an encrypted connection, for a reason
+/// other than the certificate. A connection that just ended during the
+/// handshake says nothing about the server.
+bool isHandshakeRefused(Object? error) =>
+    error is TlsException &&
+    !isCertificateError(error) &&
+    !'$error'.contains('Connection terminated during handshake');
+
 /// Whether [error] shows that something is there but it does not speak https,
 /// as opposed to a device without a network.
 bool showsNoHttps(Object? error) => switch (error) {

@@ -22,6 +22,18 @@ enum TimeEntryOutcome {
   goneSince,
 }
 
+/// What became of a time entry. Everyone who waits for the same request gets
+/// the same object.
+class TimeEntryResult {
+  TimeEntryResult(this.outcome, {required this.timerKept});
+
+  final TimeEntryOutcome outcome;
+
+  /// Whether the timer could not be saved, so that it still includes time that
+  /// is logged now.
+  final bool timerKept;
+}
+
 /// Logs time once, also when the answer of the server gets lost.
 ///
 /// On a server that knows the `Idempotency-Key`, every entry is stored with
@@ -37,9 +49,9 @@ class TimeEntryLogger {
 
   /// The requests on their way, by key. The sheet can be closed and opened
   /// again meanwhile; it then waits for the same answer.
-  final _running = <String, Future<TimeEntryOutcome>>{};
+  final _running = <String, Future<TimeEntryResult>>{};
 
-  Future<TimeEntryOutcome>? running(UnansweredTimeEntry entry) =>
+  Future<TimeEntryResult>? running(UnansweredTimeEntry entry) =>
       _running[entry.key];
 
   Future<UnansweredTimeEntryStore> get _store =>
@@ -54,7 +66,7 @@ class TimeEntryLogger {
   /// server. That one is kept until then: the app can be closed before. An
   /// older server gets the new one without a key, so it is never repeated, but
   /// it is stored: otherwise the old one would be shown in its place.
-  Future<TimeEntryOutcome> log(
+  Future<TimeEntryResult> log(
     ActiveConnection session, {
     required int issueId,
     required int projectId,
@@ -64,13 +76,30 @@ class TimeEntryLogger {
     final connectionId = session.connection.id;
     final timers = _ref.read(timersProvider.notifier);
     final keyed = session.capabilities.supports(capability);
-    if (!keyed && replaces == null) {
-      await session.client.createTimeEntry(issueId, payload);
-      await timers.stop(connectionId, issueId);
-      return TimeEntryOutcome.logged;
+    try {
+      // Right after a start they may still be on their way from the device.
+      await _ref.read(timersProvider.future);
+    } on Exception catch (error) {
+      debugPrint('Logging time without the timers: $error');
     }
     final now = _ref.read(clockProvider)();
+    // Taken before sending: one started meanwhile holds other work.
     final timer = timers.timerFor(connectionId, issueId);
+    if (!keyed && replaces == null) {
+      await session.client.createTimeEntry(issueId, payload);
+      final timerSaved =
+          timer == null ||
+          await _bestEffort(
+            () => timers.takeOff(
+              connectionId,
+              issueId,
+              timer.elapsed(now),
+              timerId: timer.id,
+              stretch: timer.runningSince,
+            ),
+          );
+      return TimeEntryResult(TimeEntryOutcome.logged, timerKept: !timerSaved);
+    }
     final entry = UnansweredTimeEntry(
       key: newUuid(),
       connectionId: connectionId,
@@ -98,9 +127,9 @@ class TimeEntryLogger {
     });
   }
 
-  Future<TimeEntryOutcome> _track(
+  Future<TimeEntryResult> _track(
     UnansweredTimeEntry entry,
-    Future<TimeEntryOutcome> Function() task,
+    Future<TimeEntryResult> Function() task,
   ) async {
     final request = _running[entry.key] = task();
     try {
@@ -133,7 +162,7 @@ class TimeEntryLogger {
       withoutUserInfo(session.client.baseUrl);
 
   /// Sends [entry] again, unchanged. Throws like [log].
-  Future<TimeEntryOutcome> repeat(
+  Future<TimeEntryResult> repeat(
     ActiveConnection session,
     UnansweredTimeEntry entry,
   ) {
@@ -145,10 +174,12 @@ class TimeEntryLogger {
   }
 
   /// The user found [entry] on the server: it needs no answer any more, and
-  /// its time comes off the timer.
-  Future<void> confirm(UnansweredTimeEntry entry) async {
-    await _settle(entry);
+  /// its time comes off the timer. False when the timer could not be saved and
+  /// still includes it.
+  Future<bool> confirm(UnansweredTimeEntry entry) async {
+    final timerSaved = await _settle(entry);
     _ref.invalidate(unansweredTimeEntriesProvider);
+    return timerSaved;
   }
 
   /// [entry] is not on the server. Its time stays on the timer, to be logged
@@ -160,7 +191,7 @@ class TimeEntryLogger {
 
   /// [stretch] is when the timer was started that the user is logging now. It
   /// ends with this entry; a timer started since then is other work.
-  Future<TimeEntryOutcome> _send(
+  Future<TimeEntryResult> _send(
     ActiveConnection session,
     UnansweredTimeEntry entry, {
     required bool repeated,
@@ -174,8 +205,8 @@ class TimeEntryLogger {
     final first = !repeated || entry.notSent;
     try {
       final outcome = await _deliver(session, entry);
-      await _settle(entry, stretch: stretch);
-      return outcome;
+      final timerSaved = await _settle(entry, stretch: stretch);
+      return TimeEntryResult(outcome, timerKept: !timerSaved);
     } on DioException catch (error) {
       if (_notLogged(error.response?.statusCode, first: first)) {
         await discard(entry);
@@ -253,12 +284,13 @@ class TimeEntryLogger {
 
   /// The entry is on the server, so its time comes off the timer. Without a
   /// timer at that time, one that is there now has nothing to do with it.
-  Future<void> _settle(UnansweredTimeEntry entry, {DateTime? stretch}) async {
+  /// False when the timer could not be saved.
+  Future<bool> _settle(UnansweredTimeEntry entry, {DateTime? stretch}) async {
     if (!await (await _store).remove(entry.key)) {
-      return; // another attempt got its answer first
+      return true; // another attempt got its answer first
     }
     if (entry.timed case final Duration timed) {
-      await _bestEffort(
+      return _bestEffort(
         () => _ref
             .read(timersProvider.notifier)
             .takeOff(
@@ -270,6 +302,7 @@ class TimeEntryLogger {
             ),
       );
     }
+    return true;
   }
 
   /// The user was done with this [stretch] of work when logging it.
@@ -284,12 +317,14 @@ class TimeEntryLogger {
   }
 
   /// A timer that cannot be saved must not change what is said about the
-  /// entry itself.
-  static Future<void> _bestEffort(Future<void> Function() task) async {
+  /// entry itself. False when that happened.
+  static Future<bool> _bestEffort(Future<void> Function() task) async {
     try {
       await task();
+      return true;
     } on Exception catch (error) {
       debugPrint('Could not update the timer of a logged entry: $error');
+      return false;
     }
   }
 }
