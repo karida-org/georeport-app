@@ -474,6 +474,38 @@
   "settingsLicenseLine": "Free software under GPL-3.0-or-later.",
   "settingsSourceCode": "Source code",
   "privacyPolicy": "Privacy policy",
+  "termsOfUse": "Terms of use",
+  "termsStepTitle": "Before you start",
+  "termsStepIntro": "What you send with Georeport goes to the server you sign in to, and other people there can see it. Please follow these rules:",
+  "termsRuleContent": "Send only what belongs to the work. No insults, threats or harassment, and no sexual, violent or illegal content.",
+  "termsRulePeople": "Respect other people and their privacy, also in photos.",
+  "termsRuleReport": "If you see inappropriate content or behavior, tell the organization that runs your server, or use \"Feedback and problems\" in the menu.",
+  "termsAcceptButton": "Accept the terms of use",
+  "locationStepTitle": "Use your location?",
+  "locationStepBody": "Your location helps to place a new report on the map. The app uses it only while it is open.",
+  "locationStepNote": "You can also pick the place on the map yourself, and change this at any time in the settings.",
+  "locationStepSkip": "Not now",
+  "feedbackTitle": "Feedback and problems",
+  "feedbackIntro": "Opens an email to the makers of the app: {address}",
+  "feedbackAppProblem": "Problem with the app",
+  "feedbackConduct": "Inappropriate content or behavior",
+  "feedbackConductHint": "Please also tell the organization that runs your server. Only it can remove content or lock an account.",
+  "feedbackIdea": "Feedback or idea",
+  "feedbackNoMailApp": "No mail app could be opened. Please write to {address}.",
+  "@feedbackIntro": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "@feedbackNoMailApp": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "settingsOssLicenses": "Open-source licenses",
   "@settingsCaptureLastProject": {
     "placeholders": {

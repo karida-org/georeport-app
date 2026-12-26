@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/l10n/generated/app_localizations.dart';
+import 'package:georeport/src/app_info.dart';
 import 'package:georeport/src/connections/connection_manager.dart';
 import 'package:georeport/src/features/connect/connect_screen.dart';
 import 'package:georeport/src/features/settings/about_section.dart';
