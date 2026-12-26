@@ -67,7 +67,11 @@ class _StartScreenState extends State<StartScreen>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Wordmark(height: 48, onArtwork: true),
+                    const Wordmark(
+                      height: 48,
+                      onArtwork: true,
+                      withKatakana: true,
+                    ),
                     const SizedBox(height: 20),
                     // Says that something still happens if storage is slow.
                     SizedBox.square(

@@ -364,7 +364,9 @@ class _Banner extends StatelessWidget {
         minimum: EdgeInsets.all(24),
         child: Align(
           alignment: Alignment.bottomLeft,
-          child: Wordmark(height: 40, onArtwork: true),
+          // Small enough to stay clear of the light green ring, on which white
+          // is hard to read.
+          child: Wordmark(height: 34, onArtwork: true, withKatakana: true),
         ),
       ),
     ],
