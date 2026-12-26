@@ -1,7 +1,7 @@
 name: georeport
 description: "Mobile client for GTT-Redmine: capture issues from photos and work on assigned issues in the field."
 publish_to: 'none'
-version: 0.3.2+8
+version: 0.3.3+9
 
 environment:
   sdk: ^3.13.0
