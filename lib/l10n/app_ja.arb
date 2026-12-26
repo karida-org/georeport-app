@@ -293,6 +293,7 @@
   "settingsVersion": "バージョン {version}",
   "settingsLicenseLine": "GPL-3.0-or-later のフリーソフトウェアです。",
   "settingsSourceCode": "ソースコード",
+  "privacyPolicy": "プライバシーポリシー",
   "settingsOssLicenses": "オープンソースライセンス",
   "issueShareTooltip": "共有",
   "timerNotificationChannelName": "実行中のタイマー",

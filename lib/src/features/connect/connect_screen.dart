@@ -18,6 +18,7 @@ import '../../brand/georeport_colors.dart';
 import '../../connections/connection.dart';
 import '../../connections/connection_manager.dart';
 import '../../connections/http_allowed_provider.dart';
+import '../../nav/privacy_policy.dart';
 import '../../widgets/error_text.dart';
 import 'saved_connections_list.dart';
 import 'start_screen.dart';
@@ -282,6 +283,18 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
           const SizedBox(height: 16),
           Text(error, style: TextStyle(color: theme.colorScheme.error)),
         ],
+        const SizedBox(height: 24),
+        // Readable before signing in, and never in the way of the form.
+        Center(
+          child: TextButton(
+            onPressed: () => openPrivacyPolicy(context),
+            style: TextButton.styleFrom(
+              foregroundColor: theme.colorScheme.onSurfaceVariant,
+              textStyle: theme.textTheme.bodySmall,
+            ),
+            child: Text(l10n.privacyPolicy),
+          ),
+        ),
       ],
     );
   }
