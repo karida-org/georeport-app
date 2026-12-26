@@ -27,6 +27,7 @@ String failureText(AppLocalizations l10n, Failure failure) =>
       FailureKind.signInNotSaved => l10n.errorSignInNotSaved,
       FailureKind.connectionReplaced => l10n.errorConnectionReplaced,
       FailureKind.otherAccount => l10n.errorOtherAccount,
+      FailureKind.noGttSync => l10n.errorNoGttSync,
       FailureKind.status when failure.status != null => l10n.errorServerStatus(
         failure.status!,
       ),
