@@ -49,4 +49,4 @@ The app is a client of the `redmine_gtt_sync` plugin, which builds on
 ## Roadmap
 
 What is left is collected in
-[issue #150](https://github.com/karida-org/georeport-app/issues/150).
+[issue #150](https://github.com/georeport/app/issues/150).

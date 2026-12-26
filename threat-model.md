@@ -4,7 +4,7 @@
 
 - **Project**: Georeport, the mobile app for GTT-Redmine, version 0.2.0
   in `pubspec.yaml` (release tags `v0.1.0` and `v0.1.1`), repository
-  <https://github.com/karida-org/georeport-app>.
+  <https://github.com/georeport/app>.
 - **Version binding**: commit `90af3c3fcc10aec80e0343657b66811e2c66b54f`
   (2026-12-24). A report against version *N* is triaged against the
   model as it stood at *N*, not HEAD. Uncommitted work and unmerged branches

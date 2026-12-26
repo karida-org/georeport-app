@@ -17,9 +17,7 @@ final packageInfoProvider = FutureProvider<PackageInfo>(
 class AboutSection extends ConsumerWidget {
   const AboutSection({super.key});
 
-  static final _repositoryUrl = Uri.parse(
-    'https://github.com/karida-org/georeport-app',
-  );
+  static final _repositoryUrl = Uri.parse('https://github.com/georeport/app');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
