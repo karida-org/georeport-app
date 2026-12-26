@@ -8,7 +8,7 @@
   "@homeTagline": {
     "description": "Short tagline on the connect screen."
   },
-  "connectInstanceUrlLabel": "Instance URL",
+  "connectInstanceUrlLabel": "Server address",
   "connectApiKeyLabel": "API key",
   "connectFieldRequired": "Required",
   "connectButton": "Connect",
@@ -33,7 +33,7 @@
   "connectInvalidUrl": "That does not look like a web address. Example: https://redmine.example.org",
   "connectHttpsRequired": "Enter an address that starts with https://. The app does not connect without encryption.",
   "errorHttpsRequired": "The server leads to an address without encryption. The app connects over https only.",
-  "homeNeedsHttps": "The app now needs https and has not reached this server that way yet. If this message stays while you are online, ask the person who runs the server to turn on https, or change the address under \"Switch instance\".",
+  "homeNeedsHttps": "The app now needs https and has not reached this server that way yet. If this message stays while you are online, ask the person who runs the server to turn on https, or change the address under \"Switch server\".",
   "errorHttpsNotOffered": "The server could not be reached over https at this address, and the app no longer connects without encryption. Your unsent reports stay on this device. Ask the person who runs the server to turn on https. If its https address is different, change the address here.",
   "errorConnection": "The server could not be reached, or the connection was lost. Check your network.",
   "errorTimeout": "The server did not answer in time.",
@@ -56,7 +56,7 @@
   "connectChangeAddressAction": "Change address",
   "connectChangeAddressTitle": "Change the server address",
   "connectChangeAddressHelp": "Only for the same server under another address. You sign in again, and unsent reports go there.",
-  "connectTimedOut": "The instance did not answer in time. Check the address and your connection, then try again.",
+  "connectTimedOut": "The server did not answer in time. Check the address and your connection, then try again.",
   "connectContinueButton": "Continue",
   "connectServerSummary": "Redmine {version} with GTT Sync",
   "@connectServerSummary": {
@@ -68,10 +68,10 @@
   },
   "connectSignInButton": "Sign in with your account",
   "connectUseApiKeyInstead": "Use an API key instead",
-  "connectSavedInstances": "Saved instances",
-  "connectAddInstance": "Add another instance",
+  "connectSavedInstances": "Saved servers",
+  "connectAddInstance": "Add another server",
   "connectRemoveTooltip": "Remove",
-  "connectRemoveTitle": "Remove this instance?",
+  "connectRemoveTitle": "Remove this server from the app?",
   "connectRemoveMessage": "{label} and its sign-in details will be removed from this device.",
   "@connectRemoveMessage": {
     "placeholders": {
@@ -104,8 +104,8 @@
       }
     }
   },
-  "connectRemoveIncomplete": "The instance was removed, but some of its data could not be deleted. The app tries again the next time it starts.",
-  "connectRemoveFailed": "The instance could not be removed: {message}",
+  "connectRemoveIncomplete": "The server was removed from the app, but some of its data could not be deleted. The app tries again the next time it starts.",
+  "connectRemoveFailed": "The server could not be removed from the app: {message}",
   "@connectRemoveFailed": {
     "placeholders": {
       "message": {
@@ -117,7 +117,7 @@
   "cancelButton": "Cancel",
   "issuesMapTab": "Map",
   "issuesRefreshTooltip": "Refresh",
-  "issuesEmpty": "No issues are visible on this instance.",
+  "issuesEmpty": "No issues are visible on this server.",
   "issuesLoadFailed": "Could not load issues: {message}",
   "@issuesLoadFailed": {
     "placeholders": {
@@ -386,7 +386,7 @@
     }
   },
   "connectRenameAction": "Rename",
-  "connectRenameTitle": "Rename this instance",
+  "connectRenameTitle": "Change the name of this server in the app",
   "connectRenameLabel": "Name",
   "connectReauthAction": "Sign in again",
   "connectNewApiKeyTitle": "Enter the new API key",
@@ -440,7 +440,7 @@
   "navTime": "Time",
   "navCapture": "Report",
   "navMenuTooltip": "Menu",
-  "menuSwitchInstance": "Switch instance",
+  "menuSwitchInstance": "Switch server",
   "menuConnectionOk": "Connected",
   "menuConnectionProblem": "Connection problem",
   "menuLastSync": "Last sync {time}",
