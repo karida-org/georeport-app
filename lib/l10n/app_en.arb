@@ -41,6 +41,7 @@
   "errorUnusableAnswer": "The app could not use the answer of the server. Try again later.",
   "errorConnectionReplaced": "This connection was removed or signed in again in the meantime. Try again.",
   "errorSignInNotSaved": "This device could not save the renewed sign-in. Try again.",
+  "errorNoGttSync": "GTT Sync was not found at this address. The app needs a Redmine server with the GTT Sync plugin. Check the address, or ask the person who runs the server to install the plugin.",
   "errorServerStatus": "The server answered with an error (code {status}).",
   "@errorServerStatus": {
     "placeholders": {

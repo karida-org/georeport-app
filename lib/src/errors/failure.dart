@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/misc.dart';
 
 import '../api/client_auth.dart';
 import '../api/client_errors.dart';
+import '../api/gtt_sync_client.dart';
 import '../api/models/answered_user.dart';
 import '../api/origin_guard.dart';
 import '../api/transport.dart';
@@ -29,6 +30,9 @@ enum FailureKind {
   signInNotSaved,
   connectionReplaced,
   otherAccount,
+
+  /// Nothing at this address answers for the plugin the app talks to.
+  noGttSync,
 
   /// The server says itself what is wrong, given as the text.
   server,
@@ -108,6 +112,8 @@ class Failure {
       OtherAccountException() => const Failure(FailureKind.otherAccount),
       SessionReplacedException() || ConnectionRemovedException() =>
         const Failure(FailureKind.connectionReplaced),
+      // Before the server's own words: Redmine only says "Not Found" here.
+      _ when _isWithoutGttSync(error) => const Failure(FailureKind.noGttSync),
       _ => _saidByServer(error) ?? _ofConnection(error) ?? _unknown(error),
     };
   }
@@ -150,6 +156,13 @@ class Failure {
 
   @override
   String toString() => [kind.name, ?status, ?text].join(' ');
+
+  /// Only for the capabilities: a 404 for anything else is about that thing.
+  static bool _isWithoutGttSync(Object error) =>
+      error is DioException &&
+      error.response?.statusCode == 404 &&
+      // Not `path`: after a redirect that is the whole address.
+      error.requestOptions.uri.path.endsWith(GttSyncClient.capabilitiesPath);
 
   static Failure? _saidByServer(Object error) {
     final data = error is DioException ? error.response?.data : null;

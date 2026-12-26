@@ -50,6 +50,9 @@ class GttSyncClient implements IssueSubmitApi {
     _dio.interceptors.add(_clock);
   }
 
+  /// Where every server with the `redmine_gtt_sync` plugin describes itself.
+  static const capabilitiesPath = '/gtt_sync/capabilities';
+
   final Dio _dio;
   final _clock = ServerClock();
 
@@ -57,9 +60,7 @@ class GttSyncClient implements IssueSubmitApi {
 
   /// Public feature-detection probe; works without credentials.
   Future<Capabilities> capabilities() async {
-    final response = await _dio.get<Map<String, dynamic>>(
-      '/gtt_sync/capabilities',
-    );
+    final response = await _dio.get<Map<String, dynamic>>(capabilitiesPath);
     return Capabilities.fromJson(response.data!);
   }
 
