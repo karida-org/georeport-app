@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/generated/app_localizations.dart';
 import 'features/location/location_sharing.dart';
+import 'features/welcome/welcome_gate.dart';
 import 'router.dart';
 import 'share/share_intake.dart';
 import 'theme.dart';
@@ -43,7 +44,7 @@ class GeoreportApp extends ConsumerWidget {
       // Remove this once both have moved to material_ui.
       builder: (context, child) =>
           // ignore: deprecated_member_use
-          MaterialUiCompatibilityBridge(child: child!),
+          MaterialUiCompatibilityBridge(child: WelcomeGate(child: child!)),
     );
   }
 }

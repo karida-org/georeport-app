@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'features/capture/capture_screen.dart';
 import 'features/connect/connect_screen.dart';
+import 'features/feedback/feedback_sheet.dart';
 import 'features/home/dashboard_screen.dart';
 import 'features/issues/issue_detail_screen.dart';
 import 'features/issues/issues_screen.dart';
@@ -61,7 +62,8 @@ final router = GoRouter(
     // behind the bottom bar (branch order defines the indices used by
     // GeoreportBottomBar and AppShell).
     StatefulShellRoute.indexedStack(
-      builder: (context, state, shell) => AppShell(shell: shell),
+      builder: (context, state, shell) =>
+          AppShell(shell: shell, onFeedback: showFeedbackSheet),
       branches: [
         StatefulShellBranch(
           routes: [

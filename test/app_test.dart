@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:georeport/src/app.dart';
 import 'package:georeport/src/connections/connection_manager.dart';
+import 'package:georeport/src/terms/terms_acceptance.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'helpers/fake_terms_store.dart';
 import 'helpers/in_memory_secret_store.dart';
 import 'helpers/no_documents.dart';
 
@@ -15,6 +17,7 @@ Widget _app(Locale locale) {
     overrides: [
       secretStoreProvider.overrideWithValue(InMemorySecretStore()),
       noDocuments,
+      termsStoreProvider.overrideWithValue(FakeTermsStore(accepted: true)),
     ],
     child: GeoreportApp(locale: locale),
   );
