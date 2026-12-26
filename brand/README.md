@@ -36,7 +36,7 @@ from the generators.
 
 The system shows only the coral spot on dark green, the same in both themes.
 `StartScreen` begins with the same picture and lets the contours grow from the
-spot. If the size of the spot in `splash-spot.png` changes, change
+spot. The finished picture stays for a moment; a tap skips it. If the size of the spot in `splash-spot.png` changes, change
 `_systemSpotRadius` in `lib/src/brand/contours.dart` as well.
 
 ## Usage rules
