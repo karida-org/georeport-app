@@ -36,7 +36,7 @@ from the generators.
 
 The system shows only the coral spot on dark green, the same in both themes.
 `StartScreen` begins with the same picture and lets the contours grow from the
-spot. If the size of the spot in `splash-spot.png` changes, change
+spot. The finished picture stays for a moment; a tap skips it. If the size of the spot in `splash-spot.png` changes, change
 `_systemSpotRadius` in `lib/src/brand/contours.dart` as well.
 
 ## Usage rules
@@ -47,6 +47,11 @@ spot. If the size of the spot in `splash-spot.png` changes, change
   the dark theme.
 - `symbol-small.svg` is a simpler drawing for up to about 30 pixels. For larger
   sizes start from `brand/icons/app-icon-ios-1024.png`.
-- Do not write the name in a font; use the wordmark files.
+- Do not write the name in a font; use the wordmark files. They are drawn from
+  M PLUS Rounded 1c (SIL OFL) and converted to outlines, so the app does not
+  bundle that font.
+- `wordmark-ja*.svg` has ジオレポート below the name. `Wordmark` uses it in
+  Japanese where there is room (`withKatakana`). The app bar and other small
+  places show the name alone.
 - Text in the app is IBM Plex Sans with IBM Plex Sans JP as the fallback (both
   SIL OFL, bundled under `fonts/` with the license).

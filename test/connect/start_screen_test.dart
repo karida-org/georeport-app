@@ -33,6 +33,49 @@ void main() {
     expect(nameOpacity(tester), 1);
   });
 
+  testWidgets('the finished picture stays for a moment', (tester) async {
+    var done = 0;
+    await tester.pumpWidget(
+      MaterialApp(home: StartScreen(onDone: () => done++)),
+    );
+    await tester.pump(const Duration(milliseconds: 1900));
+    expect(nameOpacity(tester), 1);
+    expect(done, 0);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(done, 1);
+  });
+
+  testWidgets('a tap skips it', (tester) async {
+    var done = 0;
+    await tester.pumpWidget(
+      MaterialApp(home: StartScreen(onDone: () => done++)),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byType(StartScreen));
+    await tester.pump();
+    expect(done, 1);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(done, 1);
+  });
+
+  testWidgets('without animations it does not hold the app back', (
+    tester,
+  ) async {
+    var done = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: StartScreen(onDone: () => done++),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(done, 1);
+  });
+
   testWidgets('nothing moves when the person has turned animations off', (
     tester,
   ) async {

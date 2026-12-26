@@ -37,6 +37,7 @@ void main() {
             routes: [
               GoRoute(path: '/', builder: (_, _) => const ConnectScreen()),
               GoRoute(path: '/home', builder: (_, _) => const Text('home')),
+              GoRoute(path: '/capture', builder: (_, _) => const Text('form')),
             ],
           ),
         ),
@@ -56,7 +57,30 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
       expect(find.byType(TextField), findsNothing);
     }
-    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(StartScreen), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('home'), findsOneWidget);
+  });
+
+  testWidgets('a shared photo stays open when the start screen ends', (
+    tester,
+  ) async {
+    await pump(tester);
+    final session = scriptedSession('a', const []).connection;
+    opening.complete(
+      ConnectionsState(connections: [session.connection], active: session),
+    );
+    await tester.pump();
+    final router = GoRouter.of(tester.element(find.byType(StartScreen)));
+    unawaited(router.push('/capture'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.text('form'), findsOneWidget);
+
+    router.pop();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
     expect(find.text('home'), findsOneWidget);
   });
 

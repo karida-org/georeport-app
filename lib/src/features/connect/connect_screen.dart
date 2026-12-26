@@ -66,6 +66,9 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
   /// the start screen stays until the home screen covers it.
   late bool _starting = ref.read(connectionManagerProvider).isLoading;
 
+  /// Whether the start screen has been up long enough to be seen.
+  bool _introDone = false;
+
   @override
   void dispose() {
     _urlController.dispose();
@@ -189,18 +192,22 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
     // becomes active (startup reconnect, sign-in, or switching), leave for
     // the issues screen.
     ref.listen(connectionManagerProvider, (previous, next) {
-      if (next.value?.active != null && mounted) {
+      if (next.value?.active != null && mounted && !_starting) {
         context.go('/home');
       }
     });
     final manager = ref.watch(connectionManagerProvider);
     final connections = manager.value?.connections ?? const [];
 
-    if (!manager.isLoading && manager.value?.active == null) {
-      _starting = false;
+    if (_starting && _introDone) {
+      if (manager.value?.active != null) {
+        _goHomeFromStart(context);
+      } else if (!manager.isLoading) {
+        _starting = false;
+      }
     }
     if (_starting || (manager.isLoading && connections.isEmpty)) {
-      return const StartScreen();
+      return StartScreen(onDone: () => setState(() => _introDone = true));
     }
 
     // Lower on a phone held sideways, so the form stays in view.
@@ -236,6 +243,20 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
         ],
       ),
     );
+  }
+
+  /// Leaves the start screen, unless something was opened on top of it
+  /// meanwhile, such as the report form for a shared photo. Going home would
+  /// close that, so it waits until the person comes back.
+  void _goHomeFromStart(BuildContext context) {
+    if (!(ModalRoute.isCurrentOf(context) ?? true)) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        context.go('/home');
+      }
+    });
   }
 
   Widget _buildContent(AppLocalizations l10n, List<Connection> connections) {
@@ -364,7 +385,9 @@ class _Banner extends StatelessWidget {
         minimum: EdgeInsets.all(24),
         child: Align(
           alignment: Alignment.bottomLeft,
-          child: Wordmark(height: 40, onArtwork: true),
+          // Small enough to stay clear of the light green ring, on which white
+          // is hard to read.
+          child: Wordmark(height: 34, onArtwork: true, withKatakana: true),
         ),
       ),
     ],
