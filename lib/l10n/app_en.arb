@@ -473,6 +473,7 @@
   "settingsVersion": "Version {version}",
   "settingsLicenseLine": "Free software under GPL-3.0-or-later.",
   "settingsSourceCode": "Source code",
+  "privacyPolicy": "Privacy policy",
   "settingsOssLicenses": "Open-source licenses",
   "@settingsCaptureLastProject": {
     "placeholders": {

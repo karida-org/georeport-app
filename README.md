@@ -5,7 +5,7 @@ capture issues from photos in the field and work on assigned issues with a
 map, status updates, and time tracking.
 
 Status: early development. See the [architecture overview](docs/architecture.md)
-and the [roadmap](https://github.com/karida-org/georeport-app/issues/150).
+and the [roadmap](https://github.com/georeport/app/issues/150).
 
 ## What it talks to
 

@@ -4,21 +4,20 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../nav/privacy_policy.dart';
 import 'settings_widgets.dart';
 
 final packageInfoProvider = FutureProvider<PackageInfo>(
   (ref) => PackageInfo.fromPlatform(),
 );
 
-/// Version, license, source, and the aggregated licenses of everything the
-/// app is built from. Source availability is a GPL obligation once binaries
-/// ship, so the repository link is more than a courtesy.
+/// Version, privacy policy, license, source, and the aggregated licenses of
+/// everything the app is built from. Source availability is a GPL obligation
+/// once binaries ship, so the repository link is more than a courtesy.
 class AboutSection extends ConsumerWidget {
   const AboutSection({super.key});
 
-  static final _repositoryUrl = Uri.parse(
-    'https://github.com/karida-org/georeport-app',
-  );
+  static final _repositoryUrl = Uri.parse('https://github.com/georeport/app');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,6 +34,14 @@ class AboutSection extends ConsumerWidget {
             '${l10n.settingsVersion(version)}\n${l10n.settingsLicenseLine}',
           ),
           isThreeLine: true,
+        ),
+        ListTile(
+          leading: const Icon(Icons.privacy_tip_outlined),
+          title: Text(l10n.privacyPolicy),
+          subtitle: Text(
+            privacyPolicyUrl(Localizations.localeOf(context)).toString(),
+          ),
+          onTap: () => openPrivacyPolicy(context),
         ),
         ListTile(
           leading: const Icon(Icons.code),
